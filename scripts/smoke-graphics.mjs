@@ -325,8 +325,8 @@ async function countChecks({ browser, base, check }) {
     // MeshNormalMaterial is the occlusion pass's own override, shared by meshes and instances: three's, two a frame.
     const { MeshNormalMaterial: own = 0, ...ours } = n.lookups;
     check("... and look up no program of ours", Object.keys(ours).length === 0 && own <= 3 * n.frames, JSON.stringify(n.lookups));
-    await page.evaluate(`${SCENE}.setRise(0.5)`);
-    const moved = await count(page, 3);
+    // In one task with the count: the frame after it casts the shadow, and one drawn before the count began would take it.
+    const moved = await page.evaluate(`(([scene, frames]) => { scene.setRise(0.5); return (${countFrames})([scene, frames]); })([${SCENE}, 3])`);
     check("... until something that casts moves", moved.shadow > 0, `${moved.shadow}`);
     await context.close();
   }
@@ -376,7 +376,8 @@ const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a
 async function startChecks({ browser, base, check }) {
   const held = async (path, options = WIDE) => {
     const opened = await open(browser, base, path, options, HOLD_MAP);
-    await opened.page.locator("#movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
+    // A hash that names a view opens the World map, whose Sheet has no movements.
+    await opened.page.locator("#movements-rows li, main[data-on-map]").first().waitFor({ state: "attached", timeout: 60_000 });
     await drawn(opened.page);
     return opened;
   };

@@ -47,6 +47,8 @@ export function useSheet(): SheetControl {
   const frameRef = useRef<SheetFrame>({ docked: false, hidden: false, height: START, measures: { tucked: 100, half: 100, full: 100 }, left: 0, top: 68 });
   /** What had the focus before search or the menu took it. */
   const fromRef = useRef<HTMLElement | null>(null);
+  /** The frame it gets the focus back in. */
+  const backRef = useRef(0);
   const atRef = useRef({ docked, height, over });
   useEffect(() => {
     atRef.current = { docked, height, over };
@@ -64,7 +66,8 @@ export function useSheet(): SheetControl {
       atRef.current.over = null;
       setOver(null);
       const from = fromRef.current;
-      if (!replaced && from) requestAnimationFrame(() => from.isConnected && from.focus({ preventScroll: true }));
+      cancelAnimationFrame(backRef.current);
+      if (!replaced && from) backRef.current = requestAnimationFrame(() => from.isConnected && from.focus({ preventScroll: true }));
     };
     return {
       close,
@@ -76,6 +79,8 @@ export function useSheet(): SheetControl {
         else close(false);
       },
       open: (kind: Over) => {
+        // Opened again before that frame, it would be taken out of the field.
+        cancelAnimationFrame(backRef.current);
         // From one over the other, what had the focus before both gets it back.
         if (!atRef.current.over) fromRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         // At once, so a phone's keyboard comes up for the field the tap opened.
