@@ -182,9 +182,9 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
       go(to);
       latest.current.settle(to);
     };
-    // The press that dragged it is no press of the control under it.
+    // The press that dragged it is no press of the control under it. One with no pointer (the keyboard, a screen reader) has no detail, and is its own.
     const click = (e: MouseEvent) => {
-      if (!dragged) return;
+      if (!dragged || !e.detail) return;
       dragged = false;
       e.preventDefault();
       e.stopPropagation();
@@ -262,7 +262,7 @@ export function SheetHead({ title, sub, onClose, children, titleRef }: { title: 
         <h2 ref={titleRef} tabIndex={-1} className="truncate text-[21px] font-bold leading-[26px] tracking-[-0.01em] outline-none max-[340px]:text-lg">
           {title}
         </h2>
-        {sub && <p className="line-clamp-2 text-sm leading-[18px] text-muted">{sub}</p>}
+        {sub && <p className="text-sm leading-[18px] text-muted">{sub}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {children}
