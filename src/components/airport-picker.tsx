@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { placeOf, searchAirports } from "@/lib/airport-search";
 import { type Airport, AIRPORTS } from "@/lib/airports";
 import { RAISED, RING } from "./shadows";
+import { useOverLayer } from "./use-layers";
 
 /** Width of the popover on a wide screen, px; it sits under the button and is kept inside the window. */
 const POPOVER_WIDTH = 380;
@@ -44,6 +45,8 @@ export function AirportPicker({ airport, onPick, focusOnMount }: { airport: Airp
     setAnchor(null);
     buttonRef.current?.focus();
   };
+
+  useOverLayer("menu", anchor !== null, (replaced) => (replaced ? setAnchor(null) : close()));
 
   return (
     <>
@@ -107,7 +110,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (activeAirport) onPick(activeAirport);
-    } else if (e.key === "Escape" || e.key === "Tab") {
+    } else if (e.key === "Tab") {
       // Tab leaves for the button rather than into the page behind the popup.
       e.preventDefault();
       onClose();

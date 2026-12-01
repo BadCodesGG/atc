@@ -19,6 +19,7 @@ import { AirportPicker } from "./airport-picker";
 import { CardPhoto } from "./card-photo";
 import type { RadarControl } from "./use-radar";
 import { RAISED, RING } from "./shadows";
+import { useHeightLayer } from "./use-layers";
 import { usePopover } from "./use-popover";
 
 /**
@@ -962,13 +963,15 @@ const COLUMN_TABS: { key: ColumnTab; label: string }[] = [
  * tapped (tapping the open one folds it again), and choosing a flight from the list folds it, to show
  * the flight. Arrow keys move between the tabs. `data-open` tells the card when to step aside.
  */
-export function ColumnPanel({ movements, ops, onSelect, filtered = false, readout = "ready" }: { movements: MovementsData | null; ops: OpsView | null; onSelect: (id: string) => void; filtered?: boolean; readout?: TrafficReadout }) {
+export function ColumnPanel({ movements, ops, onSelect, onMap, filtered = false, readout = "ready" }: { movements: MovementsData | null; ops: OpsView | null; onSelect: (id: string) => void; /** The map shows, and the column is hidden. */ onMap: boolean; filtered?: boolean; readout?: TrafficReadout }) {
   const [tab, setTab] = useState<ColumnTab>("movements");
   // null: the default for the screen (open on xl, folded below), until a tab is tapped.
   const [open, setOpen] = useState<boolean | null>(null);
   const wide = useMedia(WIDE);
-  if (!movements && !ops) return null;
   const shown = open ?? wide;
+  const any = !!movements || !!ops;
+  useHeightLayer(any && shown && !wide && !onMap, () => setOpen(false));
+  if (!any) return null;
   const choose = (next: ColumnTab) => {
     setOpen(!(next === tab && shown && !wide));
     setTab(next);

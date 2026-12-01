@@ -31,9 +31,10 @@ async function page(browser = new FakeBrowser(AT)) {
   };
   /** A menu as a component has it: open until told to close, and it says when it has closed. */
   const menu = (kind: "search" | "menu" = "menu") => {
-    const m = { open: true, release: () => {} };
-    m.release = layers.openOver(kind, () => {
+    const m = { open: true, replaced: null as boolean | null, release: () => {} };
+    m.release = layers.openOver(kind, (replaced) => {
       m.open = false;
+      m.replaced = replaced;
       m.release();
     });
     return m;
@@ -57,7 +58,7 @@ describe("a layer opened", () => {
     await settled(browser);
     const second = menu("search");
     await settled(browser);
-    expect([first.open, second.open, browser.index, browser.entries.length]).toEqual([false, true, 1, 2]);
+    expect([first.open, first.replaced, second.open, browser.index, browser.entries.length]).toEqual([false, true, true, 1, 2]);
     expect(layers.layers.over).toBe("search");
     // The first one's own word that it has closed comes late, and is nothing to the second.
     first.release();
@@ -105,7 +106,7 @@ describe("Back", () => {
     await settled(browser);
     expect(browser.index).toBe(3);
     browser.press(-1);
-    expect([m.open, closed]).toEqual([false, []]);
+    expect([m.open, m.replaced, closed]).toEqual([false, false, []]);
     browser.press(-1);
     expect(closed).toEqual(["card"]);
     browser.press(-1);
@@ -278,5 +279,7 @@ describe("the page gone", () => {
     m.release();
     await settled(browser);
     expect(browser.index).toBe(1);
+    browser.press(-1);
+    expect(browser.traversed).toEqual([AT]);
   });
 });

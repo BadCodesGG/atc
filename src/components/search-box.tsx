@@ -4,6 +4,7 @@ import type { FlightAnswer } from "@/lib/flight-lookup";
 import { type AirportHit, type FlightHit, type PlaceDoc, type PlaceHit, type RemoteOffer, type RemoteSummary, remoteOffer, remoteSummary, search, type SearchData } from "@/lib/search";
 import { STATE_INK, STATE_LABEL, STATE_SWATCH } from "./chrome";
 import { RAISED } from "./shadows";
+import { useOverLayer } from "./use-layers";
 
 /**
  * The header's search box: a combobox over a listbox of ranked results, grouped under headings. The
@@ -146,6 +147,7 @@ export function Search({ read, onFlight, onPlace, onAirport, onRemote, mapFollow
   }, [open, active]);
 
   const show = open && debounced.trim() !== "";
+  useOverLayer("search", show, () => setOpen(false));
   const finish = () => {
     setQuery("");
     setOpen(false);
@@ -173,10 +175,10 @@ export function Search({ read, onFlight, onPlace, onAirport, onRemote, mapFollow
     } else if (e.key === "Enter" && show && active) {
       e.preventDefault();
       choose(active, e.shiftKey);
-    } else if (e.key === "Escape") {
+    } else if (e.key === "Escape" && !show && query) {
+      // The open list is a layer, which Escape closes first.
       e.preventDefault();
-      if (show) setOpen(false);
-      else setQuery("");
+      setQuery("");
     }
   };
 

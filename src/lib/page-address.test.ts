@@ -73,13 +73,30 @@ describe("an entry of the page's", () => {
     browser.press(-1);
     expect([browser.location.href, arrivals, browser.reloads]).toEqual([PANNED, [[0, false]], 0]);
   });
-  it("leaves the next hash edited by hand to be heard", () => {
-    const { browser, address } = page();
+  it("leaves the next hash edited by hand to be heard, whether its own changed the hash or not", () => {
+    for (const moved of [true, false]) {
+      const { browser, address } = page();
+      address.push();
+      if (moved) address.write(PANNED);
+      browser.press(-1);
+      browser.edit(moved ? AT : PANNED);
+      expect(browser.heard).toEqual([moved ? AT : PANNED]);
+    }
+  });
+  it("pushed before the router listens has its state", () => {
+    const { browser, address } = page(new FakeBrowser(AT), false);
     address.push();
-    address.write(PANNED);
+    expect(browser.history.state).toEqual({ ...ROUTERS, atcLayers: 1 });
+  });
+  it("pushed in the place of the ones in front leaves none to go forward to", () => {
+    const { browser, address, arrivals } = page();
+    address.push();
     browser.press(-1);
-    browser.edit(AT);
-    expect(browser.heard).toEqual([AT]);
+    address.push();
+    // An entry behind whose depth is gone is the browser's, not one in front.
+    browser.entries[0].state = { ...ROUTERS };
+    browser.press(-1);
+    expect(arrivals).toEqual([[0, false]]);
   });
   it("gone forward to is told by its depth, or as the one in front when a refresh dropped it", () => {
     for (const dropped of [false, true]) {
@@ -186,5 +203,6 @@ describe("the page opened", () => {
     stop();
     browser.press(-1);
     expect([arrivals, browser.traversed, browser.heard]).toEqual([[], [AT], [AT]]);
+    expect(browser.listening).toEqual(["hashchange", "popstate"]);
   });
 });

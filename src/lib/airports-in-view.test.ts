@@ -22,6 +22,10 @@ describe("the airports in view of the World map", () => {
     expect(airportsInView(PORTS, { BTP: count(0), CLT: count(5), ATL: count(5) }, SOUTH).map((r) => r.airport.code)).toEqual(["ATL", "CLT", "BTP"]);
     expect(airportsInView(PORTS, { BTP: count(0) }, SOUTH).map((r) => r.airport.code)).toEqual(["BTP", "ATL", "CLT"]);
   });
+  it("puts equals by code, however they were listed", () => {
+    const equal = { ATL: count(5), BTP: count(5), CLT: count(5) };
+    for (const list of [PORTS, [...PORTS].reverse()]) expect(airportsInView(list, equal, SOUTH).map((r) => r.airport.code)).toEqual(["ATL", "BTP", "CLT"]);
+  });
   it("finds them across the antimeridian", () => {
     expect(airportsInView(PORTS, {}, { west: 170, east: 210, south: 10, north: 30 }).map((r) => r.airport.code)).toEqual(["HNL"]);
   });

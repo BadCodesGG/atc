@@ -31,7 +31,11 @@ describe("a link's card", () => {
 
 describe("the card a view's flight has", () => {
   const none = { card: false, link: false };
-  it("is none with nothing picked, whatever is featured", () => expect(cardOf({ pick: null, linked: null, followed: null })).toEqual(none));
+  it("is none with nothing picked, whatever is featured", () => {
+    expect(cardOf({ pick: null, linked: null, followed: null })).toEqual(none);
+    expect(cardOf({ pick: null, linked: null, followed: "c" })).toEqual(none);
+    expect(cardOf({ pick: null, linked: "b", followed: "c" })).toEqual(none);
+  });
   it("is a pick's, entry and all", () => {
     expect(cardOf({ pick: "a", linked: null, followed: null })).toEqual({ card: true, link: false });
     expect(cardOf({ pick: "a", linked: "b", followed: "c" })).toEqual({ card: true, link: false });
