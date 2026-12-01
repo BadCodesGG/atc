@@ -150,11 +150,6 @@ interface Lead {
 }
 
 /** The world map, which outlives every airport's diorama: the page owns it and hands it to each one. */
-/** The map is made this long after the page at the latest, ms, whether or not the model is drawn by then. */
-const MAP_DUE_MS = 6000;
-/** And otherwise this long after the model is, ms. */
-const MAP_AFTER_MS = 500;
-
 interface World {
   /** The model is drawn, or will not be: the map may be made. */
   mapDue: () => void;
@@ -536,6 +531,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     if (!hasWebGL2 || !container) return;
     let stopped = false;
     let globe: GlobeMap | null = null;
+    let loadTimer = 0;
     (async () => {
       // With the diorama leading, the map's code is not fetched, nor the map made, until the model is drawn:
       // it is a third of the page's script, and nothing of it shows before then.
@@ -555,6 +551,10 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       // `?fps=hold` keeps a 3D camera on software GL, which the smokes draw with at a few frames a second.
       globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold", pixelCap: () => graphics().settings.pixelRatio });
       globeRef.current = globe;
+      graphics().setBusy("map", true);
+      const loaded = () => graphics().setBusy("map", false);
+      globe.onceIdle(loaded);
+      loadTimer = window.setTimeout(loaded, MAP_LOAD_MS);
       // The 3D view gave way to Map by itself: the card says so for a while, and shows Map picked.
       globe.setEnRouteFallback((notice) => fallbackRef.current(notice));
       setGlobeReady(true);
@@ -594,6 +594,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       stopped = true;
       if (globeRef.current === globe) globeRef.current = null;
       setGlobeReady(false);
+      window.clearTimeout(loadTimer);
+      graphics().setBusy("map", false);
       globe?.dispose();
     };
   }, [hasWebGL2, sky, mapDue]);
@@ -682,6 +684,13 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   );
 }
 
+/** The map is made this long after the page at the latest, ms, whether or not the model is drawn by then. */
+const MAP_DUE_MS = 6000;
+/** And otherwise this long after the model is, ms. */
+const MAP_AFTER_MS = 500;
+/** The map's own start (its style, its first tiles) is given this long at the most before the frames are judged, ms. */
+const MAP_LOAD_MS = 10_000;
+
 const chooseQuality = (choice: GraphicsChoice) => graphics().choose(choice);
 
 interface ViewerProps {
@@ -740,7 +749,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const { mapDue, quality } = world;
   useEffect(() => {
-    graphics().setBusy(status === "loading");
+    graphics().setBusy("model", status === "loading");
     if (status === "loading") return;
     // Once the first frames and the flight card are on the screen, not among them.
     const timer = window.setTimeout(mapDue, MAP_AFTER_MS);

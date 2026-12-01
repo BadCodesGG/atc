@@ -94,7 +94,7 @@ function storage(initial: Record<string, string> = {}) {
 
 function control(options: Partial<GraphicsOptions> = {}) {
   const g = new GraphicsControl({ storage: storage().get, signals: DESKTOP, held: false, ...options });
-  g.setBusy(false);
+  g.setBusy("model", false);
   return g;
 }
 
@@ -131,8 +131,11 @@ describe("GraphicsControl", () => {
 
   it("does not judge frames drawn while the page is loading", () => {
     const g = control();
-    g.setBusy(true);
-    expect(play(g, () => 10, 60_000)).toEqual(["high"]);
+    for (const what of ["model", "map"] as const) {
+      g.setBusy(what, true);
+      expect(play(g, () => 10, 60_000)).toEqual(["high"]);
+      g.setBusy(what, false);
+    }
   });
 
   it("does not judge what came before the page was hidden", () => {

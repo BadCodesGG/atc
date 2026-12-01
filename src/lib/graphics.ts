@@ -167,6 +167,8 @@ export interface GraphicsState {
   tier: GraphicsTier;
 }
 
+type Loading = "model" | "map";
+
 export interface GraphicsOptions {
   /** The browser's storage, behind a function as reading it can itself throw. */
   storage: () => Store;
@@ -177,25 +179,26 @@ export interface GraphicsOptions {
 
 /** The page's graphics control: the choice and its tier, stepped down by the frames it is told of while the choice is Auto. */
 export class GraphicsControl {
-  private now: GraphicsState;
+  private current: GraphicsState;
   private auto: GraphicsTier;
   private readonly watch = new TierWatch();
   private readonly listeners = new Set<() => void>();
-  private busy = true;
+  /** What the page is still loading. */
+  private readonly busy = new Set<Loading>(["model"]);
 
   constructor(private readonly options: GraphicsOptions) {
     this.auto = options.held ? "high" : startTier(options.signals);
     const choice = readChoice(options.storage);
-    this.now = { choice, tier: this.tierOf(choice) };
+    this.current = { choice, tier: this.tierOf(choice) };
   }
 
   /** The same object until something changes. */
   get state(): GraphicsState {
-    return this.now;
+    return this.current;
   }
 
   get settings(): TierSettings {
-    return TIERS[this.now.tier];
+    return TIERS[this.current.tier];
   }
 
   subscribe(listener: () => void): () => void {
@@ -209,9 +212,10 @@ export class GraphicsControl {
     this.set(choice);
   }
 
-  /** Whether the page is still loading what it draws: its frames are not judged until it has. */
-  setBusy(busy: boolean): void {
-    this.busy = busy;
+  /** Whether the page is still loading the model, or the map: its frames are not judged until it has both. */
+  setBusy(what: Loading, busy: boolean): void {
+    if (busy) this.busy.add(what);
+    else this.busy.delete(what);
     this.watch.restart();
   }
 
@@ -222,8 +226,8 @@ export class GraphicsControl {
 
   /** A frame of the page at `now`, ms. Only Auto steps down, and never back up, so it cannot oscillate. */
   frame(now: number): void {
-    const { choice, tier } = this.now;
-    if (choice !== "auto" || this.options.held || this.busy || tier === "low") return;
+    const { choice, tier } = this.current;
+    if (choice !== "auto" || this.options.held || this.busy.size || tier === "low") return;
     if (!this.watch.frame(now)) return;
     this.auto = tier === "high" ? "medium" : "low";
     this.set("auto");
@@ -235,8 +239,8 @@ export class GraphicsControl {
 
   private set(choice: GraphicsChoice): void {
     const tier = this.tierOf(choice);
-    if (choice === this.now.choice && tier === this.now.tier) return;
-    this.now = { choice, tier };
+    if (choice === this.current.choice && tier === this.current.tier) return;
+    this.current = { choice, tier };
     this.watch.restart();
     for (const l of this.listeners) l();
   }
