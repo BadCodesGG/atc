@@ -92,8 +92,7 @@ export function useMoreBelow<T extends HTMLElement>(): [(el: T | null) => (() =>
  * doing, a state tag and speed, each row selecting its flight. `movements` is every moving aircraft:
  * the first few rows show until the footer's "+ N more moving" expands the list to all of them.
  */
-export function Movements({ movements, onSelect, filtered = false, readout = "ready" }: { movements: MovementsData | null; onSelect: (id: string) => void; filtered?: boolean; readout?: TrafficReadout }) {
-  const [expanded, setExpanded] = useState(false);
+export function Movements({ movements, expanded, onExpand, onSelect, filtered = false, readout = "ready" }: { movements: MovementsData | null; expanded: boolean; onExpand: (expanded: boolean) => void; onSelect: (id: string) => void; filtered?: boolean; readout?: TrafficReadout }) {
   if (!movements) return null;
   const { rows, more, atGates } = cutMovements(movements, expanded ? Infinity : MOVEMENT_ROWS);
   // No traffic at all (a fixture asked for at another airport, or an empty sky): one plain line, not a "0 at gates" pill.
@@ -147,7 +146,7 @@ export function Movements({ movements, onSelect, filtered = false, readout = "re
                 type="button"
                 aria-expanded={expanded}
                 aria-controls="movements-rows"
-                onClick={() => setExpanded(!expanded)}
+                onClick={() => onExpand(!expanded)}
                 className={`min-h-[44px] rounded-md bg-surface px-2.5 font-semibold text-ink-2 hover:text-ink ${RING}`}
               >
                 {foot.toggle}
@@ -171,6 +170,23 @@ const EVENT_INK: Record<OpsBoardRow["events"][number]["kind"], string> = {
 
 type ColumnTab = "movements" | "pulse" | "board";
 
+/** Where the reader left the airport's traffic: its tab, and whether the movements are unfolded. A card, search or the menu over it does not lose that. */
+export interface ColumnState {
+  tab: ColumnTab;
+  expanded: boolean;
+}
+export const COLUMN_START: ColumnState = { tab: "movements", expanded: false };
+
+export interface ColumnProps {
+  movements: MovementsData | null;
+  ops: OpsView | null;
+  column: ColumnState;
+  onColumn: (column: ColumnState) => void;
+  onSelect: (id: string) => void;
+  filtered?: boolean;
+  readout?: TrafficReadout;
+}
+
 const COLUMN_TABS: { key: ColumnTab; label: string }[] = [
   { key: "movements", label: "Movements" },
   { key: "pulse", label: "Pulse" },
@@ -181,8 +197,9 @@ const COLUMN_TABS: { key: ColumnTab; label: string }[] = [
  * The airport's traffic in the Sheet: the active movements, the airport's pulse and the observed board, one at a
  * time behind a row of tabs, which stays at the top of the Sheet's list. Arrow keys move between the tabs.
  */
-export function ColumnPanel({ movements, ops, onSelect, filtered = false, readout = "ready" }: { movements: MovementsData | null; ops: OpsView | null; onSelect: (id: string) => void; filtered?: boolean; readout?: TrafficReadout }) {
-  const [tab, setTab] = useState<ColumnTab>("movements");
+export function ColumnPanel({ movements, ops, column, onColumn, onSelect, filtered = false, readout = "ready" }: ColumnProps) {
+  const { tab, expanded } = column;
+  const setTab = (next: ColumnTab) => onColumn({ ...column, tab: next });
   if (!movements && !ops) return null;
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = COLUMN_TABS.findIndex((t) => t.key === tab);
@@ -220,7 +237,7 @@ export function ColumnPanel({ movements, ops, onSelect, filtered = false, readou
       </div>
       <div id="column-tabpanel" role="tabpanel" aria-labelledby={`column-tab-${tab}`} className="flex flex-col">
         {tab === "movements" ? (
-          <Movements movements={movements} filtered={filtered} readout={readout} onSelect={onSelect} />
+          <Movements movements={movements} expanded={expanded} onExpand={(next) => onColumn({ ...column, expanded: next })} filtered={filtered} readout={readout} onSelect={onSelect} />
         ) : ops ? (
           tab === "pulse" ? (
             <PulseNow ops={ops} />
@@ -513,7 +530,7 @@ export const MENU_HEADING = "text-[13px] font-semibold text-muted";
 /** One of a few to choose from, in the menu. */
 export const menuOption = (on: boolean) => `flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-2 text-center text-[15px] font-semibold ${on ? "bg-accent text-on-accent" : "bg-well text-ink-2"}`;
 /** They stand as many to a row as fit. */
-export const MENU_GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(4.5rem,100%),1fr))] gap-1.5";
+const MENU_GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(4.5rem,100%),1fr))] gap-1.5";
 
 const GRAPHICS_LABELS: Record<GraphicsChoice, string> = { auto: "Auto", low: "Low", medium: "Medium", high: "High" };
 

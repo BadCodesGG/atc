@@ -10,7 +10,7 @@ const FEED: Partial<Record<LiveState, string>> = {
   offline: "The live feed can't be reached. Aircraft stay where they were last seen.",
 };
 
-interface Said extends Notice {
+interface Dismissable extends Notice {
   /** Lets go of it at its source, where that keeps it until it is dismissed. */
   letGo?: () => void;
 }
@@ -28,13 +28,13 @@ interface Sources {
 }
 
 /** Everything the page has to say now, as notices. */
-export function useNotices({ alerts, channel, replaying, camera, traffic, radar }: Sources): Said[] {
+export function useNotices({ alerts, channel, replaying, camera, traffic, radar }: Sources): Dismissable[] {
   const feed = useSyncExternalStore(
     watchFeed,
     () => FEED[liveDot(currentFeedStatus(channel), replaying).state],
     () => undefined,
   );
-  const notices: Said[] = alerts.heard.map((alert) => ({ kind: alert.kind === "emergency" ? "emergency" : "alert", text: `${alert.title}. ${alert.body}`, letGo: () => alerts.dismiss(alert) }));
+  const notices: Dismissable[] = alerts.heard.map((alert) => ({ kind: alert.kind === "emergency" ? "emergency" : "alert", text: `${alert.title}. ${alert.body}`, letGo: () => alerts.dismiss(alert) }));
   if (feed) notices.push({ kind: "feed", text: feed });
   if (camera) notices.push({ kind: "camera", text: camera });
   if (traffic) notices.push({ kind: "info", text: traffic });
@@ -43,11 +43,11 @@ export function useNotices({ alerts, channel, replaying, camera, traffic, radar 
 }
 
 /** The one strip under the top bar: the most urgent notice the reader has not dismissed, read out as it changes. */
-export function NoticeStrip({ notices }: { notices: readonly Said[] }) {
+export function NoticeStrip({ notices }: { notices: readonly Dismissable[] }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const kept = stillGone(notices, gone);
   if (kept !== gone) setGone(kept);
-  const notice = shownNotice(notices, kept) as Said | null;
+  const notice = shownNotice(notices, kept) as Dismissable | null;
   const dismiss = () => {
     if (!notice) return;
     if (notice.letGo) notice.letGo();
@@ -57,9 +57,9 @@ export function NoticeStrip({ notices }: { notices: readonly Said[] }) {
     if (!shownNotice(notices.filter((n) => n !== notice), now)) document.querySelector<HTMLElement>("[data-open-menu]")?.focus({ preventScroll: true });
   };
   return (
-    <div role="status" className="contents">
+    <div role="status">
       {notice && (
-        <div data-notice={notice.kind} className={`flex items-center gap-1 rounded-2xl pl-4 pr-1 shadow-[0_0_0_1px_var(--color-hairline)] ${notice.kind === "emergency" ? "bg-[#a3201c] text-white" : "bg-surface text-ink"}`}>
+        <div data-notice={notice.kind} className={`mt-2 flex items-center gap-1 rounded-2xl pl-4 pr-1 shadow-[0_0_0_1px_var(--color-hairline)] ${notice.kind === "emergency" ? "bg-[#a3201c] text-white" : "bg-surface text-ink"}`}>
           <p data-en-route-notice={notice.kind === "camera" || undefined} className="min-w-0 flex-1 py-3 text-sm leading-[1.35]">
             {notice.text}
           </p>

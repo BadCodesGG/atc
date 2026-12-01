@@ -1,16 +1,14 @@
 import type { TrafficCounts } from "@/lib/aircraft-state";
 import type { Airport } from "@/lib/airports";
 import { readoutNote, type TrafficReadout } from "@/lib/feed-health";
-import { inViewTitle } from "@/lib/airports-in-view";
+import { figure, inViewTitle } from "@/lib/airports-in-view";
 import type { Filters, FilterOptions } from "@/lib/filters";
 import { describeWeather, describeWind, formatVisibility, type Metar } from "@/lib/metar";
-import type { Movements } from "@/lib/movements";
-import type { OpsView } from "@/lib/path-pulse";
 import type { ThemeKey } from "@/lib/scene/theme";
 import { TURN_STEP, ZOOM_STEP } from "@/lib/scene/view-keys";
 import { AlertsMenu } from "./alerts-menu";
 import { type CameraProps, CameraSwitch } from "./cards";
-import { ColumnPanel, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_HEADING, menuOption } from "./chrome";
+import { ColumnPanel, type ColumnProps, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_HEADING, menuOption } from "./chrome";
 import { FilterControl, type FilterReadout } from "./filter-control";
 import { MAIN, PANE, SheetBody, SheetHead, useInSheet } from "./sheet";
 import { RING } from "./shadows";
@@ -19,27 +17,45 @@ import type { RadarControl } from "./use-radar";
 
 /** What the Sheet shows with no flight picked: the airport, the World map, and the menu over either. */
 
-interface AirportPaneProps {
+interface TrafficProps extends ColumnProps {
   airport: Airport;
   counts: TrafficCounts | null;
-  /** How many aircraft there are in all, with the filters on. */
-  total: number | null;
   /** Said when there is no traffic to count. */
   note: string | null;
   readout: TrafficReadout;
   metar: Metar | null;
-  movements: Movements | null;
-  ops: OpsView | null;
-  filtered: boolean;
-  onSelect: (id: string) => void;
-  cameras: CameraProps;
+}
+
+// Until the feed has answered, or with nothing to read it from, there are no figures: a zero would say the airfield is empty.
+const countedOf = ({ readout, note, counts }: TrafficProps) => (readout === "ready" && !note ? counts : null);
+
+/** The airport's movements, Pulse and Board, its counts and its wind: in its own pane, and under the card of a flight followed there. */
+export function AirportTraffic(props: TrafficProps) {
+  const { airport, note, readout, metar } = props;
+  const counted = countedOf(props);
+  return (
+    <>
+      <ColumnPanel {...props} />
+      <div className="flex flex-col gap-1 text-sm text-muted">
+        <p>{airport.name}</p>
+        <p aria-live="polite" aria-busy={readout === "loading"} className="counts tabular-nums">
+          {note ?? (counted ? `${counted.tracked} tracked, ${counted.onGround} on the ground, ${counted.moving} moving` : (readoutNote(readout) ?? ""))}
+        </p>
+        {metar?.wind && (
+          <p data-weather title={metar.raw}>
+            {[`Wind ${describeWind(metar.wind)}`, metar.visibilityM !== null && metar.visibilityM < 15_000 ? formatVisibility(metar.visibilityM) : null, describeWeather(metar)].filter(Boolean).join(", ")}
+          </p>
+        )}
+      </div>
+    </>
+  );
 }
 
 /** The airport: its counts and wind in the title row, its traffic under it. */
-export function AirportPane({ airport, counts, total, note, readout, metar, movements, ops, filtered, onSelect, cameras }: AirportPaneProps) {
+export function AirportPane({ traffic, total, cameras }: { traffic: TrafficProps; /** How many aircraft there are in all, with the filters on. */ total: number | null; cameras: CameraProps }) {
   const { docked, height, settle } = useInSheet();
-  // Until the feed has answered, or with nothing to read it from, there are no figures: a zero would say the airfield is empty.
-  const counted = readout === "ready" && !note ? counts : null;
+  const { airport, note, readout, metar } = traffic;
+  const counted = countedOf(traffic);
   const wind = metar?.wind ? `wind ${describeWind(metar.wind, { short: true })}` : "";
   const tracked = counted ? `${counted.tracked}${total !== null && total !== counted.tracked ? ` of ${total}` : ""} tracked` : (readoutNote(readout, { short: true }) ?? (note ? "No live traffic" : ""));
   return (
@@ -52,18 +68,7 @@ export function AirportPane({ airport, counts, total, note, readout, metar, move
         )}
       </SheetHead>
       <SheetBody>
-        <ColumnPanel movements={movements} ops={ops} filtered={filtered} readout={readout} onSelect={onSelect} />
-        <div className="flex flex-col gap-1 text-sm text-muted">
-          <p>{airport.name}</p>
-          <p aria-live="polite" aria-busy={readout === "loading"} className="counts tabular-nums">
-            {note ?? (counted ? `${counted.tracked} tracked, ${counted.onGround} on the ground, ${counted.moving} moving` : (readoutNote(readout) ?? ""))}
-          </p>
-          {metar?.wind && (
-            <p data-weather title={metar.raw}>
-              {[`Wind ${describeWind(metar.wind)}`, metar.visibilityM !== null && metar.visibilityM < 15_000 ? formatVisibility(metar.visibilityM) : null, describeWeather(metar)].filter(Boolean).join(", ")}
-            </p>
-          )}
-        </div>
+        <AirportTraffic {...traffic} />
         <CameraSwitch {...cameras} />
       </SheetBody>
     </section>
@@ -80,7 +85,6 @@ export interface AirportRow {
 
 /** The World map with nothing picked: the airports in view, the busiest first. A press flies there. */
 export function MapPane({ inView, airports, onAirport }: { inView: { shown: number; total: number } | null; airports: readonly AirportRow[]; onAirport: (code: Airport["code"]) => void }) {
-  const n = (x: number) => x.toLocaleString("en-US");
   const { docked, height, settle } = useInSheet();
   const { title, sub } = inViewTitle(airports.length, inView?.shown ?? 0, inView?.total);
   return (
@@ -103,7 +107,7 @@ export function MapPane({ inView, airports, onAirport }: { inView: { shown: numb
                     <span className="truncate text-[15px] font-semibold">{a.city}</span>
                     <span className="text-sm leading-[18px] text-muted">{a.name}</span>
                   </span>
-                  <span className="shrink-0 text-sm text-ink-2 tabular-nums">{a.aircraft === null ? "Not counted" : `${n(a.aircraft)} aircraft`}</span>
+                  <span className="shrink-0 text-sm text-ink-2 tabular-nums">{a.aircraft === null ? "Not counted" : `${figure(a.aircraft)} aircraft`}</span>
                 </button>
               </li>
             ))}

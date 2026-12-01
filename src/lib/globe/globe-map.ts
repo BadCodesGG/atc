@@ -233,8 +233,8 @@ export class GlobeMap {
   /** Whether the reader has moved the map since the selection: the map then leaves the camera alone. */
   private userMoved = false;
   private lastEase = 0;
-  /** The flight card's box on screen, for keeping the selected aircraft clear of it. */
   private onTap: ((id: string | null) => boolean) | null = null;
+  /** The Sheet's box on screen, for keeping the selected aircraft clear of it. */
   private cardRect: (() => DOMRect | null) | null = null;
   /** On a phone, the journey's card and the controls round the foot of the map (null elsewhere): the band between them is where the flight is kept. */
   private frameBand: (() => { card: DOMRect | null; controls: DOMRect[] } | null) | null = null;

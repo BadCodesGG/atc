@@ -41,16 +41,15 @@ import { PLAYBACK_DELAY } from "@/lib/tracker";
 import type { TrafficSnapshot } from "@/lib/traffic";
 import type { FlightCard as FlightCardData, TrafficEntry, TrafficView } from "@/lib/traffic-view";
 import type { OpsView, PathPulse } from "@/lib/path-pulse";
-import { TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
+import { airportsInView } from "@/lib/airports-in-view";
+import { covered, freeStrip } from "@/lib/sheet";
+import { COLUMN_START, TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
 import { CameraSwitch, ESTIMATES_NOTE, FlightCard, JourneyCard } from "./cards";
-import { AirportPane, MapPane, MenuPane } from "./panes";
+import { AirportPane, type AirportRow, AirportTraffic, MapPane, MenuPane } from "./panes";
 import { NoticeStrip, useNotices } from "./notice-strip";
 import { Sheet } from "./sheet";
 import { Credits, MapButtons, ShowPanel, TopBar } from "./top-bar";
 import { type SheetControl, useSheet } from "./use-sheet";
-import { covered, freeStrip } from "@/lib/sheet";
-import { airportsInView } from "@/lib/airports-in-view";
-import type { AirportRow } from "./panes";
 import { graphics, useGraphics } from "./use-graphics";
 import { useCameraLayer, useCardLayer, usePageLayers } from "./use-layers";
 import { type CardLayer, cardOf } from "@/lib/layers";
@@ -551,7 +550,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const tapRef = useRef<(id: string | null) => boolean>(() => true);
   useEffect(() => {
     tapRef.current = (id) => {
-      if (id === null) return sheet.mapTap({ picked: mapFlight !== null, following: journeyHexRef.current !== null });
+      if (id === null) return sheet.mapTap({ picked: mapFlight !== null, following: mapFlight !== null && journeyHexRef.current === mapFlight.id });
       // Picked while another is followed, it has no card to raise the Sheet for.
       if (journeyHexRef.current === null) sheet.picked();
       return true;
@@ -833,6 +832,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const timer = window.setTimeout(mapStart.makeDue, MAP_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [status, mapStart]);
+  const [column, setColumn] = useState(COLUMN_START);
   const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null, airports: [] });
   /** The filters, read by the frame loop; a change of them has the chrome catch up on the next frame. */
   const filtersRef = useRef(filters);
@@ -2286,7 +2286,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         const { clearFollow, sheet } = actionsRef.current;
         if (best === null) {
           // Empty ground: a raised Sheet tucks, and a Tucked one lets the picked flight go, but never a followed one.
-          if (sheet.mapTap({ picked: pickedRef.current !== null, following: followRef.current !== null || journeyHexRef.current !== null })) pickedRef.current = null;
+          if (sheet.mapTap({ picked: pickedRef.current !== null, following: pickedRef.current === (followRef.current?.id ?? journeyHexRef.current) })) pickedRef.current = null;
           refreshRef.current = true;
           return;
         }
@@ -2360,6 +2360,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
   const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
   const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });
+  const airportTraffic = { airport, counts: chrome.counts, note: traffic?.notice ?? null, readout, metar, movements: chrome.movements, ops, column, onColumn: setColumn, filtered: filtersActive(filters), onSelect: selectFlight };
   const pane = () => {
     if (sheet.over === "search") return <SearchPane {...searchProps} />;
     if (sheet.over === "menu")
@@ -2411,11 +2412,13 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           enRoute={onCard && enRouteOffered(onCard.stage) ? { camera: world.enRoute, cameras: EN_ROUTE_OFFERED, onChange: world.chooseEnRoute } : null}
         >
           <CameraSwitch {...cameras} />
+          {/* A followed flight's card is not closed, so the airport is under it. */}
+          {chrome.following && <AirportTraffic {...airportTraffic} />}
         </FlightCard>
       );
     // The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go.
     if (onMap) return <MapPane inView={chrome.inView} airports={chrome.airports} onAirport={pickAirport} />;
-    return <AirportPane airport={airport} counts={chrome.counts} total={chrome.total} note={traffic?.notice ?? null} readout={readout} metar={metar} movements={chrome.movements} ops={ops} filtered={filtersActive(filters)} onSelect={selectFlight} cameras={cameras} />;
+    return <AirportPane traffic={airportTraffic} total={chrome.total} cameras={cameras} />;
   };
   return (
     <>

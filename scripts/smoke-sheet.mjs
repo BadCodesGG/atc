@@ -63,6 +63,15 @@ export async function sheetChecks({ browser, base, check, only }) {
     await cdp.detach().catch(() => {});
   };
   const top = (page) => page.locator(SHEET).evaluate((el) => el.getBoundingClientRect().top);
+  /** The flight the smokes know, its own reads answered here. */
+  const stubFlight = async (context) => {
+    const t0 = Date.now() / 1000;
+    await context.route(`**/api/hex/${HEX}`, (r) => {
+      const time = Date.now() / 1000;
+      return r.fulfill({ json: { hex: HEX, time, aircraft: { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: 33.7, longitude: -85.4 - (time - t0) * 0.0021, altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 } } });
+    });
+    await context.route(`**/api/flight/${CALLSIGN}`, (r) => r.fulfill({ json: { callsign: CALLSIGN, route: null } }));
+  };
   const PARTS = {
     async heights() {
       const { page, problems, close } = await open();
@@ -180,13 +189,8 @@ export async function sheetChecks({ browser, base, check, only }) {
 
     /** The map: a pick, a tap, a Journey's 3D camera and another airport. */
     async map() {
-      const t0 = Date.now() / 1000;
       const { page, problems, context, close } = await open("/?fixture=1#map=7/33.6/-84.4");
-      await context.route(`**/api/hex/${HEX}`, (r) => {
-        const time = Date.now() / 1000;
-        return r.fulfill({ json: { hex: HEX, time, aircraft: { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: 33.7, longitude: -85.4 - (time - t0) * 0.0021, altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 } } });
-      });
-      await context.route(`**/api/flight/${CALLSIGN}`, (r) => r.fulfill({ json: { callsign: CALLSIGN, route: null } }));
+      await stubFlight(context);
       await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
       check("sheet: a flight picked on the map raises it to Half", (await cardComes(page)) && (await heightIs(page, "half")));
       await page.touchscreen.tap(60, 160);
@@ -454,6 +458,59 @@ export async function sheetChecks({ browser, base, check, only }) {
       await page.keyboard.press("Enter");
       check("sheet: ... and the last one dismissed leaves it on the menu's button", (await waitForTruthy(page, `!document.querySelector("[data-notice]") && document.activeElement.matches("[data-open-menu]")`, 5_000).then(() => true, () => false)));
       await urgent.close();
+    },
+
+    /** What a layer over the Sheet, a hidden panel and a followed flight leave the reader with. */
+    async kept() {
+      const { page, close } = await open();
+      const gaps = await page.locator(HANDLE).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const miss = [];
+        for (let y = r.top + 1; y < r.bottom; y += 2) if (!el.contains(document.elementFromPoint((r.left + r.right) / 2, y))) miss.push(Math.round(y - r.top));
+        return { height: r.height, miss };
+      });
+      check("sheet: all of the handle's 44 px takes a press", gaps.height >= 44 && gaps.miss.length === 0, JSON.stringify(gaps));
+      await sheetTo(page, "full");
+      const more = page.locator("button[aria-controls='movements-rows']");
+      await more.evaluate((el) => el.click());
+      await openMenu(page);
+      await page.touchscreen.tap(EMPTY.x, 90);
+      check("sheet: a tap on the map with the menu over a raised Sheet closes it and tucks the Sheet", (await page.locator("section[aria-label='Menu']").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false)) && (await heightIs(page, "tucked")), await heightOf(page));
+      check("sheet: the movements stay unfolded", (await more.getAttribute("aria-expanded")) === "true");
+      await sheetTo(page, "half");
+      await press(page, "#column-tab-board");
+      await openMenu(page);
+      await closeMenu(page);
+      check("sheet: the menu opened and closed leaves the tab it was on", (await page.locator("#column-tab-board").getAttribute("aria-selected")) === "true");
+      await press(page, "#column-tab-movements");
+      await pickRow(page, 1);
+      await press(page, FOLLOW);
+      await waitForTruthy(page, `document.querySelector(${JSON.stringify(FOLLOW)}).dataset.follow === "on"`, 5_000);
+      await sheetTo(page, "full");
+      const left = [];
+      for (const selector of ["#column-tab-movements", "#column-tab-pulse", "#column-tab-board", ".counts", "[data-weather]"]) if (!(await page.locator(`${CARD} ${selector}`).isVisible())) left.push(selector);
+      check("sheet: following, the movements, Pulse, Board, counts and wind are under the card", left.length === 0, left.join(", "));
+      await close();
+      const wide = await open("/?fixture=1", { viewport: { width: 1280, height: 800 } });
+      await openMenu(wide.page);
+      await wide.page.locator("[data-sheet-hide]").click();
+      check("sheet: Hide closes the menu with the panel, and its entry", await layersAre(wide.page, 0));
+      await wide.page.locator(MENU).click();
+      check("sheet: ... so the menu's button opens it at once", await wide.page.locator("section[aria-label='Menu']").waitFor({ timeout: 5_000 }).then(() => true, () => false));
+      await wide.close();
+      const map = await open("/?fixture=1#map=7/33.6/-84.4");
+      await stubFlight(map.context);
+      await selectOnMap(map.page, HEX, { forgetRoute: CALLSIGN });
+      await press(map.page, `${CARD} [data-follow]`);
+      await map.page.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 30_000 });
+      const id = await map.page.evaluate(`${GLOBE}.drawn.find((d) => d.id !== ${JSON.stringify(HEX)})?.id`);
+      await map.page.evaluate(`(${GLOBE}.select(${JSON.stringify(id)}), 0)`);
+      await waitForTruthy(map.page, `${GLOBE}.selectedId === ${JSON.stringify(id)}`, 5_000);
+      await sheetTo(map.page, "tucked");
+      await map.page.touchscreen.tap(60, 160);
+      await sleep(500);
+      check("sheet: a tap on empty map lets go of another flight picked during a Journey, and keeps the Journey", (await map.page.evaluate(`${GLOBE}.selectedId`)) !== id && (await map.page.locator("section[aria-label^='Followed flight']").count()) === 1, `${id}`);
+      await map.close();
     },
   };
   const firstFlight = async () => {

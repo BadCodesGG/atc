@@ -67,7 +67,7 @@ export function afterMapTap(height: Height, flight: { picked: boolean; following
   return { height: "tucked", deselect: height === "tucked" && flight.picked && !flight.following };
 }
 
-/** The height the Sheet shows under search or the menu, which stand at their own until dragged (`own`): null closes them, at Tucked. */
+/** The height the Sheet shows under search or the menu, which stand at their own until dragged (`OPENS_AT`): null closes them, at Tucked. */
 export function overHeight(settled: Height): Height | null {
   return settled === "tucked" ? null : settled;
 }
