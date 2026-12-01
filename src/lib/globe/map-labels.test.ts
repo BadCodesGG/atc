@@ -68,6 +68,7 @@ describe("(a) the places", () => {
     expect(draws("park-names", park, 13, "Polygon")).toBe(false);
     expect(draws("park-names", { class: "historic_district", name: "Riverdale Historic District", rank: 1 })).toBe(false);
     expect(draws("city-park-names", { class: "park", subclass: "park", name: "Piedmont Park", rank: 2 }, 13)).toBe(true);
+    expect(draws("city-park-names", { class: "park", subclass: "park", name: "Boulevard Historic District", rank: 2 }, 13)).toBe(false);
     for (const cls of ["dog_park", "shop"]) expect(draws("city-park-names", { class: cls, subclass: cls, name: "X", rank: 2 }), cls).toBe(false);
   });
 

@@ -1,6 +1,6 @@
 import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
 import { AIRPORTS, type Airport } from "../airports";
-import { aircraftLabel, AircraftLabels, clearSide, type Labelled, type Side, SUBJECT_REACH_PX, type SubjectLabel } from "./aircraft-labels";
+import { aircraftLabel, AircraftLabels, clearSide, type Labelled, labelReach, type Side, type SubjectLabel } from "./aircraft-labels";
 import { LABEL_ZOOM, labelOpacities } from "./map-labels";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
@@ -685,7 +685,7 @@ export class GlobeMap {
     this.journeyHex = hex;
     // The followed flight is drawn apart from the traffic and has its own card: a selection of it is over.
     if (hex && hex === this.selectedId) this.select(null);
-    this.journeyFlight = hex && features?.flight && features.aircraft ? { label: { ...features.flight, id: hex, registration: null }, at: features.aircraft } : null;
+    this.journeyFlight = hex && features?.flight && features.aircraft ? { label: { ...features.flight, id: hex }, at: features.aircraft } : null;
     const out: GeoJSON.Feature[] = [];
     if (features) {
       if (features.left.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.left }, properties: { part: "left" } });
@@ -1018,7 +1018,7 @@ export class GlobeMap {
       const { aircraft, trails } = skyFeatures(tracked, MAP_ORIGIN, AIRPORTS, TRAIL_SECONDS, (a, kind) => this.ghosts.track(a.id, filtering && !matches(this.filters, skySubject(a, kind, this.routeOf(a.callsign))), step), labelled ? (a) => this.labels.of(a, now / 1000) : undefined);
       this.ghosts.sweep();
       this.drawn = aircraft.features;
-      if (showSky) this.followSelection(tracked, aircraft);
+      if (showSky) this.followSelection(tracked, aircraft, labelled);
       const followed = labelled ? this.journeyFlight : null;
       this.journeyLabel = followed && this.subjectLabel(followed.label, followed.at, "journey");
       this.drawHover();
@@ -1066,7 +1066,7 @@ export class GlobeMap {
    * flight (its path, and the card's figures) while the other traffic is dimmed. The aircraft drawn are in
    * the tracked ones' order.
    */
-  private followSelection(tracked: readonly TrackedAircraft[], aircraft: SkyFeatures["aircraft"]): void {
+  private followSelection(tracked: readonly TrackedAircraft[], aircraft: SkyFeatures["aircraft"], labelled: boolean): void {
     // The page's own clock, which only runs forward: the feed's changes hands when the first read comes in.
     const now = Date.now() / 1000;
     if (now - this.lastTrack >= TRACK_STEP_S) {
@@ -1110,7 +1110,7 @@ export class GlobeMap {
     const at = aircraft.features[found].geometry.coordinates;
     const route = this.routeOf(a.callsign);
     const path = selectedPath(this.history.track(a.id), at, route);
-    this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, this.subjectLabel(a, at, "selected"));
+    this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, labelled ? this.subjectLabel(a, at, "selected") : null);
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);
     this.setSelection({
       id: a.id,
@@ -1154,7 +1154,7 @@ export class GlobeMap {
     const label = aircraftLabel(a);
     const here = this.map.project(at);
     // Only the aircraft near it are projected: within its reach of ground, in degrees of longitude.
-    const reach = (SUBJECT_REACH_PX * 360) / (TILE * 2 ** this.map.getZoom());
+    const reach = (labelReach(label) * 360) / (TILE * 2 ** this.map.getZoom());
     const near = this.drawn
       .filter((f) => f.properties.id !== a.id && !f.properties.muted && Math.abs(f.geometry.coordinates[0] - at[0]) < reach && Math.abs(f.geometry.coordinates[1] - at[1]) < reach)
       .map((f) => {

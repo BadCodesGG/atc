@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AircraftLabels, aircraftLabel, clearSide, DETAIL_HOLD_S } from "./aircraft-labels";
+import { AircraftLabels, aircraftLabel, clearSide, DETAIL_HOLD_S, labelReach } from "./aircraft-labels";
 
 const jet = { id: "a37fb0", callsign: "JBU1897", registration: "N982JB", typeCode: "B738", category: "A3", onGround: false, altitudeFt: 11_240 };
 
@@ -63,6 +63,10 @@ describe("(e) the side of the aircraft the selected or followed flight's label s
 
   it("is the right with nothing there", () => {
     expect(clearSide(label, [], null)).toBe("right");
+    // Nothing as far off as its reach is under it, however long it is.
+    const long = { label: "DAL1", detail: "x".repeat(60) };
+    expect(labelReach(long)).toBeGreaterThan(labelReach(label));
+    for (const l of [label, long]) for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(clearSide(l, [{ x: d[0] * labelReach(l), y: d[1] * labelReach(l) }], "right")).toBe("right");
   });
 
   it("is the first with no other aircraft under the label", () => {

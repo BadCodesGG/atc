@@ -9,7 +9,7 @@ export interface AircraftLabel {
   detail: string;
 }
 
-export type Labelled = Pick<TrackedAircraft, "id" | "callsign" | "registration" | "typeCode" | "onGround" | "altitudeFt"> & { category?: string | null };
+export type Labelled = Pick<TrackedAircraft, "id" | "callsign" | "typeCode" | "onGround" | "altitudeFt"> & { registration?: string | null; category?: string | null };
 
 /** The label in the flight card's own words and units. */
 export function aircraftLabel(a: Labelled): AircraftLabel {
@@ -71,8 +71,10 @@ const LINE_PX = 15;
 /** An aircraft's glyph reaches this far from its middle. */
 const GLYPH_REACH_PX = 9;
 
-/** How far from its aircraft a label of about 30 characters reaches (clearSide): no aircraft farther off is under it. */
-export const SUBJECT_REACH_PX = 240;
+const labelWidth = ({ label, detail }: AircraftLabel) => Math.max(label.length, detail.length * DETAIL_SCALE) * CHAR_PX;
+
+/** How far from its aircraft a label could cover another, CSS pixels: none farther off is under it. */
+export const labelReach = (label: AircraftLabel) => SUBJECT_OFFSET_PX + labelWidth(label) + GLYPH_REACH_PX;
 
 export type Side = "right" | "left" | "below" | "above";
 /** The selected or followed flight's label, and the side of it the label stands on. */
@@ -84,8 +86,8 @@ const SIDES: readonly Side[] = ["right", "left", "below", "above"];
  * such the one that covers fewest. `others` are the aircraft near it, CSS pixels from its middle (x right, y down).
  * `now` is the side it is on, kept while it is clear.
  */
-export function clearSide({ label, detail }: AircraftLabel, others: readonly { x: number; y: number }[], now: Side | null): Side {
-  const width = Math.max(label.length, detail.length * DETAIL_SCALE) * CHAR_PX;
+export function clearSide(label: AircraftLabel, others: readonly { x: number; y: number }[], now: Side | null): Side {
+  const width = labelWidth(label);
   const height = 2 * LINE_PX;
   const covers = (side: Side) => {
     const across = side === "right" ? SUBJECT_OFFSET_PX + width / 2 : side === "left" ? -SUBJECT_OFFSET_PX - width / 2 : 0;
