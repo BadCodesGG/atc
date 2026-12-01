@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dismissed, type Notice, shownNotice } from "./notices";
+import { dismissed, hear, type Notice, shownNotice, stillGone } from "./notices";
 
 const n = (kind: Notice["kind"], text: string = kind): Notice => ({ kind, text });
 
@@ -29,5 +29,34 @@ describe("the notice strip", () => {
     const gone = dismissed([n("feed")], new Set(), n("feed"));
     const later = dismissed([n("info")], gone, n("info"));
     expect(shownNotice([n("feed")], later)?.kind).toBe("feed");
+  });
+});
+
+describe("what stays dismissed", () => {
+  const late = n("feed", "late");
+  const gone = dismissed([late], new Set(), late);
+
+  it("is the same set while what was dismissed is still said", () => expect(stillGone([late, n("info")], gone)).toBe(gone));
+  it("forgets what is no longer said, so it shows when it is said again", () => {
+    const forgotten = stillGone([n("info")], gone);
+    expect(forgotten.size).toBe(0);
+    expect(shownNotice([late], forgotten)).toEqual(late);
+  });
+  it("keeps the rest of it as it forgets one", () => {
+    const radar = n("info", "radar");
+    const both = dismissed([late, radar], gone, radar);
+    expect([...stillGone([radar], both)]).toEqual(["info:radar"]);
+  });
+});
+
+describe("alerts heard", () => {
+  const alert = (id: string, body = "") => ({ kind: "landing" as const, id, title: id, body });
+
+  it("are kept the newest first", () => expect(hear([alert("a")], alert("b")).map((a) => a.id)).toEqual(["b", "a"]));
+  it("are kept once: the same one heard again is the newest", () => expect(hear([alert("a"), alert("b")], alert("b")).map((a) => a.id)).toEqual(["b", "a"]));
+  it("are kept apart when they say different things of one aircraft", () => expect(hear([alert("a", "one")], alert("a", "two"))).toHaveLength(2));
+  it("are kept five at the most, an emergency the last to go", () => {
+    const heard = ["a", "b", "c", "d"].reduce((list, id) => hear(list, alert(id)), hear([], { ...alert("7700"), kind: "emergency" as const }));
+    expect(hear(heard, alert("e")).map((a) => a.id)).toEqual(["e", "d", "c", "b", "7700"]);
   });
 });
