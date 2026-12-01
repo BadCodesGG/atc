@@ -48,6 +48,8 @@ import { Sheet } from "./sheet";
 import { Credits, MapButtons, ShowPanel, TopBar } from "./top-bar";
 import { type SheetControl, useSheet } from "./use-sheet";
 import { covered, freeStrip } from "@/lib/sheet";
+import { airportsInView } from "@/lib/airports-in-view";
+import type { AirportRow } from "./panes";
 import { graphics, useGraphics } from "./use-graphics";
 import { useCameraLayer, useCardLayer, usePageLayers } from "./use-layers";
 import { type CardLayer, cardOf } from "@/lib/layers";
@@ -313,6 +315,8 @@ interface ChromeState {
   // /replay
   /** On the map, the aircraft it draws in view and how many the filters leave (the header's count); null in the diorama or with none drawn. */
   inView: { shown: number; total: number } | null;
+  /** And the airports in view, the busiest first; none while the diorama leads. */
+  airports: AirportRow[];
 }
 
 /** The traffic side, which outlives any one scene: switching theme rebuilds the model, not the feed. */
@@ -828,7 +832,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const timer = window.setTimeout(mapStart.makeDue, MAP_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [status, mapStart]);
-  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null });
+  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null, airports: [] });
   /** The filters, read by the frame loop; a change of them has the chrome catch up on the next frame. */
   const filtersRef = useRef(filters);
   useEffect(() => {
@@ -2143,6 +2147,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             replay: replayStatus(replay, time, clockFormat),
             // /replay
             inView: leadRef.current.by === "map" ? (globeRef.current?.aircraftInView ?? null) : null,
+            airports: leadRef.current.by === "map" && globeRef.current ? airportsInView(AIRPORTS, globeRef.current.airportCounts, globeRef.current.viewBounds()).map(({ airport: a, aircraft }) => ({ code: a.code, name: a.name, city: a.city, aircraft })) : [],
           };
           setChrome((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
           // path-pulse
@@ -2407,7 +2412,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         </FlightCard>
       );
     // The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go.
-    if (onMap) return <MapPane inView={chrome.inView} />;
+    if (onMap) return <MapPane inView={chrome.inView} airports={chrome.airports} onAirport={pickAirport} />;
     return <AirportPane airport={airport} counts={chrome.counts} total={chrome.total} note={traffic?.notice ?? null} readout={readout} metar={metar} movements={chrome.movements} ops={ops} filtered={filtersActive(filters)} onSelect={selectFlight} cameras={cameras} />;
   };
   return (

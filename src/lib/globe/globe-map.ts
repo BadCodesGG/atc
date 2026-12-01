@@ -526,6 +526,11 @@ export class GlobeMap {
     this.filters = filters;
   }
 
+  /** How many aircraft are at each airport, as the map last read them. */
+  get airportCounts(): Counts {
+    return this.counts;
+  }
+
   /** The airport the map hands over to. */
   get airportCode(): Airport["code"] {
     return this.airport.code;
