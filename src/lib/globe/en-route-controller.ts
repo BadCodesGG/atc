@@ -328,8 +328,9 @@ export class EnRouteController {
         map.triggerRepaint();
       }
     }
-    // The model stands in for the flat marker and its ring.
-    // The names that come in as the map is zoomed in go with them: laid on the ground of a tilted view they crowd it, and a callsign would stand far under its aircraft.
+    // The model stands in for the flat marker and its ring; the names that
+    // come in as the map is zoomed in go with them (LABEL_LAYERS): laid on the ground of a tilted view they crowd it,
+    // and a callsign would stand far under its aircraft.
     for (const id of ["journey-aircraft", "journey-beacon", STREETS, ...LABEL_LAYERS]) map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
   }
 
