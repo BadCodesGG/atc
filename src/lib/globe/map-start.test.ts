@@ -34,14 +34,14 @@ describe("MapStart", () => {
     const start = new MapStart();
     start.settle();
     const act = vi.fn();
-    start.when(act);
+    start.whenSettled(act);
     expect(act).toHaveBeenCalledTimes(1);
   });
 
   it("makes the map due for what needs it, and runs that once it is there", async () => {
     const start = new MapStart();
     const act = vi.fn();
-    start.when(act);
+    start.whenSettled(act);
     await start.due;
     expect(act).not.toHaveBeenCalled();
     start.settle();
@@ -52,9 +52,11 @@ describe("MapStart", () => {
   it("runs only the last thing asked for", () => {
     const start = new MapStart();
     const [first, last] = [vi.fn(), vi.fn()];
-    start.when(first, 3000);
-    start.when(last);
+    start.whenSettled(first, 3000);
+    start.whenSettled(last);
+    expect(start.waiting).toBe(true);
     start.settle();
+    expect(start.waiting).toBe(false);
     expect(first).not.toHaveBeenCalled();
     expect(last).toHaveBeenCalledTimes(1);
   });
@@ -63,7 +65,7 @@ describe("MapStart", () => {
     vi.useFakeTimers();
     const start = new MapStart();
     const act = vi.fn();
-    start.when(act, 3000);
+    start.whenSettled(act, 3000);
     vi.advanceTimersByTime(2999);
     expect(act).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -75,12 +77,12 @@ describe("MapStart", () => {
     vi.useFakeTimers();
     const start = new MapStart();
     const act = vi.fn();
-    start.when(act, 3000);
+    start.whenSettled(act, 3000);
     start.unsettle();
     vi.advanceTimersByTime(3000);
     start.settle();
     start.unsettle();
-    start.when(act);
+    start.whenSettled(act);
     expect(act).not.toHaveBeenCalled();
   });
 });

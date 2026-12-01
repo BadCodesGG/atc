@@ -7,6 +7,7 @@
  *   SMOKE_URL=http://localhost:3131 node scripts/smoke-graphics.mjs [part]
  */
 
+import { readFileSync } from "node:fs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, GLOBE, sleep, waitForTruthy } from "./lib/page.mjs";
 import { setSize, SIZES, sweep, THEMES } from "./smoke-phone.mjs";
@@ -58,14 +59,17 @@ const SPENT = `(() => {
  * it shows, with the fade on: nothing is proved of the fade where it does not.
  */
 const menuSurface = (id) => {
+  const firstPainted = (el) => {
+    while (el && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") el = el.parentElement;
+    return el;
+  };
   const masked = (el) => {
     const style = getComputedStyle(el);
     return [style.maskImage, style.webkitMaskImage].some((m) => m && m !== "none");
   };
   const off = [];
   const group = document.querySelector("[role='group'][aria-label='Graphics']");
-  let surface = group;
-  while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+  const surface = firstPainted(group);
   const opener = [...document.querySelectorAll("button[aria-expanded='true'][aria-controls]")].find((b) => group && document.getElementById(b.getAttribute("aria-controls"))?.contains(group));
   const named = opener?.getAttribute("aria-controls");
   if (!surface) off.push("the menu has no surface behind its choices");
@@ -349,14 +353,21 @@ async function countChecks({ browser, base, check }) {
   await context.close();
 }
 
+const APP = readFileSync(new URL("../src/components/atc-app.tsx", import.meta.url), "utf8");
+const MAP_TIMERS = ["MAP_DUE_MS", "MAP_AFTER_MS"].map((name) => {
+  const ms = new RegExp(`const ${name} = (\d+);`).exec(APP);
+  if (!ms) throw new Error(`atc-app.tsx names no ${name}`);
+  return Number(ms[1]);
+});
+
 /**
  * The page before the World map is made, held there: the two timers that make it due (atc-app.tsx, MAP_DUE_MS and
  * MAP_AFTER_MS) never fire, so what makes the map here is what the reader does, and what does not leaves none.
  */
-const HOLD_MAP = () => {
+const HOLD_MAP = `(${(held) => {
   const timers = window.setTimeout.bind(window);
-  window.setTimeout = (f, ms, ...args) => (ms === 500 || ms === 6000 ? 0 : timers(f, ms, ...args));
-};
+  window.setTimeout = (f, ms, ...args) => (held.includes(ms) ? 0 : timers(f, ms, ...args));
+}})(${JSON.stringify(MAP_TIMERS)})`;
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a1b2c3", latitude: 46.2, longitude: -112.4, altitudeFt: 31000, groundSpeedKt: 440, route: null };
 

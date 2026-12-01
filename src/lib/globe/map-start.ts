@@ -12,28 +12,33 @@ export function openingHash(hash: string): { hash: string; named: boolean } {
 
 /**
  * The World map's start. With the Diorama leading the map is made late (`due`), so the reader can ask for something
- * that needs it before it is there (a pick of another airport, a zoom out, a flight to follow on it): `when` makes
+ * that needs it before it is there (a pick of another airport, a zoom out, a flight to follow on it): `whenSettled` makes
  * the map due at once and runs that as soon as the map can take it. The last thing asked for is the one that runs.
  */
 export class MapStart {
   /** Resolves when the map is to be made. */
   readonly due: Promise<void>;
   /** Makes the map due. */
-  readonly now: () => void;
+  readonly makeDue: () => void;
   private settled = false;
   private act: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    let now = () => {};
-    this.due = new Promise<void>((resolve) => (now = resolve));
-    this.now = now;
+    let makeDue = () => {};
+    this.due = new Promise<void>((resolve) => (makeDue = resolve));
+    this.makeDue = makeDue;
   }
 
-  /** Runs `act` at once when the map is settled; otherwise when it is, and without it after `withinMs` if that is given. */
-  when(act: () => void, withinMs?: number): void {
+  /** Whether something asked for is still waiting to run. */
+  get waiting(): boolean {
+    return this.act !== null;
+  }
+
+  /** Runs `act` at once when the map is settled; otherwise once it is, or after `withinMs` (if given) with no map there. */
+  whenSettled(act: () => void, withinMs?: number): void {
     if (this.settled) return act();
-    this.now();
+    this.makeDue();
     this.act = act;
     clearTimeout(this.timer);
     if (withinMs !== undefined) this.timer = setTimeout(() => this.run(), withinMs);
