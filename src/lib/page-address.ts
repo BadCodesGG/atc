@@ -12,13 +12,16 @@ import { stamp } from "./layers";
  */
 
 type Listener = (e: Event) => void;
+type Heard = "popstate" | "hashchange" | "pagehide";
 
 /** What of the window it needs. */
 export interface AddressWindow {
   history: Pick<History, "pushState" | "replaceState" | "go"> & { readonly state: unknown };
   location: { readonly href: string };
-  addEventListener(type: "popstate" | "hashchange", listener: Listener, options: { capture: boolean }): void;
-  removeEventListener(type: "popstate" | "hashchange", listener: Listener, options: { capture: boolean }): void;
+  /** Where the browser has it: the index says which way a traversal went. */
+  navigation?: { readonly currentEntry: { readonly index: number } | null };
+  addEventListener(type: Heard, listener: Listener, options: { capture: boolean }): void;
+  removeEventListener(type: Heard, listener: Listener, options: { capture: boolean }): void;
 }
 
 /** A traversal asked for and not arrived within this long, ms, is taken as refused. */
@@ -34,6 +37,8 @@ export class PageAddress {
   private at: number;
   /** Entries of ours in front of it, which Forward would go to. */
   private ahead = 0;
+  /** The browser's own index of the entry it is on, or -1 where it does not say. */
+  private index: number;
   /** How many entries back the browser was asked to go and has not yet gone. */
   private going = 0;
   private goTimer: ReturnType<typeof setTimeout> | undefined;
@@ -44,6 +49,7 @@ export class PageAddress {
   constructor(private readonly win: AddressWindow) {
     this.href = win.location.href;
     this.at = stamp.read(win.history.state) ?? 0;
+    this.index = this.indexNow();
   }
 
   /** The depth of the entry the browser is on. */
@@ -64,11 +70,14 @@ export class PageAddress {
     this.arrived = arrived;
     this.win.addEventListener("popstate", this.onPop, { capture: true });
     this.win.addEventListener("hashchange", this.onHash, { capture: true });
+    // A refresh may have dropped the depth a reload reads.
+    this.win.addEventListener("pagehide", this.onHide, { capture: true });
     this.mark();
     return () => {
       this.arrived = null;
       this.win.removeEventListener("popstate", this.onPop, { capture: true });
       this.win.removeEventListener("hashchange", this.onHash, { capture: true });
+      this.win.removeEventListener("pagehide", this.onHide, { capture: true });
     };
   }
 
@@ -85,12 +94,21 @@ export class PageAddress {
     });
   }
 
+  /** Takes a parameter out of the address: one the page opened on and has acted on. */
+  drop(param: string): void {
+    const url = new URL(this.win.location.href);
+    if (!url.searchParams.has(param)) return;
+    url.searchParams.delete(param);
+    this.write(url);
+  }
+
   /** Adds an entry, one deeper, at the same address. The entry left is marked again first: a refresh drops the depth from the entry it is on. */
   push(): void {
     this.mark();
     this.ahead = 0;
     this.win.history.pushState(stamp(this.win.history.state, this.at + 1), "");
     this.at++;
+    this.index = this.indexNow();
   }
 
   /** Goes back `n` entries of ours. */
@@ -112,8 +130,11 @@ export class PageAddress {
     const { state } = e as PopStateEvent;
     const depth = stamp.read(state);
     const asked = this.going;
-    // The router's, its depth dropped by a refresh: any entry behind was marked as it was left, so it is one in front.
-    const dropped = depth === null && isRouters(state) && this.ahead > 0;
+    const from = this.index;
+    this.index = this.indexNow();
+    // The router's, its depth dropped by a refresh, and in front: those behind that hold a layer were marked as they were left.
+    const forward = this.index >= 0 ? this.index > from : this.ahead > 0;
+    const dropped = depth === null && isRouters(state) && forward;
     if (!asked && !dropped && (depth === null || depth === this.at)) {
       this.ahead = 0;
       this.href = this.win.location.href;
@@ -133,6 +154,12 @@ export class PageAddress {
     this.win.history.replaceState(stamp(state, to), "", this.href);
     this.arrived?.(to, expected);
   };
+
+  private indexNow(): number {
+    return this.win.navigation?.currentEntry?.index ?? -1;
+  }
+
+  private readonly onHide: Listener = () => this.mark();
 
   private readonly onHash: Listener = (e) => {
     if (!this.swallow) return;

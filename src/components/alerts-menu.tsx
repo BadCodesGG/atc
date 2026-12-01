@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { alertsMessage } from "@/lib/notify";
 import type { AlertsControl } from "./use-alerts";
 import { RAISED } from "./shadows";
-import { useOverLayer } from "./use-layers";
+import { useMenuLayer } from "./use-layers";
 
 const BELL = (
   <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">
@@ -32,10 +32,7 @@ export function AlertsMenu({ alerts }: { alerts: AlertsControl }) {
   const { state } = alerts;
   const usable = state === "on" || state === "off";
 
-  useOverLayer("menu", open, (replaced) => {
-    setOpen(false);
-    if (!replaced) button.current?.focus();
-  });
+  useMenuLayer(open, setOpen, button);
 
   // A click elsewhere closes it, as Back and Escape do and as the airport picker's list has it.
   useEffect(() => {

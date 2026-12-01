@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import type { CardLayer } from "@/lib/layers";
 import { type Close, pageLayers } from "@/lib/page-layers";
 
 /** The page listens for Back and Escape while it is up. */
@@ -24,6 +25,14 @@ export function useOverLayer(kind: "search" | "menu", open: boolean, close: Clos
   }, [kind, open, latest]);
 }
 
+/** A menu or picker behind a button, which gets the focus back as it closes. */
+export function useMenuLayer(open: boolean, setOpen: (open: false) => void, button: RefObject<HTMLElement | null>): void {
+  useOverLayer("menu", open, (replaced) => {
+    setOpen(false);
+    if (!replaced) button.current?.focus();
+  });
+}
+
 /**
  * The phone's open list is the Sheet's height until there is a Sheet: raised while `open`, and Back and Escape
  * lower it.
@@ -32,13 +41,13 @@ export function useHeightLayer(open: boolean, lower: () => void): void {
   const latest = useLatest(lower);
   useEffect(() => {
     if (!open) return;
-    pageLayers().setHeight("half", () => latest.current());
+    pageLayers().setHeight("half", () => latest.current(), true);
     return () => pageLayers().setHeight("tucked", () => {});
   }, [open, latest]);
 }
 
 /** The card of the flight on show (cardOf) is a layer, `id` the flight's; Back and Escape let go of it. */
-export function useCardLayer({ id, card, link }: { id: string | null; card: boolean; link: boolean }, letGo: () => void): void {
+export function useCardLayer({ id, card, link }: CardLayer & { id: string | null }, letGo: () => void): void {
   const latest = useLatest(letGo);
   // With the flight: one let go of and another picked before a render is a card opened again.
   useEffect(() => pageLayers().setCard({ card, link }, () => latest.current()), [id, card, link, latest]);

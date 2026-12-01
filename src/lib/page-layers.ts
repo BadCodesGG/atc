@@ -1,4 +1,4 @@
-import { arrive, BASE, depthOf, escape, type Layers, steps } from "./layers";
+import { arrive, BASE, type CardLayer, depthOf, escape, type Layers, steps } from "./layers";
 import { pageAddress, type PageAddress } from "./page-address";
 import type { Height } from "./sheet";
 
@@ -33,6 +33,9 @@ const nothing = () => {};
 
 export class PageLayers {
   private open: Layers = BASE;
+  /** The card as it was last told of, and whether the open list hides it (setHeight). */
+  private cardShown: CardLayer = { card: false, link: false };
+  private hidesCard = false;
   private closeOver: Close | null = null;
   private closeCard: Act = nothing;
   private lower: Act = nothing;
@@ -79,14 +82,19 @@ export class PageLayers {
   }
 
   /** The card shown (cardOf), and how to let go of its flight. */
-  setCard({ card, link }: Pick<Layers, "card" | "link">, close: Act): void {
+  setCard({ card, link }: CardLayer, close: Act): void {
     this.closeCard = close;
-    this.change({ card, link });
+    this.cardShown = { card, link };
+    this.change({});
   }
 
-  /** The Sheet's own height, and how to lower it to Tucked. */
-  setHeight(height: Height, lower: Act): void {
+  /**
+   * The Sheet's own height, and how to lower it to Tucked. The phone's list, which stands in for it, opens over the
+   * card and hides it (`hidesCard`): the card is no layer until the list is closed. In the Sheet they are one.
+   */
+  setHeight(height: Height, lower: Act, hidesCard = false): void {
     this.lower = lower;
+    this.hidesCard = hidesCard;
     this.change({ height });
   }
 
@@ -96,7 +104,8 @@ export class PageLayers {
   }
 
   private change(part: Partial<Layers>): void {
-    this.open = { ...this.open, ...part };
+    const { card, link } = this.cardShown;
+    this.open = { ...this.open, card: card && !this.hidesCard, link, ...part };
     this.settleSoon();
   }
 
@@ -119,7 +128,10 @@ export class PageLayers {
       this.closeOver = null;
       close?.(false);
     }
-    if ((from.card && !to.card) || (from.link && !to.link)) this.closeCard();
+    if ((from.card && !to.card) || (from.link && !to.link)) {
+      this.cardShown = { card: to.card, link: to.link };
+      this.closeCard();
+    }
     if (from.height !== "tucked" && to.height === "tucked") this.lower();
     this.settleSoon();
   }

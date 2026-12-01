@@ -45,7 +45,7 @@ import { CameraMenu, CameraSwitch, COLUMN_BESIDE, ColumnPanel, Counts, DataCredi
 import { FilterControl } from "./filter-control";
 import { graphics, useGraphics } from "./use-graphics";
 import { useCameraLayer, useCardLayer, usePageLayers } from "./use-layers";
-import { cardOf } from "@/lib/layers";
+import { type CardLayer, cardOf } from "@/lib/layers";
 import { pageAddress } from "@/lib/page-address";
 import { isTypingTarget } from "./search-box";
 import { ShareControl } from "./share-control";
@@ -193,6 +193,7 @@ interface World {
   alerts: AlertsControl;
   /** The flight selected on the map, which outlives each airport's diorama like the map does; null with none. */
   mapFlight: MapFlight | null;
+  /** mapFlight's id, when the page's link selected it. */
   mapLinked: string | null;
   /** Whether the world map has been made (WebGL2, and its code loaded): a flight can be followed on it. */
   globeReady: boolean;
@@ -293,8 +294,8 @@ interface ChromeState {
   /** The airlines, types and routes the filters offer: those in the traffic drawn (the diorama's, or the map's in view). */
   options: FilterOptions;
   card: FlightCardData | null;
-  /** The flight picked, whether it is in the traffic or not, and which card it has as a layer (cardOf). */
-  pick: { id: string | null; card: boolean; link: boolean };
+  /** The flight picked while the card is its own (one gone from the traffic leaves the card to the featured flight), and which card it has as a layer (cardOf). */
+  pick: CardLayer & { id: string | null };
   /** "Approach: ILS RWY 8L, from FAA CIFP cycle 2610": what the selected flight's drawn path follows, when it is published. */
   procedure: string | null;
   movements: MovementsData | null;
@@ -615,9 +616,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
         const wanted = params.get("flight")?.trim();
         if (wanted) {
           globe.selectCallsign(wanted);
-          const url = new URL(window.location.href);
-          url.searchParams.delete("flight");
-          pageAddress().write(url);
+          pageAddress().drop("flight");
         }
         leadRef.current = { by: "map", armed: true, land: false };
         setOnMap(true);
@@ -742,6 +741,7 @@ const MAP_SETTLE_MS = 1000;
 /** A pick of another airport made before the map is there waits for it this long at the most, ms, then switches without the flight. */
 const PICK_WAIT_MS = 3000;
 
+/** The Diorama's pick before its first frame. */
 const NO_PICK: ChromeState["pick"] = { id: null, card: false, link: false };
 
 const chooseQuality = (choice: GraphicsChoice) => graphics().choose(choice);
@@ -915,17 +915,12 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     if (!want) return;
     if (want !== "orbit" && (params.has("flight") || !chrome.cameras.includes(want))) return;
     takeUpCamera.current(want);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("camera");
-    pageAddress().write(url);
+    pageAddress().drop("camera");
   }, [chrome.cameras, chrome.card?.id]);
   // Not for ever: a camera that never became available is dropped from the address, so it does not surprise a later pick.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const url = new URL(window.location.href);
-      if (!url.searchParams.has("camera")) return;
-      url.searchParams.delete("camera");
-      pageAddress().write(url);
+      pageAddress().drop("camera");
     }, CAMERA_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, []);
@@ -1041,11 +1036,14 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // /journey
 
   // Back and Escape let go of a picked flight, on the map or in the Diorama; a followed one's card is no layer, so neither ends a Journey.
-  const mapPick = mapFlight?.id ?? null;
+  // Another flight picked on the map while one is followed has no card: the Journey's stands.
+  const mapPick = journey ? null : (mapFlight?.id ?? null);
   useCardLayer(
     onMap ? { id: mapPick, ...cardOf({ pick: mapPick, linked: mapLinked, followed: journey?.hex ?? null }) } : chrome.pick,
     () => {
-      if (onMap) globeRef.current?.select(null);
+      if (onMap) {
+        if (mapPick !== journeyHexRef.current) globeRef.current?.select(null);
+      }
       // Followed since the card was last told of (a frame ago): not let go of.
       else if (pickedRef.current !== (followRef.current?.id ?? journeyHexRef.current)) {
         pickedRef.current = null;
@@ -2121,12 +2119,13 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           if (selected) leader.style.stroke = `var(--color-${selected.card.state})`;
           // weather: the drawn time; replay: the moment the picture is of
           const drawn = drawnTime(weatherRef.current, picture, airport);
+          const picked = selected && selected.aircraft.id === pickedRef.current ? pickedRef.current : null;
           const next: ChromeState = {
             counts,
             total: entries.length,
             options: filterOptions(leadRef.current.by === "map" ? (globeRef.current?.subjectsInView ?? []) : subjects, filters),
             card: selected?.card ?? null,
-            pick: { id: pickedRef.current, ...cardOf({ pick: pickedRef.current, linked: linkedRef.current, followed: followRef.current?.id ?? journeyHexRef.current }) },
+            pick: { id: picked, ...cardOf({ pick: picked, linked: linkedRef.current, followed: followRef.current?.id ?? journeyHexRef.current }) },
             // path-pulse: the published procedure the selected flight's path follows, cited on its card
             procedure: selected && pulse && replay.isLive ? pulse.citationOf(selected.aircraft.id) : null,
             // Every moving aircraft: the list folds to its first rows until it is expanded.

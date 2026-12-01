@@ -1,7 +1,7 @@
 import { type Height, PICKED } from "./sheet";
 
 /**
- * The layers open over the map and their entries in the browser's history: one entry each, so Back and Escape
+ * The layers open over the map and their entries in the browser's history: one entry each (but a link's card, which has none), so Back and Escape
  * close the one on top. Pure; what is open is the page's, and an entry holds only how many were open when it was
  * made (stamp). The router drops other code's state from the entry it is on when it refreshes or navigates, so
  * the page stamps the entry it is on again before it pushes another: an entry Back returns to always has its depth.
@@ -23,7 +23,7 @@ export type Layer = "link" | "height" | "card" | "search" | "menu";
 /** Nothing open: what leaves the site on Back. */
 export const BASE: Layers = { over: null, card: false, link: false, height: "tucked" };
 
-/** The layers open, the top one last: search or the menu closes before the card, and the card before the height. */
+/** The layers open, the top one last: search or the menu closes before the card, the card before the height, and a link's card last. */
 export function layersOf(l: Layers): Layer[] {
   const open: Layer[] = [];
   if (l.link) open.push("link");
@@ -54,11 +54,14 @@ export function shownHeight(l: Layers): Height {
 /** The layers once the reader has picked a flight, on the map or from a list: its card, at Half whatever the Sheet was, so the map shows the flight too. */
 export const withPick = (l: Layers): Layers => ({ ...l, over: null, card: true, link: false, height: PICKED });
 
+/** A card as a layer: a pick's, a link's, or none. */
+export type CardLayer = Pick<Layers, "card" | "link">;
+
 /**
  * Which card a view's flight has, as a layer: none with nothing picked (the featured flight's, which nobody opened),
  * nor for a followed flight's, which Back and Escape never end; a link's own; or a pick's.
  */
-export function cardOf({ pick, linked, followed }: { pick: string | null; linked: string | null; followed: string | null }): Pick<Layers, "card" | "link"> {
+export function cardOf({ pick, linked, followed }: { pick: string | null; linked: string | null; followed: string | null }): CardLayer {
   const open = pick !== null && pick !== followed;
   return { card: open && pick !== linked, link: open && pick === linked };
 }

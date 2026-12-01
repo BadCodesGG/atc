@@ -1,5 +1,5 @@
 import { type FocusEvent, useEffect, useRef, useState } from "react";
-import { useOverLayer } from "./use-layers";
+import { useMenuLayer } from "./use-layers";
 
 /**
  * What a small popover over the page needs: open or not, closed by a press outside it, by focus
@@ -20,10 +20,7 @@ export function usePopover() {
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
-  useOverLayer("menu", open, (replaced) => {
-    setOpen(false);
-    if (!replaced) buttonRef.current?.focus();
-  });
+  useMenuLayer(open, setOpen, buttonRef);
 
   const rootProps = {
     ref: rootRef,

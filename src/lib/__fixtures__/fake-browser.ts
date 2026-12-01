@@ -2,6 +2,7 @@ import type { AddressWindow } from "../page-address";
 
 type State = Record<string, unknown> | null;
 type Listener = (e: Event) => void;
+type Heard = Parameters<AddressWindow["addEventListener"]>[0];
 
 /** The state the router puts in its entries. */
 export const ROUTERS = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: "page" } };
@@ -40,15 +41,26 @@ export class FakeBrowser implements AddressWindow {
     this.addEventListener("hashchange", () => void this.heard.push(this.location.href), { capture: false });
   }
 
+  /** A browser with the Navigation API; one without it has none (older = true). */
+  older = false;
+  get navigation(): AddressWindow["navigation"] {
+    return this.older ? undefined : { currentEntry: { index: this.index } };
+  }
+
+  /** The page is reloaded or left. */
+  hide(): void {
+    this.dispatch("pagehide");
+  }
+
   get location(): { href: string } {
     return { href: this.entries[this.index].url };
   }
 
-  addEventListener(type: "popstate" | "hashchange", listener: Listener, options: { capture: boolean }): void {
+  addEventListener(type: Heard, listener: Listener, options: { capture: boolean }): void {
     this.listeners.push({ type, listener, capture: options.capture });
   }
 
-  removeEventListener(type: "popstate" | "hashchange", listener: Listener, options: { capture: boolean }): void {
+  removeEventListener(type: Heard, listener: Listener, options: { capture: boolean }): void {
     const i = this.listeners.findIndex((l) => l.type === type && l.listener === listener && l.capture === options.capture);
     if (i >= 0) this.listeners.splice(i, 1);
   }
