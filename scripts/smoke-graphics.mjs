@@ -368,6 +368,8 @@ const HOLD_MAP = `(${(held) => {
   const timers = window.setTimeout.bind(window);
   window.setTimeout = (f, ms, ...args) => (held.includes(ms) ? 0 : timers(f, ms, ...args));
 }})(${JSON.stringify(MAP_TIMERS)})`;
+/** The journey under way, or null with none. */
+const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`);
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a1b2c3", latitude: 46.2, longitude: -112.4, altitudeFt: 31000, groundSpeedKt: 440, route: null };
 
@@ -440,6 +442,24 @@ async function startChecks({ browser, base, check }) {
   if (offered) await found.page.locator("#atc-search").press("Enter");
   check("before the map is made, the search offers to follow a flight on it, and does", offered && (await shownSoon(found.page)));
   await found.context.close();
+
+  // The journey's recording, followed out of Atlanta: nothing has the map made until the flight climbs past the Diorama.
+  const left = await held("/?fixture=journey&flight=DAL1947&fixtureFrom=76");
+  const flight = left.page.locator("section[aria-label^='Selected flight']");
+  await flight.locator("h2", { hasText: "DAL1947" }).waitFor({ timeout: 60_000 });
+  await flight.getByRole("button", { name: "Follow this flight" }).last().click();
+  await waitForTruthy(left.page, `!!${JOURNEY}`, 10_000).catch(() => {});
+  const followed = () => left.page.evaluate(`(() => { const j = ${JOURNEY}; return { stage: j ? j.stage : null, hex: j ? j.hex : null, map: !!${GLOBE}, onMap: document.querySelector("main").hasAttribute("data-on-map") }; })()`);
+  const start = await followed();
+  check("before the map is made, a flight is followed in the Diorama, with no map", start.stage === "origin" && !!start.hex && !start.map && !start.onMap, JSON.stringify(start));
+  const seen = [start];
+  for (const end = Date.now() + 90_000; Date.now() < end && !seen.at(-1).onMap; await sleep(150)) seen.push(await followed());
+  const over = seen.at(-1);
+  check("... its climb past the Diorama's farthest has the map made", over.map, JSON.stringify(over));
+  check("... with the flight followed all the way", seen.every((s) => s.hex === start.hex && !!s.hex), `${seen.length} samples`);
+  await left.page.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 10_000 }).catch(() => {});
+  check("... and hands over to the map, which follows it", over.stage === "map" && over.onMap && /DAL1947/.test(await left.page.locator("section[aria-label^='Followed flight']").innerText({ timeout: 1000 }).catch(() => "")), JSON.stringify(over));
+  await left.context.close();
 
   // A map that cannot be made is offered for nothing.
   const none = await browser.newContext(WIDE);
