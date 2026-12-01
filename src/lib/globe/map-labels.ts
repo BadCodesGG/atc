@@ -213,7 +213,7 @@ function nature(p: MapPalette): LayerSpecification[] {
   const water = { "text-field": first(NAME), "text-size": 10.5, "text-letter-spacing": 0.06, "text-padding": 8 } satisfies SymbolLayer["layout"];
   return [
     label(
-      { id: "city-park-names", ...TILES, sourceLayer: "poi", filter: all(["==", ["get", "class"], "park"], ["==", ["get", "subclass"], "park"], ["<=", byRank, 20]), minzoom: LABEL_ZOOM.cityParks, layout: park, ink: p.parkName },
+      { id: "city-park-names", ...TILES, sourceLayer: "poi", filter: all(["==", ["get", "class"], "park"], ["==", ["get", "subclass"], "park"], ["<=", byRank, 20], ["!", ["in", "Historic District", ["to-string", NAME]]]), minzoom: LABEL_ZOOM.cityParks, layout: park, ink: p.parkName },
       p,
     ),
     // A park's polygon has its name as well: from its point alone, so it is named once.
