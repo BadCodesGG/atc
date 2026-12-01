@@ -22,3 +22,6 @@ Glossary for ATC. Terms are used as defined here in code, tests and UI copy.
 - **METAR**: an airport's weather report, from aviationweather.gov.
 - **Ground stop / delay program**: FAA NAS status items shown for an airport.
 - **Theme**: light (toy diorama), dark (night ops) or satellite (daylight over aerial imagery).
+- **Sheet**: the one panel holding everything that is not the map: the airport, the picked or followed flight, the search, **Overhead**. Along the bottom of a phone held upright, docked at the right on every wider screen. At the bottom it rests at one of three heights: **Tucked** (one title row and its main button), **Half** (the key facts, the map still visible) or **Full** (the whole list or card). Avoid "peek" for a height: a Peek is a drag in a 3D camera.
+- **My location**: the reader's own position, shown as a dot on the World map while **Overhead** is open and never saved or shared.
+- **Overhead**: the airborne aircraft within a chosen distance of My location (10 miles unless changed), nearest first. Aircraft on the ground are not Overhead.
