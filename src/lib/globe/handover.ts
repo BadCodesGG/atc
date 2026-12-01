@@ -23,6 +23,16 @@ export function reveal(distance: number, band: Band): number {
 }
 
 /**
+ * Whether a reveal of `to` has to be drawn, `drawn` being the one drawn last (-1 for none: a map just made, or a
+ * style just loaded, whose markers are at full strength). A value already drawn never does: asked for again every
+ * frame, as it is while one of the two views leads, it would repaint a map at rest.
+ */
+export function revealChanged(drawn: number, to: number): boolean {
+  if (to === drawn) return false;
+  return Math.abs(to - drawn) >= 0.01 || to === 0 || to === 1;
+}
+
+/**
  * A CSS mask for the diorama while it comes in over the map: an ellipse round the airport (`anchor`,
  * `radiusPx` its reach on screen, `squash` how much the tilt flattens the ground) with a soft edge, so
  * the map stays in view around the airport as the ground plan comes up out of it. Near the end the

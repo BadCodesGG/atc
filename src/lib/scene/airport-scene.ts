@@ -48,6 +48,7 @@ import { Pass } from "three/addons/postprocessing/Pass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { drawnPixelRatio } from "../pixel-ratio";
 import type { FlightState } from "../aircraft-state";
 import type { AirportMap, Point } from "../airport-map";
 import { type AirfieldLight, airfieldLights, type AirfieldLightKind } from "./airfield-lights";
@@ -1094,7 +1095,7 @@ export class AirportScene {
   resize(width: number, height: number, pixelRatio: number, area?: Area): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    const ratio = Math.min(pixelRatio, 2);
+    const ratio = drawnPixelRatio(pixelRatio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
     this.composer.setPixelRatio(ratio);

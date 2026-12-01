@@ -15,6 +15,7 @@ import { launchChrome } from "./lib/chrome.mjs";
 import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
 import { mapSelectChecks } from "./smoke-map-select.mjs";
+import { phoneChecks } from "./smoke-phone.mjs";
 import { procedureChecks } from "./smoke-procedures.mjs";
 import { remoteFlightChecks } from "./smoke-remote-flight.mjs";
 import { runwayVisibleChecks } from "./smoke-runway-visible.mjs";
@@ -1126,6 +1127,9 @@ try {
   // The longest airport names in that short window's title row, which the counts must not cover (scripts/smoke-title-row.mjs).
   await titleRowChecks({ browser, base: BASE, check });
   await titleRowPointerChecks({ browser, base: BASE, check });
+
+  // Phones: every control on screen at every width and text size, the inputs' size, and the hidden map at rest (scripts/smoke-phone.mjs).
+  await phoneChecks({ browser, base: BASE, check });
 
   // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/smoke-wide-column.mjs).
   await wideColumnChecks({ browser, base: BASE, check });
