@@ -28,6 +28,7 @@ import { enRouteChaseChecks } from "./smoke-en-route-chase.mjs";
 import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
 import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
+import { backChecks } from "./smoke-back.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
@@ -1074,7 +1075,6 @@ try {
     if (width < 768) {
       const next = theme === "dark" ? "Light" : "Dark";
       const button = page.locator("button[aria-label^='Camera and map style']");
-      await page.keyboard.press("Escape");
       // The column steps aside while a sheet is open over it: tapping the open tab folds the sheet and brings it back.
       check(`${size}: the view column steps aside while the sheet is open`, !(await button.isVisible()));
       await page.locator("#column-tab-movements").click();
@@ -1171,6 +1171,9 @@ try {
 
   // The header's airport picker with motion on: the map flies to the airport picked and lands there, never back to the one left (scripts/smoke-airport-pick.mjs).
   await airportPickChecks({ base: BASE, check });
+
+  // Back, Escape and the address: each open layer an entry, closed by either, with the map, the address and a Journey where they were (scripts/smoke-back.mjs).
+  await backChecks({ browser, base: BASE, check });
 } catch (error) {
   check("smoke run completed", false, String(error));
 } finally {

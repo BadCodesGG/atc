@@ -16,6 +16,8 @@ describe("the Sheet's heights", () => {
     const h = sheetHeights(230, 440, 34);
     expect(h.tucked).toBeLessThanOrEqual(h.half);
     expect(h.half).toBeLessThanOrEqual(h.full);
+    expect(sheetHeights(150, 440)).toEqual({ tucked: 50, half: 50, full: 50 });
+    expect(sheetHeights(80, 440)).toEqual({ tucked: 0, half: 0, full: 0 });
   });
   it("reaches each height from the handle in turn, and comes back round", () => {
     expect(HEIGHTS.map(cycle)).toEqual(["half", "full", "tucked"]);

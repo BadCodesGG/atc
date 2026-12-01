@@ -3,6 +3,7 @@ import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
 import { type AirportCount, type Cell, cellOf, cellsCovering, countsNear, parseRegion, type RegionSnapshot, regionPath } from "../region";
+import { pageAddress } from "../page-address";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
@@ -218,13 +219,14 @@ export class GlobeMap {
   private lastTrack = -Infinity;
   /** The selected aircraft (a click on the map), what the card prints of it, and who is told when that changes. */
   private selectedId: string | null = null;
+  private linked: string | null = null;
   private selectionJson = "";
   private onSelection: ((flight: MapFlight | null) => void) | null = null;
   private selectionData: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
   /** What the card last printed: kept when the aircraft leaves the feed, which it then marks lost. */
   private lastFlight: MapFlight | null = null;
   /** A flight a link or the search names (its hex where known, else its callsign), selected once the traffic shows it, until this time (ms). */
-  private wanted: { flight: FlightIdentity; until: number } | null = null;
+  private wanted: { flight: FlightIdentity; until: number; link: boolean } | null = null;
   /** The aircraft under the pointer, who is not selected: a ring is drawn round it. */
   private hoverId: string | null = null;
   /** Whether the reader has moved the map since the selection: the map then leaves the camera alone. */
@@ -338,7 +340,6 @@ export class GlobeMap {
     this.map.on("click", (e) => this.pick(e.point, e.originalEvent));
     this.map.on("mousemove", (e) => this.hover(e.point));
     this.map.on("mouseout", () => this.hover(null));
-    document.addEventListener("keydown", this.onKey);
     // A drag, wheel or pinch carries an original event; the page's own moves do not.
     this.map.on("movestart", (e) => {
       if ((e as { originalEvent?: unknown }).originalEvent) {
@@ -424,6 +425,7 @@ export class GlobeMap {
   select(id: string | null): void {
     if (id === this.selectedId) return;
     this.selectedId = id;
+    this.linked = null;
     this.wanted = null;
     this.userMoved = false;
     this.lastEase = 0;
@@ -438,9 +440,14 @@ export class GlobeMap {
     this.applyDim();
   }
 
+  /** The selected flight, when the page's link selected it and not the reader. */
+  get linkedId(): string | null {
+    return this.linked;
+  }
+
   /** Selects the flight with this callsign (or hex, upper case, where it has none) as soon as the traffic shows it: a link's flight. */
   selectCallsign(callsign: string): void {
-    this.wanted = { flight: { hex: null, callsign }, until: Date.now() + WANTED_MS };
+    this.wanted = { flight: { hex: null, callsign }, until: Date.now() + WANTED_MS, link: true };
   }
 
   /**
@@ -451,7 +458,7 @@ export class GlobeMap {
   flyToFlight(flight: FlightIdentity & { latitude: number; longitude: number }): void {
     this.select(null);
     const { hex, callsign } = flight;
-    if (hex || callsign) this.wanted = { flight: { hex, callsign }, until: Date.now() + WANTED_MS };
+    if (hex || callsign) this.wanted = { flight: { hex, callsign }, until: Date.now() + WANTED_MS, link: false };
     this.map.flyTo({ center: [flight.longitude, flight.latitude], zoom: FOUND_ZOOM, bearing: 0, pitch: 45, duration: 2500 });
   }
 
@@ -469,11 +476,6 @@ export class GlobeMap {
     const f = this.drawn.find((x) => x.properties.id === this.selectedId);
     return f ? { latitude: f.geometry.coordinates[1], longitude: f.geometry.coordinates[0] } : null;
   }
-
-  /** Escape clears the selection while the map is what shows. */
-  private readonly onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this.selectedId && this.active && !e.defaultPrevented) this.select(null);
-  };
 
   /** The aircraft drawn in view that a click can take, on screen. */
   private screenPoints() {
@@ -939,7 +941,7 @@ export class GlobeMap {
       this.addressTimer = 0;
       const { hash, pathname, search } = window.location;
       const next = withMapHash(hash, this.addressCamera);
-      if (next !== hash) window.history.replaceState(window.history.state, "", `${pathname}${search}${next}`);
+      if (next !== hash) pageAddress().write(`${pathname}${search}${next}`);
     }, ADDRESS_MS);
   }
 
@@ -955,7 +957,6 @@ export class GlobeMap {
     window.clearTimeout(this.addressTimer);
     window.removeEventListener("hashchange", this.onHashChange);
     document.removeEventListener("visibilitychange", this.onShown);
-    document.removeEventListener("keydown", this.onKey);
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.settle);
     for (const t of this.timers) window.clearInterval(t);
@@ -1057,9 +1058,12 @@ export class GlobeMap {
       this.history.sweep(now);
     }
     if (this.wanted && !this.selectedId) {
-      const wanted = this.wanted.flight;
-      const i = tracked.findIndex((a) => isFlight(a, wanted));
-      if (i >= 0) this.select(tracked[i].id);
+      const { flight, link } = this.wanted;
+      const i = tracked.findIndex((a) => isFlight(a, flight));
+      if (i >= 0) {
+        this.select(tracked[i].id);
+        if (link) this.linked = tracked[i].id;
+      }
       else if (Date.now() > this.wanted.until) this.wanted = null;
     }
     if (!this.selectedId) return;

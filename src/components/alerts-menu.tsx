@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { alertsMessage } from "@/lib/notify";
 import type { AlertsControl } from "./use-alerts";
 import { RAISED } from "./shadows";
+import { useOverLayer } from "./use-layers";
 
 const BELL = (
   <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">
@@ -26,30 +27,32 @@ const NAME: Record<AlertsControl["state"], string> = {
 export function AlertsMenu({ alerts }: { alerts: AlertsControl }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const { state } = alerts;
   const usable = state === "on" || state === "off";
 
-  // Escape or a click elsewhere closes it, as the airport picker's list does.
+  useOverLayer("menu", open, (replaced) => {
+    setOpen(false);
+    if (!replaced) button.current?.focus();
+  });
+
+  // A click elsewhere closes it, as Back and Escape do and as the airport picker's list has it.
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", key);
     };
   }, [open]);
 
   return (
     <div ref={root} data-alerts={state} className="relative">
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         aria-controls={panelId}

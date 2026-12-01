@@ -21,6 +21,10 @@ describe("the notice strip", () => {
     expect(shownNotice([n("feed")], gone)).toBeNull();
     expect(shownNotice([n("feed", "another")], gone)?.text).toBe("another");
   });
+  it("keeps two that say the same apart by their kind", () => {
+    const both = [n("feed", "same"), n("info", "same")];
+    expect(shownNotice(both, dismissed(both, new Set(), both[0]))).toEqual(both[1]);
+  });
   it("forgets what is no longer said, so it shows again when it comes back", () => {
     const gone = dismissed([n("feed")], new Set(), n("feed"));
     const later = dismissed([n("info")], gone, n("info"));

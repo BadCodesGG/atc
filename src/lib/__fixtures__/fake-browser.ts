@@ -53,6 +53,11 @@ export class FakeBrowser implements AddressWindow {
     if (i >= 0) this.listeners.splice(i, 1);
   }
 
+  /** What listens: the test's own for the hash, and the router's, with nothing of the page's. */
+  get listening(): string[] {
+    return this.listeners.map((l) => l.type);
+  }
+
   /** The router's effect runs: it patches the history and listens. */
   router(): void {
     this.routerUrl = this.location.href;

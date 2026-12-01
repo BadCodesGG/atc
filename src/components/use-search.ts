@@ -3,6 +3,7 @@ import type { AirportMap, Point } from "@/lib/airport-map";
 import type { Airport } from "@/lib/airports";
 import { type OrbitView, pan, zoom } from "@/lib/scene/orbit";
 import type { AirportScene } from "@/lib/scene/airport-scene";
+import { pageAddress } from "@/lib/page-address";
 import { buildPlaces, flightDocs, type PlaceDoc } from "@/lib/search";
 import type { TrafficEntry } from "@/lib/traffic-view";
 import type { SearchProps } from "./search-box";
@@ -47,19 +48,23 @@ export interface SearchHost {
   refreshRef: RefObject<boolean>;
   /** Selects a flight, and follows it when asked, as the page's own controls do. */
   onFlight: (id: string, follow: boolean) => void;
+  /** The flight the page's address named has been selected. */
+  onNamed: (id: string) => void;
   /** Leaves a camera mode for the orbit, so the camera can be moved to a place. */
   leaveCamera: () => void;
   /** Switches the page to another airport, selecting `flight` there once it is in the feed. */
   onAirport: (code: Airport["code"], flight?: string) => void;
 }
 
-export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewRef, followRef, refreshRef, onFlight, leaveCamera, onAirport }: SearchHost): Omit<SearchProps, "onRemote" | "mapFollows"> {
+export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewRef, followRef, refreshRef, onFlight, onNamed, leaveCamera, onAirport }: SearchHost): Omit<SearchProps, "onRemote" | "mapFollows"> {
   const places = useMemo(() => (map ? buildPlaces(map) : []), [map]);
   const [lit, setLit] = useState<{ place: PlaceDoc; goal: Goal } | null>(null);
   // The page's own action, which it makes anew each render; the arrival below reads the latest.
   const onFlightRef = useRef(onFlight);
+  const onNamedRef = useRef(onNamed);
   useEffect(() => {
     onFlightRef.current = onFlight;
+    onNamedRef.current = onNamed;
   });
 
   // What is drawn now: the search finds what the reader can see, replaying or live.
@@ -156,10 +161,13 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
       const found = entriesRef.current.find((e) => (e.aircraft.callsign ?? e.aircraft.id.toUpperCase()) === wanted);
       if (!found && Date.now() < end) return;
       window.clearInterval(timer);
-      if (found) onFlightRef.current(found.aircraft.id, false);
+      if (found) {
+        onFlightRef.current(found.aircraft.id, false);
+        onNamedRef.current(found.aircraft.id);
+      }
       const url = new URL(window.location.href);
       url.searchParams.delete("flight");
-      window.history.replaceState(window.history.state, "", url);
+      pageAddress().write(url);
     }, FLIGHT_POLL_MS);
     return () => window.clearInterval(timer);
   }, [map, entriesRef]);

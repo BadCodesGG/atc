@@ -9,7 +9,10 @@ import type { Height } from "./sheet";
  * another's place asks nothing of the history), and none while a traversal the page asked for is still to arrive.
  */
 
-type Close = () => void;
+/** Closes a layer: Back or Escape asked for it, or another took its place and has the focus. */
+export type Close = (replaced: boolean) => void;
+
+type Act = () => void;
 
 /** What of the address it needs. */
 export type Entries = Pick<PageAddress, "depth" | "traversing" | "start" | "push" | "back">;
@@ -23,7 +26,7 @@ export interface KeySource {
 interface Camera {
   /** Whether a mode other than Orbit is on. */
   on: () => boolean;
-  toOrbit: () => void;
+  toOrbit: Act;
 }
 
 const nothing = () => {};
@@ -31,8 +34,8 @@ const nothing = () => {};
 export class PageLayers {
   private open: Layers = BASE;
   private closeOver: Close | null = null;
-  private closeCard: Close = nothing;
-  private lower: Close = nothing;
+  private closeCard: Act = nothing;
+  private lower: Act = nothing;
   private camera: Camera | null = null;
   private started = false;
   private queued = false;
@@ -66,7 +69,7 @@ export class PageLayers {
   openOver(kind: "search" | "menu", close: Close): () => void {
     const before = this.closeOver;
     this.closeOver = close;
-    before?.();
+    before?.(true);
     this.change({ over: kind });
     return () => {
       if (this.closeOver !== close) return;
@@ -76,13 +79,13 @@ export class PageLayers {
   }
 
   /** The card shown (cardOf), and how to let go of its flight. */
-  setCard({ card, link }: Pick<Layers, "card" | "link">, close: Close): void {
+  setCard({ card, link }: Pick<Layers, "card" | "link">, close: Act): void {
     this.closeCard = close;
     this.change({ card, link });
   }
 
   /** The Sheet's own height, and how to lower it to Tucked. */
-  setHeight(height: Height, lower: Close): void {
+  setHeight(height: Height, lower: Act): void {
     this.lower = lower;
     this.change({ height });
   }
@@ -114,7 +117,7 @@ export class PageLayers {
       const close = this.closeOver;
       // First, so the layer's own word that it has closed is no change.
       this.closeOver = null;
-      close?.();
+      close?.(false);
     }
     if ((from.card && !to.card) || (from.link && !to.link)) this.closeCard();
     if (from.height !== "tucked" && to.height === "tucked") this.lower();
