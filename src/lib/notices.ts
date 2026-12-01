@@ -41,6 +41,6 @@ export const sameAlert = (a: Alert, b: Alert) => a.kind === b.kind && a.id === b
 export function hear(heard: readonly Alert[], alert: Alert): readonly Alert[] {
   const next = [alert, ...heard.filter((a) => !sameAlert(a, alert))];
   if (next.length <= HEARD) return next;
-  const oldest = next.findLastIndex((a) => a.kind !== "emergency");
-  return next.toSpliced(oldest < 0 ? -1 : oldest, 1);
+  // With emergencies alone it finds none, and -1 is the oldest of them.
+  return next.toSpliced(next.findLastIndex((a) => a.kind !== "emergency"), 1);
 }

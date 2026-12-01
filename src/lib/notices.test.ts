@@ -55,6 +55,11 @@ describe("alerts heard", () => {
   it("are kept the newest first", () => expect(hear([alert("a")], alert("b")).map((a) => a.id)).toEqual(["b", "a"]));
   it("are kept once: the same one heard again is the newest", () => expect(hear([alert("a"), alert("b")], alert("b")).map((a) => a.id)).toEqual(["b", "a"]));
   it("are kept apart when they say different things of one aircraft", () => expect(hear([alert("a", "one")], alert("a", "two"))).toHaveLength(2));
+  it.each([{ id: "b" }, { kind: "takeoff" as const }, { title: "b" }])("are kept apart by what they are about: %o", (part) => expect(hear([alert("a")], { ...alert("a"), ...part })).toHaveLength(2));
+  it("lose the oldest emergency with nothing else to lose", () => {
+    const all = ["a", "b", "c", "d", "e", "f"].reduce((list, id) => hear(list, { ...alert(id), kind: "emergency" as const }), hear([], { ...alert("0"), kind: "emergency" as const }));
+    expect(all.map((a) => a.id)).toEqual(["f", "e", "d", "c", "b"]);
+  });
   it("are kept five at the most, an emergency the last to go", () => {
     const heard = ["a", "b", "c", "d"].reduce((list, id) => hear(list, alert(id)), hear([], { ...alert("7700"), kind: "emergency" as const }));
     expect(hear(heard, alert("e")).map((a) => a.id)).toEqual(["e", "d", "c", "b", "7700"]);
