@@ -83,7 +83,7 @@ interface LastPlace {
   firstSeenThere: boolean;
 }
 
-/** What an aircraft's situation and card are read from. The tracker gives a new object each frame, the same in all of these for one standing still. */
+/** All that an aircraft's situation and card are read from: a field `assess` or `card` comes to read is added here. The tracker gives a new object each frame, the same in all of these for one standing still. */
 const READ_FROM = ["x", "y", "altitudeFt", "headingDeg", "headingKnown", "groundSpeedKt", "onGround", "verticalRateFpm", "category", "typeCode", "callsign", "registration"] as const satisfies readonly (keyof TrackedAircraft)[];
 
 /** An aircraft as last read, kept for as long as the next frame brings the same again. */
@@ -210,10 +210,10 @@ export class TrafficView {
       const { situation } = read;
       this.previous.set(a.id, situation.state);
       if (situation.place) {
-        const last = this.places.get(a.id);
-        const there = last && last.place.kind === situation.place.kind && last.place.ref === situation.place.ref;
-        const firstSeenThere = before === undefined || (!!there && last.firstSeenThere);
-        if (!there || last.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
+        const at = this.places.get(a.id);
+        const there = at && at.place.kind === situation.place.kind && at.place.ref === situation.place.ref;
+        const firstSeenThere = before === undefined || (!!there && at.firstSeenThere);
+        if (!there || at.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
       }
       const speedMps = (a.groundSpeedKt ?? 0) * KNOTS;
       const route = (a.callsign && this.routes.get(a.callsign)) || null;

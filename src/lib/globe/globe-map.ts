@@ -962,6 +962,11 @@ export class GlobeMap {
     this.map.remove();
   }
 
+  /** Tells once the map has loaded what it opens on and drawn it. */
+  onceIdle(then: () => void): void {
+    void this.map.once("idle", then);
+  }
+
   /** The live layers: the sky moved on, each airport's ripple, the routes' flow. A few times a second, not every frame. */
   private readonly tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);

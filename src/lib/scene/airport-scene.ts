@@ -1129,7 +1129,6 @@ export class AirportScene {
     this.tier = tier;
     this.applyTier();
     this.applyPixelRatio();
-    this.applyTilt();
   }
 
   private applyTier(): void {
@@ -1151,6 +1150,7 @@ export class AirportScene {
       if (aoSamples > 0) this.aoPass.updateGtaoMaterial({ samples: aoSamples });
     }
     if (this.bloomPass) this.bloomPass.enabled = bloom;
+    this.applyTilt();
   }
 
   /** Sizes the drawing buffers, and what is sized in their pixels, to the frame and the tier's pixel ratio. */

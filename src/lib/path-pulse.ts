@@ -73,7 +73,7 @@ interface Plan {
   at: number;
   key: string;
   /** What else the path was worked out from: planned from the very same, it is not planned again as time passes. Null with no heading reported, whose track over the ground goes on. */
-  from: { headingDeg: number; speedKt: number | null; aglFt: number; direction: OpsEnds["direction"] } | null;
+  from: { headingDeg: number; speedKt: number | null; situation: Situation; direction: OpsEnds["direction"] } | null;
   path: PredictedPath | null;
 }
 
@@ -175,9 +175,9 @@ export class PathPulse {
       const key = `${e.situation.state}|${e.situation.activity}|${e.situation.runway}|${a.id === selected}|${destination?.code ?? ""}`;
       const plan = this.plans.get(a.id);
       if (!replanAll && plan && plan.key === key && Math.hypot(plan.x - a.x, plan.y - a.y) < REPLAN_DISTANCE && time - plan.at < REPLAN_SECONDS) continue;
-      const from: Plan["from"] = a.headingKnown ? { headingDeg: a.headingDeg, speedKt: a.groundSpeedKt, aglFt: e.situation.aglFt, direction: ends.direction } : null;
+      const from: Plan["from"] = a.headingKnown ? { headingDeg: a.headingDeg, speedKt: a.groundSpeedKt, situation: e.situation, direction: ends.direction } : null;
       const was = plan?.from;
-      const still = was && from && was.headingDeg === from.headingDeg && was.speedKt === from.speedKt && was.aglFt === from.aglFt && was.direction === from.direction;
+      const still = was && from && was.headingDeg === from.headingDeg && was.speedKt === from.speedKt && was.situation === from.situation && was.direction === from.direction;
       if (!replanAll && still && plan.key === key && plan.x === a.x && plan.y === a.y) continue;
       // No heading ever reported: the way it has been moving over the ground stands in for one.
       const track = a.headingKnown ? null : this.track(a.id);
