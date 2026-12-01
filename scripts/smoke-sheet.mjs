@@ -410,6 +410,51 @@ export async function sheetChecks({ browser, base, check, only }) {
         await close();
       }
     },
+
+    /** The one notice strip under the top bar. */
+    async notices() {
+      for (const [name, options] of [["390x844", PHONE], ["1280x800", { viewport: { width: 1280, height: 800 } }]]) {
+        for (const feed of ["stale", "offline"]) {
+          const { page, problems, close } = await open(`/?fixture=1&feed=${feed}`, options);
+          const strip = page.locator("[data-notice]");
+          await strip.waitFor({ timeout: 10_000 }).catch(() => {});
+          check(`sheet ${name}: a feed that is ${feed} is said under the top bar, as a status`, (await strip.count()) === 1 && (await strip.getAttribute("data-notice")) === "feed" && (await page.locator("[role='status'] [data-notice]").count()) === 1);
+          const under = await strip.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector("[data-top-bar]").getBoundingClientRect().bottom));
+          const button = await strip.getByRole("button", { name: "Dismiss" }).boundingBox();
+          check(`sheet ${name}: ... 8 px under it, with a 44 px button to dismiss it`, under === 8 && button.width >= 44 && button.height >= 44, `${under} ${JSON.stringify(button)}`);
+          if (options === PHONE) {
+            await sheetTo(page, "full");
+            check("sheet: Full stops short of the notice", (await top(page)) >= (await bottomOf(page, "[data-notice]")) + 15);
+            await sheetTo(page, "tucked");
+          }
+          await strip.getByRole("button", { name: "Dismiss" }).click();
+          await sleep(1500);
+          check(`sheet ${name}: dismissed, it stays gone while it is still so`, (await strip.count()) === 0);
+          check(`sheet ${name}: no page or console error`, problems.length === 0, problems.slice(0, 2).join(" | "));
+          await close();
+        }
+      }
+      // The most urgent of two: alerts on, a script says an aircraft squawks 7700 while the feed is late.
+      const quiet = await open();
+      check("sheet: with nothing to say there is no strip, and its status region waits", (await quiet.page.locator("[data-notice]").count()) === 0 && (await quiet.page.locator("[data-top-chrome] [role='status']").count()) === 1);
+      await quiet.close();
+      const urgent = await browser.newContext({ ...PHONE, reducedMotion: "reduce", permissions: ["notifications"] });
+      const page = await urgent.newPage();
+      await page.addInitScript(() => {
+        window.Notification = Object.assign(function () {}, { permission: "granted", requestPermission: async () => "granted" });
+        localStorage.setItem("atc-alerts", "on");
+      });
+      await page.goto(`${base}/?fixture=1&feed=offline&alerts=emergency`);
+      const kind = () => page.locator("[data-notice]").first().getAttribute("data-notice", { timeout: 2_000 }).catch(() => null);
+      const said = await waitForTruthy(page, `document.querySelector("[data-notice]")?.dataset.notice === "emergency"`, 30_000).then(() => true, () => false);
+      check("sheet: an emergency stands before an offline feed", said, `${await kind()}`);
+      await page.locator("[data-notice] button").click();
+      check("sheet: ... and the feed's notice is under it once that is dismissed", (await kind()) === "feed", `${await kind()}`);
+      check("sheet: ... with the focus on the button that dismisses it", await page.evaluate(() => document.activeElement.matches("[data-notice] button")));
+      await page.keyboard.press("Enter");
+      check("sheet: ... and the last one dismissed leaves it on the menu's button", (await waitForTruthy(page, `!document.querySelector("[data-notice]") && document.activeElement.matches("[data-open-menu]")`, 5_000).then(() => true, () => false)));
+      await urgent.close();
+    },
   };
   const firstFlight = async () => {
     const { page, close } = await open();

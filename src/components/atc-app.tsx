@@ -44,6 +44,7 @@ import type { OpsView, PathPulse } from "@/lib/path-pulse";
 import { TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
 import { CameraSwitch, ESTIMATES_NOTE, FlightCard, JourneyCard } from "./cards";
 import { AirportPane, MapPane, MenuPane } from "./panes";
+import { NoticeStrip, useNotices } from "./notice-strip";
 import { Sheet } from "./sheet";
 import { Credits, MapButtons, ShowPanel, TopBar } from "./top-bar";
 import { type SheetControl, useSheet } from "./use-sheet";
@@ -2358,6 +2359,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const showing = sheet.over ?? (onMap && journeyPanel ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
   const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
   const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
+  const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });
   const pane = () => {
     if (sheet.over === "search") return <SearchPane {...searchProps} />;
     if (sheet.over === "menu")
@@ -2486,13 +2488,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
 
       {/* In the order they are seen, so the keyboard goes where the eye does. */}
       <TopBar airport={airport} onAirport={pickAirport} focusPicker={focusPicker} onMap={onMap} sheet={sheet} filtersOn={filtersActive(filters)} alertsOn={alerts.state === "on"}>
-        <div role="status" className="contents">
-          {world.enRouteNotice && (
-            <p data-en-route-notice className="rounded-2xl bg-surface px-4 py-3 text-sm text-ink shadow-[0_0_0_1px_var(--color-hairline)]">
-              {world.enRouteNotice}
-            </p>
-          )}
-        </div>
+        <NoticeStrip notices={notices} />
       </TopBar>
       <MapButtons sheet={sheet} onZoom={zoomBy} />
       <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap} share={<ShareControl getLink={shareThisView} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
