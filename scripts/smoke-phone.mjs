@@ -315,6 +315,10 @@ async function drawChecks({ browser, base, check }) {
   seen = await drawsOver(page, 2000);
   check("a route learned under the Diorama: the map draws nothing for it yet", seen.draws === 0 && (await page.evaluate(`${GLOBE}.owed.arcs`)), JSON.stringify(seen));
 
+  await page.evaluate(`${GLOBE}.setProcedure(null, { latitude: 33.64, longitude: -84.43 })`);
+  seen = await drawsOver(page, 2000);
+  check("a procedure learned under the Diorama: the map draws nothing for it yet", seen.draws === 0 && (await page.evaluate(`${GLOBE}.owed.procedure`)), JSON.stringify(seen));
+
   // A style rebuilt from scratch, as after a lost WebGL context, has its markers at full strength too.
   await page.evaluate(`(() => { const m = ${GLOBE}.map; const s = m.getStyle(); for (const l of s.layers) if (l.id === "airports") l.paint["circle-opacity"] = 1; m.setStyle(s, { diff: false }); })()`);
   await waitForTruthy(page, `!!${GLOBE} && ${GLOBE}.map.getLayer("aircraft") && ${GLOBE}.map.getPaintProperty("airports", "circle-opacity") === 0`, 20_000).catch(() => {});
@@ -347,7 +351,7 @@ async function drawChecks({ browser, base, check }) {
   }
   const led = await drawsOver(page, 2000);
   check("the Handover to the World map: it draws, its markers at full strength", led.draws > 0 && (await opacity(page)) === 1, `opacity ${await opacity(page)}, ${JSON.stringify(led)}`);
-  check("... and the route learned under the Diorama is drawn", !(await page.evaluate(`${GLOBE}.owed.arcs`)));
+  check("... and the route and the procedure learned under the Diorama are drawn", !(await page.evaluate(`${GLOBE}.owed.arcs || ${GLOBE}.owed.procedure`)));
   await press(page, "button[aria-label^='Map style']");
   await page.locator("#atc-map-style button", { hasText: "Light" }).evaluate((el) => el.click());
   await sleep(2000);
