@@ -240,6 +240,21 @@ export async function backChecks({ browser, base, check, only }) {
         await leaves(page, "then");
         await close();
       }
+      // The list opened again over a card, which it stands over: the list first, then the card.
+      for (const [how, act] of BOTH) {
+        const { page, close } = await open("/?fixture=1");
+        const featured = await cardName(page);
+        const picked = await pickFromList(page, featured);
+        await tap(page, TAB);
+        await sleep(SETTLE);
+        const was = await shows(page, PANEL);
+        await act(page);
+        check(`back: ${how} closes the list over a card, and keeps the card`, was && onSite(page, base) && !(await shows(page, PANEL)) && (await cardName(page)) === picked);
+        await act(page);
+        check("back: ... then the card", onSite(page, base) && (await cardName(page)) === featured);
+        await leaves(page, "then");
+        await close();
+      }
       // Card, then a menu over it: one entry each, the last opened first.
       {
         const { page, close } = await open("/?fixture=1");
@@ -324,6 +339,9 @@ export async function backChecks({ browser, base, check, only }) {
         }
         await escape(page);
         check("back: Escape with nothing open keeps the Journey", await riding());
+        await page.evaluate(`(() => { const g = ${GLOBE}; const other = g.drawn.find((f) => f.properties.id !== "${hex}"); g.select(other.properties.id); })()`);
+        await sleep(SETTLE);
+        check("back: another flight picked during a Journey shows no card, and is no entry", (await depthOf(page)) === 0 && (await riding()));
         await leaves(page, "with a Journey and nothing open");
         await close();
       }

@@ -165,9 +165,7 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
         onFlightRef.current(found.aircraft.id, false);
         onNamedRef.current(found.aircraft.id);
       }
-      const url = new URL(window.location.href);
-      url.searchParams.delete("flight");
-      pageAddress().write(url);
+      pageAddress().drop("flight");
     }, FLIGHT_POLL_MS);
     return () => window.clearInterval(timer);
   }, [map, entriesRef]);

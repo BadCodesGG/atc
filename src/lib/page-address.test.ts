@@ -89,7 +89,9 @@ describe("an entry of the page's", () => {
     expect(browser.history.state).toEqual({ ...ROUTERS, atcLayers: 1 });
   });
   it("pushed in the place of the ones in front leaves none to go forward to", () => {
-    const { browser, address, arrivals } = page();
+    const older = new FakeBrowser(AT);
+    older.older = true;
+    const { browser, address, arrivals } = page(older);
     address.push();
     browser.press(-1);
     address.push();
@@ -99,8 +101,10 @@ describe("an entry of the page's", () => {
     expect(arrivals).toEqual([[0, false]]);
   });
   it("gone forward to is told by its depth, or as the one in front when a refresh dropped it", () => {
-    for (const dropped of [false, true]) {
-      const { browser, address, arrivals } = page();
+    for (const [dropped, older] of [[false, false], [true, false], [false, true], [true, true]]) {
+      const made = new FakeBrowser(AT);
+      made.older = older;
+      const { browser, address, arrivals } = page(made);
       address.push();
       if (dropped) browser.refresh();
       browser.press(-1);
@@ -108,6 +112,40 @@ describe("an entry of the page's", () => {
       browser.press(1);
       expect([arrivals, address.depth, browser.location.href, browser.traversed]).toEqual([[[0, false], [1, false]], 1, PANNED, []]);
     }
+  });
+});
+
+describe("a parameter dropped", () => {
+  it("goes from the address, and from the router's, with the rest kept", () => {
+    const { browser, address } = page();
+    address.drop("airport");
+    browser.refresh();
+    expect(browser.location.href).toBe("https://atc.test/#map=7/32.3/-97.1");
+  });
+  it("that is not there writes nothing", () => {
+    const { browser, address } = page();
+    const entry = browser.entries[0];
+    address.drop("camera");
+    expect(browser.entries[0]).toBe(entry);
+  });
+});
+
+describe("a refresh that dropped a depth", () => {
+  it("behind an address edited by hand is not taken for one in front: the site is not left", () => {
+    const { browser, address, arrivals } = page();
+    browser.refresh();
+    browser.edit(PANNED);
+    address.push();
+    browser.press(-1);
+    browser.press(-1);
+    expect([browser.index, browser.location.href, arrivals, browser.left]).toEqual([0, AT, [[0, false]], false]);
+  });
+  it("is undone as the page goes, for a reload to read", () => {
+    const { browser, address } = page();
+    address.push();
+    browser.refresh();
+    browser.hide();
+    expect(browser.history.state).toEqual({ ...ROUTERS, atcLayers: 1 });
   });
 });
 

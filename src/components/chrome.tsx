@@ -969,9 +969,9 @@ export function ColumnPanel({ movements, ops, onSelect, onMap, filtered = false,
   const [open, setOpen] = useState<boolean | null>(null);
   const wide = useMedia(WIDE);
   const shown = open ?? wide;
-  const any = !!movements || !!ops;
-  useHeightLayer(any && shown && !wide && !onMap, () => setOpen(false));
-  if (!any) return null;
+  const hasContent = !!movements || !!ops;
+  useHeightLayer(hasContent && shown && !wide && !onMap, () => setOpen(false));
+  if (!hasContent) return null;
   const choose = (next: ColumnTab) => {
     setOpen(!(next === tab && shown && !wide));
     setTab(next);

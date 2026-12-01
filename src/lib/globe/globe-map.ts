@@ -219,6 +219,7 @@ export class GlobeMap {
   private lastTrack = -Infinity;
   /** The selected aircraft (a click on the map), what the card prints of it, and who is told when that changes. */
   private selectedId: string | null = null;
+  /** The same, when the page's link selected it (linkedId). */
   private linked: string | null = null;
   private selectionJson = "";
   private onSelection: ((flight: MapFlight | null) => void) | null = null;
@@ -1063,8 +1064,7 @@ export class GlobeMap {
       if (i >= 0) {
         this.select(tracked[i].id);
         if (link) this.linked = tracked[i].id;
-      }
-      else if (Date.now() > this.wanted.until) this.wanted = null;
+      } else if (Date.now() > this.wanted.until) this.wanted = null;
     }
     if (!this.selectedId) return;
     let found = -1;

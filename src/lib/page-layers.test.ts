@@ -269,6 +269,36 @@ describe("the card and the height", () => {
   });
 });
 
+describe("the list open over a card", () => {
+  it("is closed first, and the card after it", async () => {
+    for (const how of ["Back", "Escape"]) {
+      const { browser, layers, key } = await page();
+      const press = () => (how === "Back" ? browser.press(-1) : key("Escape"));
+      const closed: string[] = [];
+      layers.setCard(PICK, () => void closed.push("card"));
+      await settled(browser);
+      layers.setHeight("half", () => (closed.push("list"), layers.setHeight("tucked", () => {})), true);
+      await settled(browser);
+      expect([browser.index, browser.entries.length]).toEqual([1, 2]);
+      press();
+      await settled(browser);
+      expect([closed, browser.index]).toEqual([["list"], 1]);
+      press();
+      await settled(browser);
+      expect([closed, browser.index, browser.left]).toEqual([["list", "card"], 0, false]);
+    }
+  });
+  it("gives way to a card picked from it, which a change elsewhere does not bring back once closed", async () => {
+    const { browser, layers, key, menu } = await page();
+    layers.setCard(PICK, () => {});
+    await settled(browser);
+    key("Escape");
+    const m = menu();
+    await settled(browser);
+    expect([m.open, layers.layers, browser.index]).toEqual([true, { ...BASE, over: "menu" }, 1]);
+  });
+});
+
 describe("the page gone", () => {
   it("hears no key and asks nothing more of the history", async () => {
     const { browser, key, menu, stop } = await page();
