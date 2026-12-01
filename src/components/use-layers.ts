@@ -33,19 +33,6 @@ export function useMenuLayer(open: boolean, setOpen: (open: false) => void, butt
   });
 }
 
-/**
- * The phone's open list is the Sheet's height until there is a Sheet: raised while `open`, and Back and Escape
- * lower it.
- */
-export function useHeightLayer(open: boolean, lower: () => void): void {
-  const latest = useLatest(lower);
-  useEffect(() => {
-    if (!open) return;
-    pageLayers().setHeight("half", () => latest.current(), true);
-    return () => pageLayers().setHeight("tucked", () => {});
-  }, [open, latest]);
-}
-
 /** The card of the flight on show (cardOf) is a layer, `id` the flight's; Back and Escape let go of it. */
 export function useCardLayer({ id, card, link }: CardLayer & { id: string | null }, letGo: () => void): void {
   const latest = useLatest(letGo);

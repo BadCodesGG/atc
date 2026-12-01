@@ -23,11 +23,18 @@ const HALF_SHARE = 0.56;
 /** The strip of map above the Sheet at Full. */
 const MAP_STRIP_PX = 100;
 
-/** The heights on a screen `height` tall for a state whose Half needs `needs`, above a home bar of `inset`. */
-export function sheetHeights(height: number, needs: number, inset = 0): Measures {
-  const full = Math.max(0, height - MAP_STRIP_PX);
-  const half = Math.min(full, Math.round(HALF_SHARE * height), needs + inset);
-  return { tucked: Math.min(half, TUCKED_PX + inset), half, full };
+/** Map left between the top bar (with any notice under it) and the Sheet at Full. */
+const TOP_GAP_PX = 16;
+
+/**
+ * The heights on a screen `height` tall for a state whose Half needs `needs`, above a home bar of `inset`. `title` is
+ * how tall the title row stands (more than Tucked has room for, where the reader's text is large), and `top` where
+ * the top bar and what is under it end: Full stops short of it.
+ */
+export function sheetHeights(height: number, needs: number, { inset = 0, title = 0, top = 0 }: { inset?: number; title?: number; top?: number } = {}): Measures {
+  const full = Math.max(0, height - Math.max(MAP_STRIP_PX, top + TOP_GAP_PX));
+  const half = Math.min(full, Math.max(Math.min(Math.round(HALF_SHARE * height), needs + inset), title + inset));
+  return { tucked: Math.min(half, Math.max(TUCKED_PX, title) + inset), half, full };
 }
 
 /** The height the handle's button goes to: up a step, and from Full back down to Tucked. */
@@ -60,10 +67,50 @@ export function afterMapTap(height: Height, flight: { picked: boolean; following
   return { height: "tucked", deselect: height === "tucked" && flight.picked && !flight.following };
 }
 
+/** The height the Sheet shows under search or the menu, which stand at their own until dragged (`own`): null closes them, at Tucked. */
+export function overHeight(settled: Height): Height | null {
+  return settled === "tucked" ? null : settled;
+}
+
 /** A flight picked, on the map or from a list: Half, whatever the Sheet was, so its card and the map both show. */
 export const PICKED: Height = "half";
 
 /** An En-route camera picked: a 3D one tucks the Sheet. */
 export function tuckFor3D(height: Height, camera: EnRouteCamera): Height {
   return camera === "map" ? height : "tucked";
+}
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Where the Sheet stands, written only as it settles: every camera reads this, never the panel's own box, which a drag moves. */
+export interface SheetFrame {
+  /** Docked at the right, on every screen but a phone held upright. */
+  docked: boolean;
+  /** Docked and hidden. */
+  hidden: boolean;
+  height: Height;
+  measures: Measures;
+  /** The docked panel's left edge. */
+  left: number;
+  /** Where the top bar, with any notice under it, ends. */
+  top: number;
+}
+
+/** What the Sheet covers of a screen; null while it is hidden. */
+export function covered(frame: SheetFrame, screen: { width: number; height: number }): Box | null {
+  if (frame.docked) return frame.hidden ? null : { left: frame.left, top: 0, right: screen.width, bottom: screen.height };
+  return { left: 0, top: screen.height - frame.measures[frame.height], right: screen.width, bottom: screen.height };
+}
+
+/** The strip of map the Sheet leaves: between the top bar and the Sheet at the bottom of a phone (at Full, which covers the view, the strip Half leaves), and beside the docked panel. */
+export function freeStrip(frame: SheetFrame, screen: { width: number; height: number }): Box {
+  const over = covered(frame.height === "full" ? { ...frame, height: "half" } : frame, screen);
+  const strip = { left: 0, top: frame.top, right: screen.width, bottom: screen.height };
+  if (!over) return strip;
+  return frame.docked ? { ...strip, right: over.left } : { ...strip, bottom: Math.max(frame.top, over.top) };
 }

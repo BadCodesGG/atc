@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterMapTap, atListTop, cycle, dragEnd, HEIGHTS, sheetHeights, START, tuckFor3D } from "./sheet";
+import { afterMapTap, atListTop, covered, cycle, dragEnd, freeStrip, HEIGHTS, overHeight, sheetHeights, type SheetFrame, START, tuckFor3D } from "./sheet";
 
 const at = { tucked: 100, half: 400, full: 800 };
 
@@ -10,10 +10,10 @@ describe("the Sheet's heights", () => {
     expect(sheetHeights(568, 440)).toEqual({ tucked: 100, half: 318, full: 468 });
   });
   it("keeps the home bar's inset under the content", () => {
-    expect(sheetHeights(800, 296, 34)).toEqual({ tucked: 134, half: 330, full: 700 });
+    expect(sheetHeights(800, 296, { inset: 34 })).toEqual({ tucked: 134, half: 330, full: 700 });
   });
   it("never has a height above the next one, however short the screen", () => {
-    const h = sheetHeights(230, 440, 34);
+    const h = sheetHeights(230, 440, { inset: 34 });
     expect(h.tucked).toBeLessThanOrEqual(h.half);
     expect(h.half).toBeLessThanOrEqual(h.full);
     expect(sheetHeights(150, 440)).toEqual({ tucked: 50, half: 50, full: 50 });
@@ -70,5 +70,40 @@ describe("what the reader does", () => {
   it("a 3D camera tucks; Map leaves the height", () => {
     expect(tuckFor3D("full", "chase")).toBe("tucked");
     expect(tuckFor3D("half", "map")).toBe("half");
+  });
+});
+
+describe("the Sheet's heights around what is on the page", () => {
+  it("has room for a title row of large text at Tucked and at Half", () => {
+    expect(sheetHeights(800, 60, { title: 130, inset: 20 })).toEqual({ tucked: 150, half: 150, full: 700 });
+    expect(sheetHeights(800, 440, { title: 60 }).tucked).toBe(100);
+  });
+  it("stops Full short of a notice under the top bar, and of a notch above it", () => {
+    expect(sheetHeights(800, 440, { top: 68 }).full).toBe(700);
+    expect(sheetHeights(800, 440, { top: 124 }).full).toBe(660);
+  });
+  it("closes search and the menu where they are pulled down to Tucked", () => {
+    expect(HEIGHTS.map(overHeight)).toEqual([null, "half", "full"]);
+  });
+});
+
+describe("what the Sheet leaves of the map", () => {
+  const screen = { width: 390, height: 844 };
+  const phone: SheetFrame = { docked: false, hidden: false, height: "tucked", measures: { tucked: 100, half: 400, full: 744 }, left: 0, top: 68 };
+  const wide: SheetFrame = { ...phone, docked: true, left: 864, top: 68 };
+  it("covers the foot of a phone, as high as it has settled", () => {
+    expect(covered(phone, screen)).toEqual({ left: 0, top: 744, right: 390, bottom: 844 });
+    expect(covered({ ...phone, height: "full" }, screen)?.top).toBe(100);
+  });
+  it("leaves the strip under the top bar, and at Full the strip Half leaves", () => {
+    expect(freeStrip(phone, screen)).toEqual({ left: 0, top: 68, right: 390, bottom: 744 });
+    expect(freeStrip({ ...phone, height: "half" }, screen).bottom).toBe(444);
+    expect(freeStrip({ ...phone, height: "full" }, screen).bottom).toBe(444);
+    expect(freeStrip({ ...phone, top: 800 }, screen).bottom).toBe(800);
+  });
+  it("leaves the map left of a docked panel, and all of it once that is hidden", () => {
+    expect(freeStrip(wide, { width: 1280, height: 800 })).toEqual({ left: 0, top: 68, right: 864, bottom: 800 });
+    expect(covered({ ...wide, hidden: true }, { width: 1280, height: 800 })).toBeNull();
+    expect(freeStrip({ ...wide, hidden: true }, { width: 1280, height: 800 }).right).toBe(1280);
   });
 });

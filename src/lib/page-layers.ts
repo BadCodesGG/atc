@@ -33,9 +33,8 @@ const nothing = () => {};
 
 export class PageLayers {
   private open: Layers = BASE;
-  /** The card as it was last told of, and whether the open list hides it (setHeight). */
+  /** The card as it was last told of. */
   private cardShown: CardLayer = { card: false, link: false };
-  private hidesCard = false;
   private closeOver: Close | null = null;
   private closeCard: Act = nothing;
   private lower: Act = nothing;
@@ -88,13 +87,9 @@ export class PageLayers {
     this.change({});
   }
 
-  /**
-   * The Sheet's own height, and how to lower it to Tucked. The phone's list, which stands in for it, opens over the
-   * card and hides it (`hidesCard`): the card is no layer until the list is closed. In the Sheet they are one.
-   */
-  setHeight(height: Height, lower: Act, hidesCard = false): void {
+  /** The Sheet's own height, and how to lower it to Tucked. Docked it has none: Tucked, with nothing to close. */
+  setHeight(height: Height, lower: Act): void {
     this.lower = lower;
-    this.hidesCard = hidesCard;
     this.change({ height });
   }
 
@@ -105,7 +100,7 @@ export class PageLayers {
 
   private change(part: Partial<Layers>): void {
     const { card, link } = this.cardShown;
-    this.open = { ...this.open, card: card && !this.hidesCard, link, ...part };
+    this.open = { ...this.open, card, link, ...part };
     this.settleSoon();
   }
 

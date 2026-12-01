@@ -110,7 +110,7 @@ export async function sharedTrackerChecks({ browser, base, check }) {
     .then(() => true, () => false);
   check("shared tracker: the live page draws the stubbed flight over Atlanta and selects it", selected);
   if (selected) {
-    await page.locator("section[aria-label^='Selected flight']").getByRole("button", { name: "Follow this flight" }).last().click();
+    await page.locator("section[aria-label^='Selected flight']").getByRole("button", { name: "Follow this flight" }).click();
     await waitForTruthy(page, `(() => { const j = ${JOURNEY}; return j && j.fix() !== null; })()`, 30_000).catch(() => {});
     // A few seconds of the journey's own reads and the map's region reads.
     await page.waitForTimeout(12_000);

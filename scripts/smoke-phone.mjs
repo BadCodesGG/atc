@@ -10,13 +10,13 @@
 import { launchChrome } from "./lib/chrome.mjs";
 import { CALLSIGN, HEX } from "./lib/en-route.mjs";
 import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { CARD, closeMenu, HANDLE, heightIs, openMenu, press, pressInMenu, ROWS, searchFor, sheetTo } from "./lib/sheet.mjs";
 
 export const THEMES = ["light", "dark", "satellite"];
 const WIDTHS = [280, 320, 344, 360, 390, 412, 440];
 const HEIGHT = 844;
 /** Every width at the normal root font size, and from 320 up with it enlarged (a stand-in for a reader's larger text). */
 export const SIZES = WIDTHS.flatMap((width) => (width < 320 ? [100] : [100, 130, 150]).map((percent) => ({ width, percent })));
-const CARD = "section[aria-label^='Selected flight']";
 const PHONE = { isMobile: true, hasTouch: true };
 
 /**
@@ -26,8 +26,6 @@ const PHONE = { isMobile: true, hasTouch: true };
  * canvas, and (for the 44 px) the map's own credit button.
  */
 export const sweep = (closed) => {
-  // A Journey's card covers the radar toggle below the wide layout; everything else is in reach.
-  const journey = !!document.querySelector("section[aria-label^='Followed flight']");
   const out = new Set();
   const name = (el) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.id || el.textContent || "").trim().slice(0, 28)}"`;
   for (const el of document.querySelectorAll("main *")) {
@@ -49,7 +47,7 @@ export const sweep = (closed) => {
     // A control's words stay on it: its text runs past its box with nothing to cut it.
     if (el.matches("button") && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === "visible") out.add(`${name(el)} holds ${el.scrollWidth} in ${el.clientWidth}`);
     // With nothing open over the page, each control is what a tap at its middle finds: on screen, and not under another.
-    if (closed && el.matches("button, select, input") && !scrolls && !el.disabled && !(journey && el.closest("[data-radar]"))) {
+    if (closed && el.matches("button, select, input") && !scrolls && !el.disabled) {
       const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
       if (!hit || !el.contains(hit)) out.add(`${name(el)} is under ${hit ? name(hit) : "nothing"}`);
     }
@@ -57,82 +55,72 @@ export const sweep = (closed) => {
   return [...out];
 };
 
-/** What opens over the page in a Diorama, on the World map and on a Journey: each is opened alone, swept, and closed. */
-const OPENERS = {
-  diorama: {
-    share: "button[aria-label='Share this view']",
-    airports: "button[aria-label$='change airport']",
-    alerts: "button[aria-label^='Alerts']",
-    filters: "button[aria-label^='Filters']",
-    camera: "button[aria-label^='Camera and map style']",
-    pulse: "#column-tab-pulse",
-    board: "#column-tab-board",
-    movements: "#column-tab-movements",
-    card: `${CARD} button[aria-expanded]`,
-  },
-  map: {
-    share: "button[aria-label='Share this view']",
-    airports: "button[aria-label$='change airport']",
-    alerts: "button[aria-label^='Alerts']",
-    filters: "button[aria-label^='Filters']",
-    style: "button[aria-label^='Map style']",
-  },
-  // A flight selected on the map: its card.
-  flight: {
-    share: "button[aria-label='Share this view']",
-    card: `${CARD} button[aria-expanded] >> visible=true`,
-  },
-  journey: {
-    share: "button[aria-label='Share this view']",
-    airports: "button[aria-label$='change airport']",
-    filters: "button[aria-label^='Filters']",
-    alerts: "button[aria-label^='Alerts']",
-    style: "button[aria-label^='Map style']",
-  },
-};
-
-/** Presses a control in the page itself: what is under test is where things are drawn, and a press off the screen would miss. */
-const press = (page, selector) => page.locator(selector).first().evaluate((el) => el.click());
+const AIRPORTS = "button[aria-label$='change airport']";
+const SHARE = "button[aria-label='Share this view']";
+const TABS = ["pulse", "board", "movements"].map((tab) => `#column-tab-${tab}`);
 
 /** The page at `size`: its width and root font size, once the chrome has been laid out for them. */
 export async function setSize(page, { width, percent }, height = HEIGHT) {
   await page.setViewportSize({ width, height });
   await page.evaluate((p) => document.documentElement.style.setProperty("font-size", `${p}%`), percent);
   await sleep(200);
+  // Measured again in a frame of the page's, which software GL can be slow to draw.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
-/** Everything off the screen at this size: with nothing open, then with each of `openers` open, then with the search's results. */
-async function sweepOpen(page, openers) {
+/** Everything off the screen at this size: at each height of the Sheet, with each of its tabs, the picker, share, the menu and search open, and (in the Diorama) with a flight's card. */
+async function sweepOpen(page, surface) {
   const found = [];
-  const look = async (what) => found.push(...(await page.evaluate(sweep, what === "closed")).map((f) => `${what}: ${f}`));
-  await look("closed");
-  for (const [what, selector] of Object.entries(openers)) {
-    const there = page.locator(selector).first();
-    if (!(await there.count())) {
-      found.push(`${what}: not on the page`);
-      continue;
-    }
-    await press(page, selector);
-    await sleep(80);
-    const tab = selector.startsWith("#column-tab");
-    const opened = tab ? await page.locator("section[aria-label='Traffic']").first().getAttribute("data-open") : await there.getAttribute("aria-expanded");
-    if (opened !== "true") found.push(`${what}: did not open`);
-    await look(what);
-    // What folds inside it: the filters' whole lists, the movements' every row.
+  const look = async (what, closed = false) => found.push(...(await page.evaluate(sweep, closed)).map((f) => `${what}: ${f}`));
+  // What folds inside it: the filters' whole lists, the movements' every row.
+  const unfold = async (what) => {
     const folds = page.locator("button[aria-expanded='false'] >> visible=true").filter({ hasText: /^(Show|See) |more$/ });
     for (let i = await folds.count(); i > 0; i--) await folds.first().evaluate((el) => el.click());
     await sleep(50);
     await look(`${what}, unfolded`);
+  };
+  const heights = async (what) => {
+    for (const height of ["tucked", "half", "full"]) {
+      await sheetTo(page, height);
+      await look(`${what} ${height}`, true);
+    }
+  };
+  await heights(surface);
+  if (surface === "diorama")
+    for (const tab of TABS) {
+      await press(page, tab);
+      await sleep(80);
+      if ((await page.locator(tab).getAttribute("aria-selected")) !== "true") found.push(`${tab}: did not open`);
+      await look(tab);
+      await unfold(tab);
+    }
+  for (const [what, selector] of [["share", SHARE], ["airports", AIRPORTS]]) {
+    await press(page, selector);
+    await sleep(80);
+    if ((await page.locator(selector).first().getAttribute("aria-expanded")) !== "true") found.push(`${what}: did not open`);
+    await look(what);
     await press(page, selector);
     await sleep(50);
   }
-  const search = page.locator("#atc-search");
-  await search.focus();
-  await search.fill("DAL");
+  await openMenu(page);
+  await press(page, "button[aria-label^='Filters']");
+  await sleep(80);
+  await look("the menu, its filters open");
+  await unfold("the menu, its filters open");
+  await closeMenu(page);
+  await searchFor(page, "DAL");
   await page.locator("#atc-search-list [role='option']").first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => found.push("search: no results"));
   await look("search");
-  await search.fill("");
-  await search.blur();
+  await press(page, "section[aria-label='Search'] button[aria-label='Close']");
+  if (surface === "diorama") {
+    await press(page, ROWS);
+    await page.locator(CARD).waitFor({ timeout: 10_000 }).catch(() => found.push("card: did not open"));
+    await heightIs(page, "half");
+    await heights("card");
+    await press(page, `${CARD} button[aria-label='Close']`);
+    await page.locator(CARD).waitFor({ state: "detached", timeout: 10_000 }).catch(() => found.push("card: did not close"));
+  }
+  await sheetTo(page, "tucked");
   return found;
 }
 
@@ -169,10 +157,10 @@ async function layoutChecks({ browser, base, check }) {
   for (const theme of THEMES) {
     const themed = theme === "light" ? "" : `&theme=${theme}`;
     const surfaces = [
-      ["diorama", `?fixture=1${themed}`, CARD],
-      ["map", `?fixture=1${themed}#map=8.5/33.6/-85.4`, "main[data-on-map] [data-radar]"],
-      ["flight", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map] [data-radar]"],
-      ["journey", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map] [data-radar]"],
+      ["diorama", `?fixture=1${themed}`, HANDLE],
+      ["map", `?fixture=1${themed}#map=8.5/33.6/-85.4`, "main[data-on-map]"],
+      ["flight", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map]"],
+      ["journey", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map]"],
     ];
     for (const [surface, path, ready] of surfaces) {
       const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, ...PHONE });
@@ -183,11 +171,15 @@ async function layoutChecks({ browser, base, check }) {
       await sleep(1000);
       if (surface === "flight") await selectFlight(page);
       else if (surface === "journey") await startJourney(page);
-      else if (surface === "map") await press(page, "[data-radar] button");
+      else if (surface === "map") {
+        await openMenu(page);
+        await press(page, "[data-radar] button");
+        await closeMenu(page);
+      }
       for (const size of SIZES) {
         await setSize(page, size);
-        const found = await sweepOpen(page, OPENERS[surface]);
-        check(`${surface} ${theme} ${size.width} at ${size.percent}%: every control is on screen, alone and with each popover open, and 44 px`, found.length === 0, report(found));
+        const found = await sweepOpen(page, surface);
+        check(`${surface} ${theme} ${size.width} at ${size.percent}%: every control is on screen, at each height and with each part open, and 44 px`, found.length === 0, report(found));
       }
       await page.close();
     }
@@ -195,7 +187,8 @@ async function layoutChecks({ browser, base, check }) {
     for (const feed of ["stale", "offline"]) {
       const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, ...PHONE });
       await page.goto(`${base}/?fixture=1&feed=${feed}${themed}`);
-      await page.locator(`[data-live='${feed}']`).first().waitFor({ timeout: 60_000 });
+      await page.locator(`[data-live='${feed}']`).first().waitFor({ state: "attached", timeout: 60_000 });
+      await sheetTo(page, "full");
       const found = [];
       for (const size of SIZES) {
         await setSize(page, size);
@@ -208,14 +201,19 @@ async function layoutChecks({ browser, base, check }) {
 }
 
 async function inputChecks({ browser, base, check }) {
-  /** The text inputs and selects on show and their computed size, with the airport list and then the share panel open. */
+  /** The text inputs and selects on show and their computed size, with search, the airport list and then the share panel open. */
   const sizes = async (page) => {
     const read = () => page.evaluate(() => [...document.querySelectorAll("main input:not([type='range']), main select")].filter((el) => el.checkVisibility()).map((el) => [el.placeholder || el.id, parseFloat(getComputedStyle(el).fontSize)]));
-    const all = await read();
-    for (const opener of [OPENERS.diorama.airports, OPENERS.diorama.share]) {
+    const all = [];
+    const add = async () => all.push(...(await read()).filter(([name]) => !all.some(([n]) => n === name)));
+    await press(page, "[data-open-search]");
+    await add();
+    await press(page, "section[aria-label='Search'] button[aria-label='Close']");
+    await sheetTo(page, "half");
+    for (const opener of [AIRPORTS, SHARE]) {
       await press(page, opener);
       await sleep(150);
-      all.push(...(await read()).filter(([name]) => !all.some(([n]) => n === name)));
+      await add();
       await press(page, opener);
     }
     return all;
@@ -224,27 +222,27 @@ async function inputChecks({ browser, base, check }) {
     ["390x844", { width: 390, height: 844 }, 3],
     ["820x1180", { width: 820, height: 1180 }, 3],
     ["1279x800", { width: 1279, height: 800 }, 3], // the last width below xl
-    ["844x390", { width: 844, height: 390 }, 4], // the short landscape layout has the camera's select as well
+    ["844x390", { width: 844, height: 390 }, 3],
   ];
   for (const [name, viewport, count] of cases) {
     const page = await browser.newPage({ viewport, ...PHONE });
     await page.goto(`${base}/?fixture=1`);
-    await page.locator(CARD).waitFor({ timeout: 60_000 });
+    await page.locator(HANDLE).waitFor({ state: "attached", timeout: 60_000 });
     const all = await sizes(page);
     check(`${name}: every text input and select is 16 px or more, so an iPhone does not zoom in on it`, all.length === count && all.every(([, px]) => px >= 16), JSON.stringify(all));
     await page.close();
   }
   const map = await browser.newPage({ viewport: { width: 390, height: 844 }, ...PHONE });
   await map.goto(`${base}/?fixture=1#map=8.5/33.6/-85.4`);
-  await map.locator("main[data-on-map] [data-radar]").waitFor({ timeout: 60_000 });
+  await map.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
   const onMap = await sizes(map);
   check("the World map at 390x844: every text input and select is 16 px or more", onMap.length >= 3 && onMap.every(([, px]) => px >= 16), JSON.stringify(onMap));
   await map.close();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(`${base}/?fixture=1`);
-  await page.locator(CARD).waitFor({ timeout: 60_000 });
+  await page.locator(ROWS).first().waitFor({ timeout: 60_000 });
   const all = await sizes(page);
-  check("1440x900: the search, the airport list's box and the share link keep their desktop sizes", JSON.stringify(all.map(([, px]) => px)) === "[15,15,13]", JSON.stringify(all));
+  check("1440x900: the search, the airport list's box and the share link are 16 px as on a phone", JSON.stringify(all.map(([, px]) => px)) === "[16,16,16]", JSON.stringify(all));
   await page.close();
 }
 
@@ -294,7 +292,7 @@ async function drawChecks({ browser, base, check }) {
   const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, ...PHONE });
   await page.addInitScript(COUNT_DRAWS);
   await page.goto(`${base}/?fixture=1`);
-  await page.locator(CARD).waitFor({ timeout: 60_000 });
+  await page.locator(ROWS).first().waitFor({ state: "attached", timeout: 60_000 });
   await waitForTruthy(page, `!!${GLOBE} && !!${GLOBE}.map.getLayer("aircraft")`, 60_000);
   let seen = await quiet(page);
   check("the Diorama leading and settled: the map under it draws nothing", seen.draws === 0 && seen.frames > 0, JSON.stringify(seen));
@@ -302,8 +300,7 @@ async function drawChecks({ browser, base, check }) {
   check("... having drawn to begin with, its markers hidden", (await page.evaluate("window.__mapDraws")) > 0 && (await opacity(page)) === 0, `opacity ${await opacity(page)}`);
 
   // A theme change reloads the style, whose markers are drawn at full strength until the unchanged reveal is put back.
-  await press(page, OPENERS.diorama.camera);
-  await page.locator("#atc-map-style button", { hasText: "Dark" }).evaluate((el) => el.click());
+  await pressInMenu(page, "Map style", "Dark");
   await page.locator("main[data-theme='dark']").waitFor();
   await waitForTruthy(page, `!!${GLOBE} && ${GLOBE}.map.getPaintProperty("airports", "circle-opacity") === 0`, 20_000).catch(() => {});
   seen = await quiet(page);
@@ -346,18 +343,19 @@ async function drawChecks({ browser, base, check }) {
 
   // The Handover out, and back in.
   for (let i = 0; i < 40 && !((await page.locator("main[data-on-map]").count()) && (await opacity(page)) === 1); i++) {
-    await press(page, "button[aria-label='Zoom out']");
+    await openMenu(page);
+    await press(page, "button:text-is('Zoom out')");
     await sleep(600);
   }
+  await closeMenu(page);
   const led = await drawsOver(page, 2000);
   check("the Handover to the World map: it draws, its markers at full strength", led.draws > 0 && (await opacity(page)) === 1, `opacity ${await opacity(page)}, ${JSON.stringify(led)}`);
   check("... and the route and the procedure learned under the Diorama are drawn", !(await page.evaluate(`${GLOBE}.owed.arcs || ${GLOBE}.owed.procedure`)));
-  await press(page, "button[aria-label^='Map style']");
-  await page.locator("#atc-map-style button", { hasText: "Light" }).evaluate((el) => el.click());
+  await pressInMenu(page, "Map style", "Light");
   await sleep(2000);
   // `reveal` is -1 from the style's load until the reveal is set on it: full strength alone is also what a fresh style has.
   check("a theme change on the World map: its markers stay at full strength, the reveal set again", (await opacity(page)) === 1 && (await page.evaluate(`${GLOBE}.reveal`)) === 0, `opacity ${await opacity(page)}`);
-  await press(page, "button[aria-label='Reset view']");
+  await pressInMenu(page, "View", "Reset view");
   await page.locator("main:not([data-on-map])").waitFor({ timeout: 60_000 });
   seen = await quiet(page);
   check("the Handover back to the Diorama: the markers are hidden and the map rests", (await opacity(page)) === 0 && seen.draws === 0, `opacity ${await opacity(page)}, ${JSON.stringify(seen)}`);
@@ -387,7 +385,7 @@ async function ratioChecks({ browser, base, check }) {
   const context = await browser.newContext({ viewport: { width: 390, height: HEIGHT }, deviceScaleFactor: 3, ...PHONE });
   const page = await context.newPage();
   await page.goto(`${base}/?fixture=1`);
-  await page.locator(CARD).waitFor({ timeout: 60_000 });
+  await page.locator(ROWS).first().waitFor({ state: "attached", timeout: 60_000 });
   await waitForTruthy(page, `!!${GLOBE}`, 60_000);
   await sleep(1000);
   const scale = (selector) =>

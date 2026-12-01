@@ -46,8 +46,8 @@ export interface SearchHost {
   viewRef: RefObject<OrbitView | null>;
   followRef: RefObject<unknown>;
   refreshRef: RefObject<boolean>;
-  /** Selects a flight, and follows it when asked, as the page's own controls do. */
-  onFlight: (id: string, follow: boolean) => void;
+  /** Selects a flight, and follows it when asked, as the page's own controls do; `named`, it is the page's address that asks. */
+  onFlight: (id: string, follow: boolean, named?: boolean) => void;
   /** The flight the page's address named has been selected. */
   onNamed: (id: string) => void;
   /** Leaves a camera mode for the orbit, so the camera can be moved to a place. */
@@ -162,7 +162,7 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
       if (!found && Date.now() < end) return;
       window.clearInterval(timer);
       if (found) {
-        onFlightRef.current(found.aircraft.id, false);
+        onFlightRef.current(found.aircraft.id, false, true);
         onNamedRef.current(found.aircraft.id);
       }
       pageAddress().drop("flight");
