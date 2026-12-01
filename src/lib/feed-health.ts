@@ -31,11 +31,11 @@ export interface FeedStatus {
 
 export type LiveState = "fresh" | "stale" | "offline" | "replay";
 
-/** The dot's state and the label beside it. Replay wins; then a 502, then the age. */
-export function liveDot({ ageS, failed }: FeedStatus, replaying: boolean): { state: LiveState; label: string } {
+/** The dot's state and the label beside it, with a late feed's age, which ends it, on its own too. Replay wins; then a 502, then the age. */
+export function liveDot({ ageS, failed }: FeedStatus, replaying: boolean): { state: LiveState; label: string; age?: string } {
   if (replaying) return { state: "replay", label: "LIVE" };
   if (failed || (ageS !== null && ageS > OFFLINE_AFTER_S)) return { state: "offline", label: "Offline" };
-  if (ageS !== null && ageS > FRESH_MAX_S) return { state: "stale", label: `LIVE · ${ageS} s` };
+  if (ageS !== null && ageS > FRESH_MAX_S) return { state: "stale", label: `LIVE · ${ageS} s`, age: `${ageS} s` };
   return { state: "fresh", label: "LIVE" };
 }
 

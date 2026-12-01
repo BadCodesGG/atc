@@ -638,7 +638,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
 
   const world: World = { globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, globeReady, mapCardRef, journeyCardRef, enRoute, chooseEnRoute, enRouteNotice };
   return (
-    <main data-theme={theme} data-on-map={onMap || undefined} className="relative h-dvh w-full overflow-clip bg-paper font-sans text-ink">
+    <main data-theme={theme} data-on-map={onMap || undefined} className="@container/page relative h-dvh w-full overflow-clip bg-paper font-sans text-ink">
       {/* The world map, under the diorama; shown once the page knows which of the two leads. MapLibre's
           stylesheet makes its container position: relative, so it fills a positioned box rather than being one. */}
       {/* Isolated, so MapLibre's controls (z-index 2) stay under the diorama while it leads. */}
@@ -2234,7 +2234,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       </SideColumn>
     ),
     onMap && journeyPanel && (
-      <div key="journey-card" ref={journeyCardRef} className="pointer-events-none absolute inset-x-4 top-[132px] flex flex-col xl:left-auto xl:right-8 xl:top-[104px] xl:w-[300px]">
+      <div key="journey-card" ref={journeyCardRef} className="pointer-events-none absolute inset-x-4 top-33 flex flex-col xl:left-auto xl:right-8 xl:top-[104px] xl:w-[300px]">
         <JourneyCard journey={journeyPanel} onStop={world.stopJourney} camera={world.enRoute} cameras={journey && enRouteOffered(journey.stage) ? EN_ROUTE_OFFERED : null} onCamera={world.chooseEnRoute} notice={world.enRouteNotice} />
       </div>
     ),

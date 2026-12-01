@@ -196,6 +196,11 @@ export function liftView(view: OrbitView, height: number): OrbitView {
   return { ...g, target: [g.target[0] - Math.sin(az) * back, g.target[1] - Math.cos(az) * back], height, distance: g.distance - height / Math.sin(el) };
 }
 
+/** Whether two cameras are the very same one: no tolerance, so a camera easing ever more slowly is followed to its end. */
+export function sameCamera(a: MapCamera, b: MapCamera): boolean {
+  return a.lng === b.lng && a.lat === b.lat && a.zoom === b.zoom && a.bearing === b.bearing && a.pitch === b.pitch;
+}
+
 /** Whether every part of a map camera is a finite number: nothing else is ever handed to the map or the address. */
 export function finiteCamera(cam: MapCamera): boolean {
   return [cam.lng, cam.lat, cam.zoom, cam.bearing, cam.pitch].every(Number.isFinite);

@@ -54,7 +54,7 @@ export function AirportPicker({ airport, onPick, focusOnMount }: { airport: Airp
         aria-expanded={anchor !== null}
         aria-label={`${airport.code.toUpperCase()}, change airport`}
         onClick={() => (anchor ? close() : open())}
-        className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink xl:min-h-9 ${RAISED}`}
+        className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-semibold text-ink @max-[20rem]/page:px-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink xl:min-h-9 ${RAISED}`}
       >
         {airport.code.toUpperCase()}
         <svg aria-hidden viewBox="0 0 10 10" className={`size-2.5 transition-transform ${anchor ? "rotate-180" : ""}`}>
@@ -143,7 +143,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
           setQuery(e.target.value);
           setActive(0);
         }}
-        className={`h-11 w-full shrink-0 rounded-xl bg-well px-[18px] text-[15px] text-ink outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
+        className={`h-11 w-full shrink-0 rounded-xl bg-well px-[18px] text-[15px] text-ink outline-none max-xl:text-base placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
       />
       <p role="status" className={flat.length ? "sr-only" : "px-3 py-6 text-center text-[15px] text-muted [overflow-wrap:anywhere]"}>
         {flat.length ? `${flat.length} ${flat.length === 1 ? "airport" : "airports"}` : `No airport matches “${shown}”`}
