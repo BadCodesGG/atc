@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, type Ref, useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { atListTop, cycle, dragEnd, type Height, HEIGHTS, sheetHeights } from "@/lib/sheet";
 import { FADE_BELOW, useMoreBelow } from "./chrome";
-import type { SheetControl } from "./use-sheet";
+import { type SheetControl, TITLE } from "./use-sheet";
 
 /**
  * The Sheet (CONTEXT.md): the one panel with everything that is not the map. At the foot of a phone it is dragged
@@ -18,6 +18,8 @@ const DRAG_CLICK_MS = 60;
 /** What Half shows of a list, at the most (what its state needs, when that is less). */
 const HALF_MAX_PX = 440;
 const NAMES: Record<Height, string> = { tucked: "Tucked", half: "Half", full: "Full" };
+/** The states the Sheet has with nothing picked and nothing over them. */
+const BASES = ["airport", "map"];
 /** What says where the top bar, and the notice under it, end. */
 const TOP_CHROME = "[data-top-chrome]";
 
@@ -28,6 +30,9 @@ export function useInSheet(): SheetControl {
   if (!sheet) throw new Error("outside the Sheet");
   return sheet;
 }
+
+const shows = (el: Element | null) => !!el?.isConnected && el.checkVisibility({ visibilityProperty: true });
+const focusOn = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -138,9 +143,54 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
     goalRef.current = height;
   }, [docked, height, frameRef, moves]);
 
+  // What the reader last had the focus on, or pressed: a press elsewhere, as on the map, is theirs to keep.
+  const lastRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    ref.current?.querySelector("[data-sheet-body]")?.scrollTo({ top: 0 });
-  }, [showing]);
+    const seen = (e: Event) => {
+      const on = e.target instanceof HTMLElement ? e.target : null;
+      lastRef.current = e.type === "focusin" ? on : (on?.closest<HTMLElement>("button, a, input") ?? null);
+    };
+    document.addEventListener("focusin", seen);
+    document.addEventListener("pointerdown", seen, true);
+    return () => {
+      document.removeEventListener("focusin", seen);
+      document.removeEventListener("pointerdown", seen, true);
+    };
+  }, []);
+  /** Whether that has gone or is hidden, and nothing else has the focus. */
+  const lost = useCallback(() => {
+    const at = document.activeElement;
+    return (at === document.body || !shows(at)) && !!lastRef.current && !shows(lastRef.current);
+  }, []);
+
+  const showedRef = useRef(showing);
+  /** The row a card was opened from. */
+  const rowRef = useRef<string | null>(null);
+  useEffect(() => {
+    const before = showedRef.current;
+    if (before === showing) return;
+    showedRef.current = showing;
+    const el = ref.current;
+    el?.querySelector("[data-sheet-body]")?.scrollTo({ top: 0 });
+    if (BASES.includes(before)) rowRef.current = lastRef.current?.dataset.row ?? null;
+    if (showing !== "menu" && !lost()) return;
+    // What had the focus went with what was shown before, or opened this: it goes back to the card's row, else to the title.
+    const row = BASES.includes(showing) && rowRef.current ? (el?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowRef.current)}"]`) ?? null) : null;
+    if (shows(row)) row?.focus();
+    else focusOn(el?.querySelector<HTMLElement>(TITLE));
+  }, [showing, lost]);
+
+  // Tucked hides what may have the focus, and a raise takes away the button that asked for it.
+  useEffect(() => {
+    const el = ref.current;
+    if (docked || !el) return;
+    if (height === "tucked" && el.querySelector(".sheet-rest:focus-within")) focusOn(el.querySelector<HTMLElement>("[data-sheet-handle]"));
+    else if (!lastRef.current?.isConnected && lost()) focusOn(el.querySelector<HTMLElement>(TITLE));
+  }, [docked, height, lost]);
+  // Hide takes its own button with it, as Show does.
+  useEffect(() => {
+    if (lost()) focusOn(document.querySelector<HTMLElement>(hidden ? "[data-sheet-show]" : "[data-sheet-hide]"));
+  }, [hidden, lost]);
 
   // A drag anywhere on it moves it; at Full its list scrolls first, and a pull down from the list's top lowers it.
   useEffect(() => {

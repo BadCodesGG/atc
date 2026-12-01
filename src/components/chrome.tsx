@@ -115,6 +115,7 @@ export function Movements({ movements, onSelect, filtered = false, readout = "re
             <li key={r.id}>
               <button
                 type="button"
+                data-row={r.id}
                 aria-pressed={r.selected}
                 onClick={() => onSelect(r.id)}
                 className={`grid min-h-11 w-full grid-cols-[4px_minmax(0,1fr)] overflow-hidden rounded-lg text-left ${
