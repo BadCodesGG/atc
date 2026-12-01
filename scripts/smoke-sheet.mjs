@@ -503,13 +503,12 @@ export async function sheetChecks({ browser, base, check, only }) {
       await selectOnMap(map.page, HEX, { forgetRoute: CALLSIGN });
       await press(map.page, `${CARD} [data-follow]`);
       await map.page.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 30_000 });
-      const id = await map.page.evaluate(`${GLOBE}.drawn.find((d) => d.id !== ${JSON.stringify(HEX)})?.id`);
+      const id = await map.page.evaluate(`${GLOBE}.screenPoints().find((d) => d.id !== ${JSON.stringify(HEX)})?.id`);
       await map.page.evaluate(`(${GLOBE}.select(${JSON.stringify(id)}), 0)`);
       await waitForTruthy(map.page, `${GLOBE}.selectedId === ${JSON.stringify(id)}`, 5_000);
       await sheetTo(map.page, "tucked");
       await map.page.touchscreen.tap(60, 160);
-      await sleep(500);
-      check("sheet: a tap on empty map lets go of another flight picked during a Journey, and keeps the Journey", (await map.page.evaluate(`${GLOBE}.selectedId`)) !== id && (await map.page.locator("section[aria-label^='Followed flight']").count()) === 1, `${id}`);
+      check("sheet: a tap on empty map lets go of another flight picked during a Journey, and keeps the Journey", (await waitForTruthy(map.page, `${GLOBE}.selectedId === null`, 10_000).then(() => true, () => false)) && (await map.page.locator("section[aria-label^='Followed flight']").count()) === 1, `${id}`);
       await map.close();
     },
   };
