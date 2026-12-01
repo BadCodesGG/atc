@@ -3,6 +3,7 @@ import type { DataDrivenPropertyValueSpecification, ExpressionSpecification, Fil
 import { RADAR_CREDIT, RADAR_MAX_ZOOM } from "../radar";
 import { MODEL, THEMES, type ThemeKey } from "../scene/theme";
 import { BEACON_RADIUS_PX } from "./aircraft-glyph";
+import { aircraftLabelsLayer, airfieldsLayer, BOLD, groundLabels, LABEL_ZOOM, NAME, REGULAR, streetsLayer, subjectLabelLayers } from "./map-labels";
 
 /**
  * The world map's style in each theme. The map is drawn as the diorama is, in the same colours: the
@@ -18,8 +19,6 @@ import { BEACON_RADIUS_PX } from "./aircraft-glyph";
 const OPENFREEMAP = "https://tiles.openfreemap.org/planet";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const USGS_IMAGERY = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
-const REGULAR = ["Noto Sans Regular"];
-const BOLD = ["Noto Sans Bold"];
 
 /** The colours the map needs beyond the scene's own: from the page's tokens in globals.css. */
 export interface MapPalette {
@@ -32,6 +31,16 @@ export interface MapPalette {
   majorRoad: string;
   label: string;
   halo: string;
+  /** The names that come in as the map is zoomed in (map-labels.ts), each 4.5:1 or more on all it lies on, and their halo. */
+  nameHalo: string;
+  placeName: string;
+  /** Suburbs, quarters and neighborhoods. */
+  districtName: string;
+  parkName: string;
+  waterName: string;
+  roadName: string;
+  airfieldName: string;
+  callsign: string;
   /** Warm points where the cities are, by night only (transparent otherwise). */
   cityLight: string;
   cityLightOpacity: number;
@@ -83,6 +92,14 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     majorRoad: "#e2dac8",
     label: "#7a7468",
     halo: "#f4f3ef",
+    nameHalo: "#f4f3ef",
+    placeName: "#4d483f",
+    districtName: "#645d50",
+    parkName: "#4a6340",
+    waterName: "#46606f",
+    roadName: "#6a5c40",
+    airfieldName: "#3b3e45",
+    callsign: "#1d1f24",
     cityLight: "#f4f3ef",
     cityLightOpacity: 0,
     cruise: "#6b6e75",
@@ -114,6 +131,14 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     majorRoad: "#132136",
     label: "#5f7390",
     halo: "#060a10",
+    nameHalo: "#060a10",
+    placeName: "#a3b5cf",
+    districtName: "#8598b5",
+    parkName: "#7fa98a",
+    waterName: "#7fa0d0",
+    roadName: "#93a0b4",
+    airfieldName: "#b9c8de",
+    callsign: "#f2f6fb",
     cityLight: "#ffb347",
     cityLightOpacity: 0.28,
     cruise: "#9fb3cc",
@@ -144,6 +169,14 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     majorRoad: "rgba(255,255,255,0.32)",
     label: "#ffffff",
     halo: "rgba(0,0,0,0.55)",
+    nameHalo: "rgba(0,0,0,0.75)",
+    placeName: "#ffffff",
+    districtName: "#e9ecf1",
+    parkName: "#d6f2c8",
+    waterName: "#cfe8ff",
+    roadName: "#ffe9bd",
+    airfieldName: "#f3f5f8",
+    callsign: "#ffffff",
     cityLight: "#ffffff",
     cityLightOpacity: 0,
     cruise: "#ffffff",
@@ -279,7 +312,7 @@ function withAlpha(color: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-function place(id: string, filter: FilterSpecification, minzoom: number, size: number, p: MapPalette): LayerSpecification {
+function place(id: string, filter: FilterSpecification, minzoom: number, size: number, p: MapPalette, ink: string | ExpressionSpecification = p.label): LayerSpecification {
   const upper = id !== "places-city";
   return {
     id,
@@ -289,13 +322,13 @@ function place(id: string, filter: FilterSpecification, minzoom: number, size: n
     minzoom,
     filter,
     layout: {
-      "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+      "text-field": NAME,
       "text-font": REGULAR,
       "text-size": size,
       "text-transform": upper ? "uppercase" : "none",
       "text-letter-spacing": upper ? 0.14 : 0.02,
     },
-    paint: { "text-color": p.label, "text-halo-color": p.halo, "text-halo-width": 1.2 },
+    paint: { "text-color": ink, "text-halo-color": p.halo, "text-halo-width": 1.2 },
   };
 }
 
@@ -538,6 +571,7 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]],
       paint: { "line-color": ["match", ["get", "class"], ["motorway", "trunk"], p.majorRoad, p.road], "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 5, 0.4, 14, 5] },
     },
+    streetsLayer(p),
     { id: "aeroway-apron", type: "fill", source: "openfreemap", "source-layer": "aeroway", filter: ["==", ["get", "class"], "apron"], paint: { "fill-color": theme.surfaces.apron, "fill-opacity": satellite ? 0 : 1 } },
     {
       id: "aeroway-taxiway",
@@ -584,9 +618,12 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
     },
     // Few names, as an atlas would: countries, then states, then only the larger cities as the view
     // closes in, so the airports stay the thing to read.
+    // Closer in, the rest of the names (map-labels.ts): under these, so these win where two collide.
+    ...groundLabels(p),
     place("places-country", ["==", ["get", "class"], "country"], 0, 12, p),
     place("places-state", ["==", ["get", "class"], "state"], 4, 10, p),
-    place("places-city", ["all", ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 3]], 5, 11, p),
+    place("places-city", ["all", ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 3]], 5, 11, p, ["interpolate", ["linear"], ["zoom"], LABEL_ZOOM.smallCities, p.label, LABEL_ZOOM.towns, p.placeName]),
+    airfieldsLayer(p),
     // The network: each route flown from a built airport, a soft glow under a fine line, and a dash flowing along it.
     {
       id: "arcs-glow",
@@ -613,6 +650,7 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
         "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.6, 12, 3.2],
       },
     },
+    aircraftLabelsLayer(p),
     {
       id: "aircraft",
       type: "symbol",
@@ -762,6 +800,8 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       },
       paint: { "text-color": p.chipText },
     },
+    // Last, so placed first: the labels of the followed flight and the selected one show whatever else is there.
+    ...subjectLabelLayers(p),
   ];
   return {
     version: 8,

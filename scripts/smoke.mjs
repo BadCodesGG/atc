@@ -15,6 +15,7 @@ import { launchChrome } from "./lib/chrome.mjs";
 import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { graphicsChecks } from "./smoke-graphics.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
+import { mapLabelChecks } from "./smoke-map-labels.mjs";
 import { mapSelectChecks } from "./smoke-map-select.mjs";
 import { phoneChecks } from "./smoke-phone.mjs";
 import { procedureChecks } from "./smoke-procedures.mjs";
@@ -1144,6 +1145,9 @@ try {
 
   // A flight selected on the world map: its card, Escape, the lost state, a link, and the card clear of the chrome (scripts/smoke-map-select.mjs).
   await mapSelectChecks({ browser, base: BASE, check });
+
+  // The World map's labels: each from its own zoom, the callsigns, none over the Diorama or in the 3D cameras (scripts/smoke-map-labels.mjs).
+  await mapLabelChecks({ browser, base: BASE, check });
 
   // The published procedures in the gate-to-gate journey, and the journey panel's "from" for a flight picked on the map (scripts/smoke-journey-procedures.mjs).
   await journeyProcedureChecks({ browser, base: BASE, check });
