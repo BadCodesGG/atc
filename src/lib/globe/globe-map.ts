@@ -19,7 +19,7 @@ import { type EnRouteCamera, type Insets } from "./en-route";
 import { EnRouteController } from "./en-route-controller";
 import { AIRCRAFT_GLYPH, GLYPH_BOX } from "./aircraft-glyph";
 import { withMapHash } from "../share-link";
-import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, sameCamera, viewArea, worldFloor } from "./camera";
+import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, sameCamera, TILE, viewArea, worldFloor } from "./camera";
 import { shiftClearOfCard } from "./clear-of-card";
 import { airportFeatures, type ProcedurePiece, procedureFeatures } from "./features";
 import { frameShift, freeBand, type Rect } from "./journey-frame";
@@ -1154,7 +1154,7 @@ export class GlobeMap {
     const label = aircraftLabel(a);
     const here = this.map.project(at);
     // Only the aircraft near it are projected: within its reach of ground, in degrees of longitude.
-    const reach = (SUBJECT_REACH_PX * 360) / (512 * 2 ** this.map.getZoom());
+    const reach = (SUBJECT_REACH_PX * 360) / (TILE * 2 ** this.map.getZoom());
     const near = this.drawn
       .filter((f) => f.properties.id !== a.id && !f.properties.muted && Math.abs(f.geometry.coordinates[0] - at[0]) < reach && Math.abs(f.geometry.coordinates[1] - at[1]) < reach)
       .map((f) => {

@@ -22,13 +22,20 @@ export const LABEL_ZOOM = {
   parks: 9,
   airfields: 9,
   villages: 10,
+  trunkShields: 10,
+  codedAirfields: 10,
   details: 11,
   suburbs: 11,
+  everyAirfield: 11,
   roadNames: 12,
-  neighborhoods: 12,
+  mainShields: 12,
+  quarters: 12,
+  everyPark: 12,
+  neighborhoods: 13,
   hamlets: 13,
   cityParks: 13,
   streets: 13,
+  minorStreets: 14,
 } as const;
 
 type SymbolLayer = Extract<LayerSpecification, { type: "symbol" }>;
@@ -63,20 +70,17 @@ export const LABEL_LAYERS = [
 ] as const;
 export type LabelLayer = (typeof LABEL_LAYERS)[number];
 
-/** The labels of the flights in hand, which always show: the followed flight's and the selected one's. */
-export const SUBJECT_LABEL_LAYERS = ["journey-label", "selected-label"] as const satisfies readonly LabelLayer[];
-
 /** The lines drawn under the streets' names, which go with the labels in a 3D camera. */
 export const STREETS = "streets";
 
 /**
  * How strongly each label layer shows with `shown` of the map in view over the Diorama (0 to 1). A callsign
  * fades with its aircraft, by the root of its fade, so it still reads while the traffic stands back from a
- * selected flight (SELECTION_DIM).
+ * selected flight (SELECTION_DIM); one the filters leave out fades just as its aircraft does.
  */
 export function labelOpacities(shown: number): [LabelLayer, "text-opacity", number | Expr][] {
   return LABEL_LAYERS.map((id) => {
-    if (id === "aircraft-labels") return [id, "text-opacity", ["*", shown, ["sqrt", ["coalesce", ["get", "fade"], 1]]]];
+    if (id === "aircraft-labels") return [id, "text-opacity", ["*", shown, ["case", ["has", "muted"], ["get", "fade"], ["sqrt", ["coalesce", ["get", "fade"], 1]]]]];
     if (id === "selected-label") return [id, "text-opacity", ["*", shown, ["case", ["to-boolean", ["get", "lost"]], 0.7, 1]]];
     return [id, "text-opacity", shown];
   });
@@ -118,7 +122,7 @@ export function streetsLayer(p: MapPalette): LayerSpecification {
     ...TILES,
     "source-layer": "transportation",
     minzoom: LABEL_ZOOM.streets,
-    filter: all(["any", ["==", ["get", "class"], "secondary"], ["all", [">=", ["zoom"], 14], oneOf("class", ["tertiary", "minor"])]]),
+    filter: all(["any", ["==", ["get", "class"], "secondary"], ["all", [">=", ["zoom"], LABEL_ZOOM.minorStreets], oneOf("class", ["tertiary", "minor"])]]),
     paint: { "line-color": p.road, "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 13, 0.8, 16, 4] },
   };
 }
@@ -161,7 +165,7 @@ function roads(p: MapPalette): LayerSpecification[] {
         id: "road-names",
         ...TILES,
         sourceLayer: "transportation_name",
-        filter: all(geometry("LineString"), ["any", oneOf("class", MAIN), names(13, ["secondary"]), names(14, ["tertiary", "minor"])]),
+        filter: all(geometry("LineString"), ["any", oneOf("class", MAIN), names(LABEL_ZOOM.streets, ["secondary"]), names(LABEL_ZOOM.minorStreets, ["tertiary", "minor"])]),
         minzoom: LABEL_ZOOM.roadNames,
         layout: {
           "text-field": first(NAME),
@@ -181,7 +185,7 @@ function roads(p: MapPalette): LayerSpecification[] {
         id: "road-shields",
         ...TILES,
         sourceLayer: "transportation_name",
-        filter: all(geometry("LineString"), NUMBERED, ["any", oneOf("class", MOTORWAYS), names(10, TRUNKS), names(12, MAIN)]),
+        filter: all(geometry("LineString"), NUMBERED, ["any", oneOf("class", MOTORWAYS), names(LABEL_ZOOM.trunkShields, TRUNKS), names(LABEL_ZOOM.mainShields, MAIN)]),
         minzoom: LABEL_ZOOM.shields,
         layout: {
           "text-field": SHIELD,
@@ -214,7 +218,7 @@ function nature(p: MapPalette): LayerSpecification[] {
     ),
     // A park's polygon has its name as well: from its point alone, so it is named once.
     label(
-      { id: "park-names", ...TILES, sourceLayer: "park", filter: all(geometry("Point"), ["!", oneOf("class", NOT_PARKS)], ["any", ["<=", byRank, 1], [">=", ["zoom"], 12]]), minzoom: LABEL_ZOOM.parks, layout: park, ink: p.parkName },
+      { id: "park-names", ...TILES, sourceLayer: "park", filter: all(geometry("Point"), ["!", oneOf("class", NOT_PARKS)], ["any", ["<=", byRank, 1], [">=", ["zoom"], LABEL_ZOOM.everyPark]]), minzoom: LABEL_ZOOM.parks, layout: park, ink: p.parkName },
       p,
     ),
     label(
@@ -241,7 +245,7 @@ function places(p: MapPalette): LayerSpecification[] {
     );
   const cls = (name: string): Expr => ["==", ["get", "class"], name];
   return [
-    of("places-neighborhood", LABEL_ZOOM.neighborhoods, all(["any", cls("quarter"), ["all", [">=", ["zoom"], 13], cls("neighbourhood")]]), 10, 14, true),
+    of("places-neighborhood", LABEL_ZOOM.quarters, all(["any", cls("quarter"), ["all", [">=", ["zoom"], LABEL_ZOOM.neighborhoods], cls("neighbourhood")]]), 10, 14, true),
     of("places-hamlet", LABEL_ZOOM.hamlets, all(cls("hamlet")), 10.5, 14),
     of("places-suburb", LABEL_ZOOM.suburbs, all(cls("suburb")), 10, 12, true),
     of("places-village", LABEL_ZOOM.villages, all(cls("village")), 10.5, 14),
@@ -256,6 +260,9 @@ export const groundLabels = (p: MapPalette): LayerSpecification[] => [...roads(p
 const MODELLED_IATA = AIRPORTS.map((a) => a.code.toUpperCase());
 const MODELLED_ICAO = AIRPORTS.map((a) => a.icao);
 
+/** Whether an airfield has an IATA code. */
+const CODED: Expr = ["!=", ["coalesce", ["get", "iata"], ""], ""];
+
 /** The airfields and heliports outside the modelled airports, which have their chips. */
 export function airfieldsLayer(p: MapPalette): LayerSpecification {
   return label(
@@ -266,7 +273,7 @@ export function airfieldsLayer(p: MapPalette): LayerSpecification {
       filter: all(
         ["!", oneOf("iata", MODELLED_IATA)],
         ["!", oneOf("icao", MODELLED_ICAO)],
-        ["any", ["==", ["get", "class"], "international"], ["all", [">=", ["zoom"], 10], ["!=", ["coalesce", ["get", "iata"], ""], ""]], [">=", ["zoom"], 11]],
+        ["any", ["==", ["get", "class"], "international"], ["all", [">=", ["zoom"], LABEL_ZOOM.codedAirfields], CODED], [">=", ["zoom"], LABEL_ZOOM.everyAirfield]],
       ),
       minzoom: LABEL_ZOOM.airfields,
       layout: {
@@ -274,7 +281,7 @@ export function airfieldsLayer(p: MapPalette): LayerSpecification {
         "text-size": 10.5,
         "text-max-width": 9,
         "text-padding": 8,
-        "symbol-sort-key": ["case", ["==", ["get", "class"], "international"], 0, ["!=", ["coalesce", ["get", "iata"], ""], ""], 1, 2],
+        "symbol-sort-key": ["case", ["==", ["get", "class"], "international"], 0, CODED, 1, 2],
       },
       ink: p.airfieldName,
     },
@@ -301,8 +308,8 @@ export function aircraftLabelsLayer(p: MapPalette): LayerSpecification {
         "text-offset": [1.1, 0],
         "text-max-width": 40,
         "text-padding": 3,
-        // Those coming and going first, then those passing over, then the ground's.
-        "symbol-sort-key": ["match", ["get", "kind"], "ground", 2, "cruise", 1, 0],
+        // Those coming and going first, then those passing over, then the ground's, and last those the filters leave out.
+        "symbol-sort-key": ["case", ["has", "muted"], 3, ["match", ["get", "kind"], "ground", 2, "cruise", 1, 0]],
       },
       ink: p.callsign,
     },

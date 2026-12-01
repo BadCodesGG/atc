@@ -27,11 +27,8 @@ export function aircraftLabel(a: Labelled): AircraftLabel {
 export const DETAIL_HOLD_S = 10;
 
 interface Kept {
-  callsign: string | null;
-  registration: string | null | undefined;
-  typeCode: string | null;
-  category: string | null | undefined;
-  onGround: boolean;
+  /** What it was written from, but for the height. */
+  said: string;
   /** The height it says, as rounded for it. */
   hundreds: number;
   written: number;
@@ -50,10 +47,10 @@ export class AircraftLabels {
   of(a: Labelled, now: number): AircraftLabel {
     const hundreds = Math.round(a.altitudeFt / 100);
     const k = this.kept.get(a.id);
-    const same = k && k.callsign === a.callsign && k.registration === a.registration && k.typeCode === a.typeCode && k.category === a.category && k.onGround === a.onGround;
-    if (same && (k.hundreds === hundreds || now - k.written < DETAIL_HOLD_S)) return k.out;
+    const said = `${a.callsign}|${a.registration}|${a.typeCode}|${a.category}|${a.onGround}`;
+    if (k && k.said === said && (k.hundreds === hundreds || now - k.written < DETAIL_HOLD_S)) return k.out;
     const out = aircraftLabel(a);
-    this.kept.set(a.id, { callsign: a.callsign, registration: a.registration, typeCode: a.typeCode, category: a.category, onGround: a.onGround, hundreds, written: now, out });
+    this.kept.set(a.id, { said, hundreds, written: now, out });
     return out;
   }
 
@@ -74,7 +71,7 @@ const LINE_PX = 15;
 /** An aircraft's glyph reaches this far from its middle. */
 const GLYPH_REACH_PX = 9;
 
-/** How far from its aircraft a label could reach: no aircraft farther off is under it. */
+/** How far from its aircraft a label of about 30 characters reaches (clearSide): no aircraft farther off is under it. */
 export const SUBJECT_REACH_PX = 240;
 
 export type Side = "right" | "left" | "below" | "above";

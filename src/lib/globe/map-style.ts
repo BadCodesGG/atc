@@ -616,10 +616,10 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       minzoom: 13,
       paint: { "fill-extrusion-color": theme.surfaces.wall, "fill-extrusion-height": buildingHeight(0), "fill-extrusion-opacity": 0 },
     },
-    // Few names, as an atlas would: countries, then states, then only the larger cities as the view
-    // closes in, so the airports stay the thing to read.
     // Closer in, the rest of the names (map-labels.ts): under these, so these win where two collide.
     ...groundLabels(p),
+    // Few names, as an atlas would: countries, then states, then only the larger cities as the view
+    // closes in, so the airports stay the thing to read.
     place("places-country", ["==", ["get", "class"], "country"], 0, 12, p),
     place("places-state", ["==", ["get", "class"], "state"], 4, 10, p),
     place("places-city", ["all", ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 3]], 5, 11, p, ["interpolate", ["linear"], ["zoom"], LABEL_ZOOM.smallCities, p.label, LABEL_ZOOM.towns, p.placeName]),

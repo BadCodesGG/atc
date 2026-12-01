@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AIRPORTS } from "../airports";
 import { THEMES, type ThemeKey } from "../scene/theme";
 import { DETAIL_SCALE } from "./aircraft-labels";
-import { LABEL_LAYERS, LABEL_ZOOM, labelOpacities, SUBJECT_LABEL_LAYERS } from "./map-labels";
+import { LABEL_LAYERS, LABEL_ZOOM, labelOpacities } from "./map-labels";
 import { mapStyle, PALETTES, SELECTION_DIM } from "./map-style";
 
 const KEYS = Object.keys(THEMES) as ThemeKey[];
@@ -34,7 +34,8 @@ const text = (id: string, properties: Record<string, unknown>, zoom = 14) => Str
 const firstZoom = (f: (zoom: number) => boolean) => Array.from({ length: 20 }, (_, z) => z).find(f) ?? null;
 
 const placeLayers = LABEL_LAYERS.filter((id) => id.startsWith("places-"));
-const isSubject = (id: string) => (SUBJECT_LABEL_LAYERS as readonly string[]).includes(id);
+const SUBJECTS = ["journey-label", "selected-label"] as const;
+const isSubject = (id: string) => (SUBJECTS as readonly string[]).includes(id);
 const opacityOf = (shown: number, id: string) => labelOpacities(shown).find(([l]) => l === id)![2];
 
 describe("(a) the places", () => {
@@ -138,8 +139,7 @@ describe("(c) the aircraft's callsigns", () => {
 
   it("are left out where they overlap, but the selected and the followed flight's always show, and the others give way to it", () => {
     expect(layout("aircraft-labels")["text-allow-overlap"]).toBeFalsy();
-    expect(SUBJECT_LABEL_LAYERS).toEqual(["journey-label", "selected-label"]);
-    for (const id of SUBJECT_LABEL_LAYERS) {
+    for (const id of SUBJECTS) {
       expect(layout(id)["text-allow-overlap"], id).toBe(true);
       expect(layout(id)["text-ignore-placement"], id).toBeFalsy();
       expect(layer("light", id).minzoom, id).toBe(LABEL_ZOOM.callsigns);
@@ -154,6 +154,13 @@ describe("(c) the aircraft's callsigns", () => {
     expect(at(1, 0.25)).toBeLessThan(at(1, 0.5));
     expect(at(0.5, 1)).toBe(0.5);
     expect(at(0, 1)).toBe(0);
+  });
+
+  it("fade as much as the aircraft does when the filters leave it out, and give way to every other one's", () => {
+    const fading = { fade: 0.4, muted: true };
+    expect(evaluate(opacityOf(1, "aircraft-labels"), spec("paint", "text-opacity"), 10, fading)).toBeCloseTo(0.4, 6);
+    const key = (p: object) => evaluate(layout("aircraft-labels")["symbol-sort-key"], spec("layout", "symbol-sort-key"), 10, { ...p }) as number;
+    for (const kind of ["arriving", "departing", "cruise", "ground"]) expect(key({ kind: "arriving", muted: true }), kind).toBeGreaterThan(key({ kind }));
   });
 });
 
