@@ -54,7 +54,7 @@ const EN_ROUTE_LABELS: Record<EnRouteCamera, string> = { map: "Map", chase: "Cha
  * wide as its name. Focused, a button is ringed in the ink colour with a gap of the card's own colour, so the ring
  * reads round the pressed pill as round the others.
  */
-export function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
+function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
   return (
     <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col rounded-full bg-well">
       {cameras.map((key) => (

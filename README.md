@@ -36,7 +36,7 @@ The app keeps no database. The airport layouts and procedures are committed JSON
 src/app/              Next.js App Router: the page and the API routes under api/
   api/                traffic, region, counts, weather, status, flight, hex and squawk:
                       thin routes over the feeds below
-src/components/       The React UI: the app shell, header, flight cards, board, search, alerts
+src/components/       The React UI: the app shell, top bar, Sheet, flight cards, board, search, alerts
 src/lib/              Pure TypeScript, tested: the feeds and their fallbacks, the tracker, replay,
                       alerts, filters, METAR and FAA status parsing, CIFP parsing, taxi routing
 src/lib/globe/        The MapLibre side: the world map, handover into an airport, journeys

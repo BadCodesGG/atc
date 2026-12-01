@@ -122,7 +122,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
     <div
       onKeyDown={onKeyDown}
       style={{ "--pop-left": `${anchor.left}px`, "--pop-top": `${anchor.top}px` } as CSSProperties}
-      className="popover-panel fixed inset-x-0 top-0 z-50 sm:mx-auto sm:max-w-xl flex max-h-[85dvh] flex-col gap-2 rounded-b-2xl bg-surface p-3 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:inset-x-auto xl:left-(--pop-left) xl:top-(--pop-top) xl:max-h-[min(560px,calc(100dvh-var(--pop-top)-16px))] xl:w-[380px] xl:rounded-2xl xl:p-2"
+      className="popover-panel fixed inset-x-0 top-0 z-50 sm:mx-auto sm:max-w-xl flex max-h-[85dvh] flex-col gap-2 rounded-b-2xl bg-surface p-3 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:inset-x-auto xl:left-(--pop-left) xl:top-(--pop-top) xl:max-h-[min(560px,calc(100dvh-var(--pop-top)-16px))] xl:w-[380px] xl:rounded-2xl xl:p-2 xl:pt-2"
     >
       <label htmlFor={`${id}-input`} className="sr-only">
         Search airports by code, city, state or name

@@ -201,7 +201,6 @@ main {
   right: var(--inset-right);
   display: flex;
   flex-direction: column;
-  gap: 8px;
   pointer-events: none;
 }
 .top-chrome > * > *,
@@ -244,7 +243,10 @@ main {
   justify-content: center;
   width: 88px;
   height: 44px;
-  margin: -6px auto -10px;
+  /* Over the title row's edge, and short of its buttons: all of it takes a press. */
+  position: relative;
+  z-index: 1;
+  margin: 0 auto -8px;
   border-radius: 999px;
   outline-offset: -8px;
 }
@@ -332,12 +334,12 @@ main {
     right: var(--inset-right);
   }
   .credits {
-    bottom: 4px;
+    bottom: calc(env(safe-area-inset-bottom) + 4px);
   }
   main .maplibregl-ctrl-bottom-right {
     left: calc(var(--inset-left) - 10px);
     right: auto;
-    bottom: 20px;
+    bottom: calc(env(safe-area-inset-bottom) + 20px);
   }
 }
 

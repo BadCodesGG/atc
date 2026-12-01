@@ -200,6 +200,7 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
     const bodyOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>("[data-sheet-body]") : null);
     let press: { id: number; y: number; at: number; from: number; list: HTMLElement | null; moving: boolean } | null = null;
     let dragged = false;
+    let over = 0;
     const down = (e: PointerEvent) => {
       dragged = false;
       if (!e.isPrimary || e.button !== 0 || (e.target instanceof Element && e.target.closest("input, select, textarea"))) return;
@@ -227,7 +228,8 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
       press = null;
       if (!moving) return;
       dragged = true;
-      window.setTimeout(() => (dragged = false), DRAG_CLICK_MS);
+      window.clearTimeout(over);
+      over = window.setTimeout(() => (dragged = false), DRAG_CLICK_MS);
       const to = e.type === "pointercancel" ? goalRef.current : dragEnd(goalRef.current, frameRef.current.measures, from, shownRef.current, e.timeStamp - at);
       go(to);
       latest.current.settle(to);
@@ -258,6 +260,7 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
     el.addEventListener("touchstart", touchDown, { passive: true });
     el.addEventListener("touchmove", touchMove, { passive: false });
     return () => {
+      window.clearTimeout(over);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -307,7 +310,7 @@ const ROUND = "flex size-[44px] shrink-0 items-center justify-center rounded-ful
 export function SheetHead({ title, sub, onClose, children, titleRef }: { title: string; sub?: ReactNode; onClose?: () => void; children?: ReactNode; titleRef?: Ref<HTMLHeadingElement> }) {
   const { docked, setHidden } = useInSheet();
   return (
-    <div data-sheet-head className="flex min-h-[68px] shrink-0 items-center justify-between gap-2 px-4 py-2 max-[340px]:gap-1 max-[340px]:px-3">
+    <div data-sheet-head className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 px-4 py-2 max-[340px]:gap-1 max-[340px]:px-3">
       <div className="min-w-0">
         <h2 ref={titleRef} tabIndex={-1} className="truncate text-[21px] font-bold leading-[26px] tracking-[-0.01em] outline-none max-[340px]:text-lg">
           {title}

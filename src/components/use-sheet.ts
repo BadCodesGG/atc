@@ -116,6 +116,7 @@ export function useSheet(): SheetControl {
         const { docked: side, height: now, over: shown } = atRef.current;
         if (shown && !side) {
           close(false);
+          own("tucked");
           return false;
         }
         const next = afterMapTap(side ? "tucked" : now, flight);
@@ -124,7 +125,11 @@ export function useSheet(): SheetControl {
       },
       camera: (camera: EnRouteCamera) => own(tuckFor3D(atRef.current.height, camera)),
       tuck: () => own("tucked"),
-      setHidden,
+      // Hidden, it has nothing open.
+      setHidden: (next: boolean) => {
+        if (next && atRef.current.over) close(true);
+        setHidden(next);
+      },
     };
   }, []);
   useOverLayer("search", over?.kind === "search", acts.close);
