@@ -88,6 +88,14 @@ describe("an entry of the page's", () => {
     address.push();
     expect(browser.history.state).toEqual({ ...ROUTERS, atcLayers: 1 });
   });
+  it("pushed is in front of the last one: an entry between, its depth gone, is the browser's", () => {
+    const { browser, address, arrivals } = page();
+    address.push();
+    address.push();
+    browser.entries[1].state = { ...ROUTERS };
+    browser.press(-1);
+    expect(arrivals).toEqual([]);
+  });
   it("pushed in the place of the ones in front leaves none to go forward to", () => {
     const older = new FakeBrowser(AT);
     older.older = true;
