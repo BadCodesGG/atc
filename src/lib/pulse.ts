@@ -114,6 +114,9 @@ interface Evidence {
   sure: boolean;
 }
 
+/** Runways in number order. One collator: they are sorted every frame, and a new one is slow to make. */
+export const byRunway = new Intl.Collator("en", { numeric: true });
+
 export class Pulse {
   private readonly flights = new Map<string, Memory>();
 
@@ -224,7 +227,7 @@ export class Pulse {
         }
       }
     }
-    return out.sort((p, q) => p.runway.localeCompare(q.runway, "en", { numeric: true }));
+    return out.sort((p, q) => byRunway.compare(p.runway, q.runway));
   }
 
   now(time: number): PulseNow {

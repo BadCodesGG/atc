@@ -3,7 +3,7 @@ import type { AirportMap } from "./airport-map";
 import type { Wind } from "./metar";
 import { type PathProcedure, PathPredictor, type PredictedPath } from "./predicted-path";
 import type { LocalProcedures } from "./procedure-path";
-import { type BoardEvent, Pulse, type RunwayFallback, type RunwayUse, type TaxiTime } from "./pulse";
+import { type BoardEvent, byRunway, Pulse, type RunwayFallback, type RunwayUse, type TaxiTime } from "./pulse";
 import type { FlightRoute } from "./routes";
 import type { TrackedAircraft } from "./tracker";
 
@@ -17,7 +17,14 @@ import type { TrackedAircraft } from "./tracker";
 export interface OpsEntry {
   aircraft: Pick<TrackedAircraft, "id" | "callsign" | "x" | "y" | "headingDeg" | "headingKnown" | "onGround" | "groundSpeedKt">;
   situation: Situation;
-  card: { direction: "outbound" | "inbound" | null; route?: FlightRoute | null };
+  card: OpsEnds;
+  /** The same two of the card, where they can be had without writing it: the paths read them of every aircraft every frame. */
+  ends?: OpsEnds;
+}
+
+interface OpsEnds {
+  direction: "outbound" | "inbound" | null;
+  route?: FlightRoute | null;
 }
 
 export interface OpsRunway {
@@ -65,6 +72,8 @@ interface Plan {
   y: number;
   at: number;
   key: string;
+  /** What else the path was worked out from: planned from the very same, it is not planned again as time passes. Null with no heading reported, whose track over the ground goes on. */
+  from: { headingDeg: number; speedKt: number | null; aglFt: number; direction: OpsEnds["direction"] } | null;
   path: PredictedPath | null;
 }
 
@@ -161,16 +170,21 @@ export class PathPulse {
     for (const e of entries) {
       const a = e.aircraft;
       seen.add(a.id);
-      const destination = e.card.route?.destination;
+      const ends = e.ends ?? e.card;
+      const destination = ends.route?.destination;
       const key = `${e.situation.state}|${e.situation.activity}|${e.situation.runway}|${a.id === selected}|${destination?.code ?? ""}`;
       const plan = this.plans.get(a.id);
       if (!replanAll && plan && plan.key === key && Math.hypot(plan.x - a.x, plan.y - a.y) < REPLAN_DISTANCE && time - plan.at < REPLAN_SECONDS) continue;
+      const from: Plan["from"] = a.headingKnown ? { headingDeg: a.headingDeg, speedKt: a.groundSpeedKt, aglFt: e.situation.aglFt, direction: ends.direction } : null;
+      const was = plan?.from;
+      const still = was && from && was.headingDeg === from.headingDeg && was.speedKt === from.speedKt && was.aglFt === from.aglFt && was.direction === from.direction;
+      if (!replanAll && still && plan.key === key && plan.x === a.x && plan.y === a.y) continue;
       // No heading ever reported: the way it has been moving over the ground stands in for one.
       const track = a.headingKnown ? null : this.track(a.id);
       const motion = track === null ? a : { ...a, headingDeg: track, headingKnown: true };
       const where = destination?.latitude !== undefined && destination.longitude !== undefined ? { latitude: destination.latitude, longitude: destination.longitude } : null;
-      const path = this.predictor.predict({ ...motion, situation: e.situation, direction: e.card.direction, destination: where }, use, { inferRunway: a.id === selected, wind: this.wind });
-      this.plans.set(a.id, { x: a.x, y: a.y, at: time, key, path });
+      const path = this.predictor.predict({ ...motion, situation: e.situation, direction: ends.direction, destination: where }, use, { inferRunway: a.id === selected, wind: this.wind });
+      this.plans.set(a.id, { x: a.x, y: a.y, at: time, key, from, path });
       // A path moved on by a few metres is not worth a new mesh unless it was or is now empty.
       if (!plan || !!plan.path !== !!path || plan.path?.runway !== path?.runway || plan.key !== key || replanAll || Math.hypot(plan.x - a.x, plan.y - a.y) >= REPLAN_DISTANCE) changed = true;
     }
@@ -218,7 +232,7 @@ export class PathPulse {
         return a.onGround && e.situation.state === "taxiing" && (a.groundSpeedKt ?? 0) < QUEUE_KT && holds.some((h) => Math.hypot(h.x - a.x, h.y - a.y) <= QUEUE_RADIUS);
       }).length;
     }
-    runways.sort((p, q) => p.runway.localeCompare(q.runway, "en", { numeric: true }));
+    runways.sort((p, q) => byRunway.compare(p.runway, q.runway));
     return {
       since: format(now.since),
       runways,
