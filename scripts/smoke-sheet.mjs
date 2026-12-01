@@ -325,6 +325,65 @@ export async function sheetChecks({ browser, base, check, only }) {
       check("sheet: a raised Sheet docked leaves Back nothing to lower", raised && (await layersAre(page, 0)) && (await heightOf(page)) === null);
       await close();
     },
+
+    /** Without a pointer, and with a screen reader: where the focus goes, and the names. */
+    async access() {
+      const { page, problems, close } = await open();
+      const at = () => page.evaluate(() => { const el = document.activeElement; return el === document.body ? "body" : (el.getAttribute("aria-label") ?? el.id ?? "") || el.textContent.trim(); });
+      const focusIs = (what) => waitForTruthy(page, `(() => { const el = document.activeElement; return (el.getAttribute("aria-label") || el.id || el.textContent.trim()) === ${JSON.stringify(what)}; })()`, 5_000).then(() => true, () => false);
+      const holds = (selector) => waitForTruthy(page, `document.activeElement.matches(${JSON.stringify(selector)})`, 5_000).then(() => true, () => false);
+      check("sheet: the Sheet and its handle are named", (await page.locator(SHEET).getAttribute("aria-label")) === "Sheet" && (await handleName(page)) === "Sheet height: Tucked" && (await page.locator(HANDLE).evaluate((el) => el.tagName)) === "BUTTON");
+      await page.keyboard.press("Tab");
+      const seen = [];
+      for (let i = 0; i < 12; i++) {
+        seen.push(await at());
+        await page.keyboard.press("Tab");
+      }
+      check("sheet: Tucked, the keyboard finds the bar, the handle and the row's button, and nothing that is hidden", seen.includes("Menu") && seen.includes("Sheet height: Tucked") && seen.includes("Movements") && !seen.some((s) => /^(column-tab|Orbit|Share this view)/.test(s)), seen.join(", "));
+      await page.locator(MENU).focus();
+      await page.keyboard.press("Enter");
+      check("sheet: the menu opened by keyboard has the focus on its title", await focusIs("Menu") && (await page.evaluate(() => document.activeElement.tagName)) === "H2");
+      await page.keyboard.press("Escape");
+      check("sheet: ... and gives it back to its button", (await page.evaluate(() => document.activeElement.matches("[data-open-menu]"))) || (await waitForTruthy(page, `document.activeElement.matches("[data-open-menu]")`, 3_000).then(() => true, () => false)));
+      await sheetTo(page, "half");
+      await page.locator(ROWS).nth(1).focus();
+      await page.keyboard.press("Enter");
+      const name = (await page.locator(`${CARD} h2`).innerText({ timeout: 10_000 })).trim();
+      check("sheet: a row picked by keyboard gives the focus to the card's title", await focusIs(name), await at());
+      await page.keyboard.press("Escape");
+      await cardGoes(page);
+      check("sheet: ... and gets it back as the card closes", await holds("#movements-rows button[data-row]"), await at());
+      await page.locator("#column-tab-movements").focus();
+      await page.keyboard.press("Escape");
+      check("sheet: tucked under the focus, it goes to the handle", (await heightIs(page, "tucked")) && (await focusIs("Sheet height: Tucked")), await at());
+      await page.getByRole("button", { name: "Movements", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      check("sheet: a button that goes as it raises the Sheet leaves the focus on the title", (await heightIs(page, "half")) && (await focusIs("ATL Live")), await at());
+      await page.locator(MENU).focus();
+      await page.keyboard.press("Enter");
+      await focusIs("Menu");
+      await page.locator(HANDLE).focus();
+      await page.keyboard.press("ArrowDown");
+      await page.locator("section[aria-label='Menu']").waitFor({ state: "detached", timeout: 10_000 });
+      await sleep(1000);
+      check("sheet: the menu closed by the handle leaves the focus there", await holds("[data-sheet-handle]"), await at());
+      await page.locator(SEARCH).focus();
+      await page.keyboard.press("Enter");
+      await searchFor(page, "DAL524");
+      await page.locator("#atc-search-list [role='option']").first().waitFor({ timeout: 5_000 });
+      await page.keyboard.press("Enter");
+      check("sheet: a flight found by search gives the focus to its card's title", await focusIs("DAL524"), await at());
+      check("sheet: the model keeps the focus a tap on it took, as the card closes", await (async () => { await page.locator("[role='application']").focus(); await page.keyboard.press("Escape"); await cardGoes(page); return page.evaluate(() => document.activeElement.getAttribute("role") === "application"); })());
+      check("sheet: no page or console error", problems.length === 0, problems.slice(0, 2).join(" | "));
+      await close();
+      const wide = await open("/?fixture=1", { viewport: { width: 1280, height: 800 } });
+      await wide.page.locator("[data-sheet-hide]").focus();
+      await wide.page.keyboard.press("Enter");
+      const shown = await waitForTruthy(wide.page, `document.activeElement.matches("[data-sheet-show]")`, 3_000).then(() => true, () => false);
+      await wide.page.keyboard.press("Enter");
+      check("sheet: Hide gives the focus to Show, and Show to Hide", shown && (await waitForTruthy(wide.page, `document.activeElement.matches("[data-sheet-hide]")`, 3_000).then(() => true, () => false)));
+      await wide.close();
+    },
   };
   const firstFlight = async () => {
     const { page, close } = await open();

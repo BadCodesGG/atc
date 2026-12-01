@@ -9,6 +9,9 @@ import { useOverLayer } from "./use-layers";
 /** Where the Sheet is docked at the right: every screen but a phone held upright. globals.css has the same. */
 export const DOCKED = "(width >= 640px), (orientation: landscape)";
 
+/** The title of what the Sheet shows. */
+export const TITLE = "[data-sheet-head] h2";
+
 export type Over = "search" | "menu";
 
 /** The Sheet as the page holds it: above every airport's Diorama, so a switch or a landing leaves it where it is. */
@@ -47,7 +50,7 @@ export function useSheet(): SheetControl {
   const frameRef = useRef<SheetFrame>({ docked: false, hidden: false, height: START, measures: { tucked: 100, half: 100, full: 100 }, left: 0, top: 68 });
   /** What had the focus before search or the menu took it. */
   const fromRef = useRef<HTMLElement | null>(null);
-  /** The frame it gets the focus back in. */
+  /** The frame it gets the focus back in; 0 with none to come. */
   const backRef = useRef(0);
   const atRef = useRef({ docked, height, over });
   useEffect(() => {
@@ -61,13 +64,22 @@ export function useSheet(): SheetControl {
       if (!atRef.current.docked) pageLayers().setHeight(next, () => setHeight("tucked"));
       setHeight(next);
     };
-    /** Closed, unless another took its place, the focus goes back where it came from. */
+    /** Closed, unless another took its place or the reader has gone elsewhere, the focus goes back where it came from. */
     const close = (replaced: boolean) => {
+      const at = document.activeElement;
+      const here = !at || at === document.body || at.closest("[data-sheet] section") !== null;
       atRef.current.over = null;
       setOver(null);
       const from = fromRef.current;
       cancelAnimationFrame(backRef.current);
-      if (!replaced && from) backRef.current = requestAnimationFrame(() => from.isConnected && from.focus({ preventScroll: true }));
+      backRef.current = 0;
+      if (replaced || !here || !from) return;
+      backRef.current = requestAnimationFrame(() => {
+        backRef.current = 0;
+        const now = document.activeElement;
+        // Gone elsewhere since, they stay there; the title has it from the Sheet alone.
+        if (from.isConnected && (!now || now === document.body || now.matches(TITLE))) from.focus({ preventScroll: true });
+      });
     };
     return {
       close,
@@ -79,17 +91,22 @@ export function useSheet(): SheetControl {
         else close(false);
       },
       open: (kind: Over) => {
-        // Opened again before that frame, it would be taken out of the field.
-        cancelAnimationFrame(backRef.current);
+        // Opened again before that frame, the focus would be taken out of the field, and what it was to go back to still is.
+        const due = backRef.current;
+        cancelAnimationFrame(due);
+        backRef.current = 0;
         // From one over the other, what had the focus before both gets it back.
-        if (!atRef.current.over) fromRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (!atRef.current.over && !due) fromRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         // At once, so a phone's keyboard comes up for the field the tap opened.
         flushSync(() => {
           setHidden(false);
           setOver({ kind, height: OPENS_AT[kind] });
         });
       },
-      closeOver: () => close(false),
+      // A pick from search has closed it already, and the focus is the card's.
+      closeOver: () => {
+        if (atRef.current.over) close(false);
+      },
       picked: () => {
         if (atRef.current.over) close(true);
         setHidden(false);
