@@ -194,7 +194,7 @@ export function Search({ read, onFlight, onPlace, onAirport, onRemote, mapFollow
 
   return (
     <div
-      className="absolute left-4 right-[68px] top-[76px] z-30 xl:inset-x-auto xl:left-1/2 xl:top-7 xl:w-[420px] xl:-translate-x-1/2"
+      className="absolute left-4 right-[4.25rem] top-19 z-30 xl:inset-x-auto xl:left-1/2 xl:top-7 xl:w-[420px] xl:-translate-x-1/2"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
@@ -226,7 +226,7 @@ export function Search({ read, onFlight, onPlace, onAirport, onRemote, mapFollow
           setOpen(true);
         }}
         onKeyDown={onKeyDown}
-        className={`peer h-11 w-full appearance-none rounded-xl bg-surface px-3.5 text-sm xl:px-[18px] xl:text-[15px] text-ink text-ellipsis outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] [&::-webkit-search-cancel-button]:appearance-none xl:pr-11 ${RAISED}`}
+        className={`peer h-11 w-full appearance-none rounded-xl bg-surface px-3.5 text-sm max-xl:text-base xl:px-[18px] xl:text-[15px] text-ink text-ellipsis outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] [&::-webkit-search-cancel-button]:appearance-none xl:pr-11 ${RAISED}`}
       />
       <kbd
         aria-hidden
@@ -241,7 +241,7 @@ export function Search({ read, onFlight, onPlace, onAirport, onRemote, mapFollow
         {message}
       </div>
       {show && (
-        <div className="popover-panel absolute left-0 -right-[52px] top-full mt-2 flex max-h-[calc(100dvh-160px)] xl:right-0 flex-col overflow-hidden rounded-2xl bg-surface shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:max-h-[min(30rem,calc(100dvh-112px))]">
+        <div className="popover-panel absolute left-0 -right-13 top-full mt-2 flex max-h-[calc(100dvh-10rem)] xl:right-0 flex-col overflow-hidden rounded-2xl bg-surface shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:max-h-[min(30rem,calc(100dvh-112px))]">
           <div ref={listRef} id="atc-search-list" role="listbox" aria-label="Search results" className={`min-h-0 overflow-y-auto p-1.5 ${options.length ? "" : "hidden"}`}>
             {sections.map((section) => (
               <div key={section.key} role="group" aria-labelledby={`atc-search-${section.key}`}>

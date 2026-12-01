@@ -10,9 +10,9 @@ describe("the LIVE dot", () => {
   });
 
   it("is orange and gives the real age from 15 to 90 s", () => {
-    expect(live(16)).toEqual({ state: "stale", label: "LIVE · 16 s" });
-    expect(live(25)).toEqual({ state: "stale", label: "LIVE · 25 s" });
-    expect(live(90)).toEqual({ state: "stale", label: "LIVE · 90 s" });
+    expect(live(16)).toEqual({ state: "stale", label: "LIVE · 16 s", age: "16 s" });
+    expect(live(25)).toEqual({ state: "stale", label: "LIVE · 25 s", age: "25 s" });
+    expect(live(90)).toEqual({ state: "stale", label: "LIVE · 90 s", age: "90 s" });
   });
 
   it("is red and says Offline past 90 s, or on a 502 with nothing to serve", () => {

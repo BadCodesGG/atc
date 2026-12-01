@@ -3,6 +3,7 @@ import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
 import { type AirportCount, type Cell, cellOf, cellsCovering, countsNear, parseRegion, type RegionSnapshot, regionPath } from "../region";
+import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
 import type { OrbitView } from "../scene/orbit";
@@ -16,11 +17,11 @@ import { type EnRouteCamera, type Insets } from "./en-route";
 import { EnRouteController } from "./en-route-controller";
 import { AIRCRAFT_GLYPH, GLYPH_BOX } from "./aircraft-glyph";
 import { withMapHash } from "../share-link";
-import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, viewArea, worldFloor } from "./camera";
+import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, sameCamera, viewArea, worldFloor } from "./camera";
 import { shiftClearOfCard } from "./clear-of-card";
 import { airportFeatures, type ProcedurePiece, procedureFeatures } from "./features";
 import { frameShift, freeBand, type Rect } from "./journey-frame";
-import { type Band, globeCapable, Guide } from "./handover";
+import { type Band, globeCapable, Guide, revealChanged } from "./handover";
 import { type FlightIdentity, isFlight, type MapFlight, markLost } from "./map-flight";
 import { aircraftOpacity, arcOpacities, buildingHeight, FLOW_DASHES, mapStyle, PALETTES, radarLayer, radarSource, ripple, SELECTION_DIM } from "./map-style";
 import { pickAircraft, REACH_PX } from "./pick";
@@ -160,6 +161,10 @@ export class GlobeMap {
   private active = true;
   private reveal = -1;
   private rise = -1;
+  /** The camera `follow` last asked the map for, and the one the map made of it (its own limits can move it). */
+  private followed: { asked: MapCamera; made: MapCamera } | null = null;
+  /** Lines learned while the map is hidden, which would repaint it: drawn when it next shows (drawOwed). */
+  private readonly owed = { procedure: false, arcs: false };
   private counts: Counts = {};
   private readonly routes = new Map<string, FlightRoute>();
   /**
@@ -279,9 +284,12 @@ export class GlobeMap {
       // limit (MAX_PITCH), not MapLibre's; an En-route 3D camera raises it past level while it is on
       // (EN_ROUTE_MAX_PITCH, en-route-controller.ts) and puts it back on Map.
       maxPitch: MAX_PITCH,
+      pixelRatio: drawnPixelRatio(window.devicePixelRatio),
       attributionControl: { compact: true },
       transformCameraUpdate: (next) => this.guideUpdate(next),
     });
+    // A style loaded whole (a theme it could not diff to, a WebGL context restored) is drawn as it was written: the reveal is set on it again.
+    this.map.on("style.load", () => this.forgetReveal());
     // MapLibre 6 asks a resolver for an image the style names before drawing without it (and warns).
     this.map.setMissingStyleImageResolver((id) => {
       if (this.map.hasImage(id)) return;
@@ -718,7 +726,8 @@ export class GlobeMap {
    */
   setProcedure(path: Parameters<typeof procedureFeatures>[0], origin: Origin, owner: string | null = null): void {
     this.procedureOf = { path, origin, owner };
-    this.drawProcedure();
+    this.owed.procedure = !this.active;
+    if (this.active) this.drawProcedure();
   }
 
   /** The procedure, drawn as the selected flight's path when it belongs to the flight selected on the map, and as a line of its own state's colour otherwise. */
@@ -732,7 +741,19 @@ export class GlobeMap {
   /** Moves the map to the diorama's view, while the diorama leads. */
   follow(view: OrbitView): void {
     const cam = orbitToMap(view, this.airport, this.lens);
+    // Already there, and left there: a jump to the camera it has would repaint the map all the same. The address is
+    // still looked after, as the move it would have made did.
+    if (this.atFollowed(cam)) {
+      this.writeAddress();
+      return;
+    }
     this.jump({ center: [cam.lng, cam.lat], zoom: cam.zoom, bearing: cam.bearing, pitch: cam.pitch });
+    this.followed = { asked: cam, made: this.camera };
+  }
+
+  /** Whether the map is at rest where `follow` last put it, asked for this camera. */
+  private atFollowed(cam: MapCamera): boolean {
+    return !!this.followed && !this.map.isMoving() && sameCamera(cam, this.followed.asked) && sameCamera(this.camera, this.followed.made);
   }
 
   /** The view buttons, while the map leads: in (factor below 1) or out about the centre, and turning. */
@@ -775,7 +796,16 @@ export class GlobeMap {
       this.routes.set(callsign, route);
       added = true;
     }
-    if (added) this.draw();
+    if (!added) return;
+    if (this.active) this.draw();
+    else this.owed.arcs = true;
+  }
+
+  /** What was learned while the map was hidden (owed). */
+  private drawOwed(): void {
+    if (this.owed.procedure) this.drawProcedure();
+    if (this.owed.arcs) this.draw();
+    this.owed.procedure = this.owed.arcs = false;
   }
 
   /**
@@ -788,16 +818,17 @@ export class GlobeMap {
     const wasActive = this.active;
     this.active = reveal < 1;
     if (this.active && !wasActive) {
+      this.drawOwed();
       void this.loadRegion();
       void this.loadCounts();
     }
     if (!this.map.getLayer("aircraft")) return;
-    if (Math.abs(rise - this.rise) >= 0.01 || (rise !== this.rise && (rise === 0 || rise === 1))) {
+    if (revealChanged(this.rise, rise)) {
       this.rise = rise;
       this.map.setPaintProperty("buildings-3d", "fill-extrusion-height", buildingHeight(rise));
       this.map.setPaintProperty("buildings-3d", "fill-extrusion-opacity", rise > 0 ? 0.92 : 0);
     }
-    if (Math.abs(reveal - this.reveal) < 0.01 && reveal !== 0 && reveal !== 1) return;
+    if (!revealChanged(this.reveal, reveal)) return;
     this.reveal = reveal;
     const k = 1 - reveal;
     this.map.setPaintProperty("aircraft", "icon-opacity", aircraftOpacity(k));
@@ -814,6 +845,12 @@ export class GlobeMap {
     this.map.setPaintProperty("journey-left", "line-opacity", 0.55 * k);
     this.map.setPaintProperty("journey-procedure", "line-opacity", 0.95 * k);
     this.map.setPaintProperty("journey-procedure-casing", "line-opacity", 0.7 * k);
+  }
+
+  /** The style has been loaded afresh: what setReveal last set on it is not there, so the next call sets it whatever the value. */
+  private forgetReveal(): void {
+    this.reveal = -1;
+    this.rise = -1;
   }
 
   /** Draws the weather radar from this frame (a newer one replaces it in place), or removes the layer when null. */
@@ -854,8 +891,7 @@ export class GlobeMap {
     style.sources.hover = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
     this.map.setStyle(style);
     this.map.once("styledata", () => {
-      this.reveal = -1;
-      this.rise = -1;
+      this.forgetReveal();
       this.flowStep = -1;
       this.applyDim();
       this.enRoute.paint();
@@ -925,6 +961,9 @@ export class GlobeMap {
   private readonly tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
     this.frames++;
+    // The screen's own ratio can change under the page (zoomed, or its window moved to another screen), and the map's is set (drawnPixelRatio), so it does not follow by itself.
+    const ratio = drawnPixelRatio(window.devicePixelRatio);
+    if (ratio !== this.map.getPixelRatio()) this.map.setPixelRatio(ratio);
     if (this.frames - this.pageDrove > PAGE_FRAMES) this.drive(now);
     if (!this.active || now - this.lastFrame < FRAME_MS || !this.map.getLayer("aircraft")) return;
     this.lastFrame = now;
