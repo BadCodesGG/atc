@@ -67,12 +67,3 @@ export const PICKED: Height = "half";
 export function tuckFor3D(height: Height, camera: EnRouteCamera): Height {
   return camera === "map" ? height : "tucked";
 }
-
-/** Search open over the Sheet, and the height to give back. */
-export interface SearchOpen {
-  height: Height;
-  earlier: Height;
-}
-
-export const openSearch = (height: Height): SearchOpen => ({ height: "full", earlier: height });
-export const closeSearch = (open: SearchOpen): Height => open.earlier;

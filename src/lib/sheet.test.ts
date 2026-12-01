@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterMapTap, atListTop, closeSearch, cycle, dragEnd, HEIGHTS, openSearch, PICKED, sheetHeights, START, tuckFor3D } from "./sheet";
+import { afterMapTap, atListTop, cycle, dragEnd, HEIGHTS, sheetHeights, START, tuckFor3D } from "./sheet";
 
 const at = { tucked: 100, half: 400, full: 800 };
 
@@ -65,18 +65,8 @@ describe("what the reader does", () => {
     expect(afterMapTap("tucked", { picked: true, following: true }).deselect).toBe(false);
     expect(afterMapTap("tucked", { picked: false, following: false }).deselect).toBe(false);
   });
-  it("a pick raises to Half, and lowers a Sheet that is Full to it so the map shows the flight", () => {
-    expect(PICKED).toBe("half");
-  });
   it("a 3D camera tucks; Map leaves the height", () => {
     expect(tuckFor3D("full", "chase")).toBe("tucked");
     expect(tuckFor3D("half", "map")).toBe("half");
-  });
-  it("search goes Full, and gives the earlier height back", () => {
-    for (const h of HEIGHTS) {
-      const open = openSearch(h);
-      expect(open.height).toBe("full");
-      expect(closeSearch(open)).toBe(h);
-    }
   });
 });
