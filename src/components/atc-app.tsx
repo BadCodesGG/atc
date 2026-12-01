@@ -355,7 +355,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const [mapStart] = useState(() => new MapStart());
   // At the latest: a model slow to come, or that cannot, does not keep the map.
   useEffect(() => {
-    const timer = window.setTimeout(mapStart.now, MAP_DUE_MS);
+    const timer = window.setTimeout(mapStart.makeDue, MAP_DUE_MS);
     return () => window.clearTimeout(timer);
   }, [mapStart]);
   /** Every route handed over, for the map when it is made. */
@@ -550,7 +550,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       const { pathname, search, hash } = window.location;
       const opening = openingHash(hash);
       if (opening.hash !== hash) window.history.replaceState(null, "", `${pathname}${search}${opening.hash}`);
-      if (opening.named) mapStart.now();
+      if (opening.named) mapStart.makeDue();
       return opening.named;
     };
     queueMicrotask(() => stopped || readHash());
@@ -792,7 +792,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     graphics().setBusy("model", status === "loading");
     if (status === "loading") return;
     // Once the first frames and the flight card are on the screen, not among them.
-    const timer = window.setTimeout(mapStart.now, MAP_AFTER_MS);
+    const timer = window.setTimeout(mapStart.makeDue, MAP_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [status, mapStart]);
   const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null });
@@ -968,7 +968,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
    */
   const soughtRef = useRef<FlightIdentity | null>(null);
   const soughtTimerRef = useRef(0);
-  const followOnMap = (flight: FlightAnswer, summary: RemoteSummary) => mapStart.when(() => {
+  const followOnMap = (flight: FlightAnswer, summary: RemoteSummary) => mapStart.whenSettled(() => {
     const globe = globeRef.current;
     // As toMap needs: with the diorama leading, its scene to hand the camera over from.
     if (!globe || !mapFollows || (leadRef.current.by === "scene" && !sceneRef.current)) return;
@@ -1113,11 +1113,13 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const scene = sceneRef.current;
     return !!scene && !world.mapFailed && factor > 1 && !followRef.current && scene.currentView.distance >= scene.bounds.maxDistance * 0.999;
   };
-  /** Out to the map, once it is there; not when the reader has moved off the farthest view by then. */
-  const zoomOut = (factor: number) =>
-    mapStart.when(() => {
+  /** Out to the map, once it is there; not when the reader has moved off the farthest view by then. A wheel's stream of these takes nobody else's place. */
+  const zoomOut = (factor: number) => {
+    if (mapStart.waiting) return;
+    mapStart.whenSettled(() => {
       if (leadRef.current.by === "scene" && outToMap(factor)) toMap();
     });
+  };
   /** From the map, down into this airport's framed view, as Reset view does there. False when the map does not lead. */
   const landHere = (): boolean => {
     const globe = mapLeading();
@@ -1143,7 +1145,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       landHere();
       return;
     }
-    mapStart.when(() => {
+    mapStart.whenSettled(() => {
       if (leadRef.current.by === "scene") toMap();
       onAirport(code, flight, "pick");
     }, PICK_WAIT_MS);
@@ -1204,6 +1206,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   /** The followed flight has climbed out of the diorama: the map takes the camera, aimed at it, from here. */
   const journeyOut = (now: number) => {
     const scene = sceneRef.current;
+    // Asked for again each frame until the map is there.
+    if (!globeRef.current) mapStart.makeDue();
     if (!scene || !globeRef.current) return;
     leaveCamera();
     traffic?.replay.goLive();

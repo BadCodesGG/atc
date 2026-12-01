@@ -402,8 +402,8 @@ async function ratioChecks({ browser, base, check }) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: HEIGHT, deviceScaleFactor: dpr, mobile: true });
     // Within the first frames after: few a second on software GL, so waited for rather than slept through.
     const end = Date.now() + RATIO_WAIT_MS;
-    // NaN and undefined are never there: a ratio that cannot be read is read again.
-    const there = (ratio) => Math.abs(ratio - want) < RATIO_TOLERANCE;
+    // What is not a number is never there: a ratio that cannot be read is read again.
+    const there = (ratio) => Number.isFinite(ratio) && Math.abs(ratio - want) < RATIO_TOLERANCE;
     let seen = await map();
     while (!there(seen) && Date.now() < end) {
       await sleep(RATIO_POLL_MS);
