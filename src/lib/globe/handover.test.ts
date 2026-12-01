@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OrbitView } from "../scene/orbit";
 import { airportByCode } from "../airports";
-import { type Band, globeCapable, Guide, guide, landingAirport, overAirport, reveal, revealMask, switchesToLanding } from "./handover";
+import { type Band, globeCapable, Guide, guide, landingAirport, overAirport, reveal, revealChanged, revealMask, switchesToLanding } from "./handover";
 
 const band: Band = { near: 20_000, far: 50_000 };
 const home: OrbitView = { azimuthDeg: 30, elevationDeg: 40, target: [600, -200], height: 0, distance: 11_000 };
@@ -162,5 +162,22 @@ describe("globeCapable", () => {
 
   it("keeps it off when the renderer cannot be named", () => {
     expect(globeCapable(null)).toBe(false);
+  });
+});
+
+describe("revealChanged", () => {
+  it("is false for the value already drawn, at the two ends as between them, so a map at rest is not repainted", () => {
+    for (const r of [0, 0.4, 1]) expect(revealChanged(r, r)).toBe(false);
+  });
+
+  it("lets a step too small to see go, but never short of an end", () => {
+    expect(revealChanged(0.5, 0.505)).toBe(false);
+    expect(revealChanged(0.5, 0.52)).toBe(true);
+    expect(revealChanged(0.995, 1)).toBe(true);
+    expect(revealChanged(0.005, 0)).toBe(true);
+  });
+
+  it("is true for any value once nothing is known to be drawn (-1: a map just made, or a style just loaded)", () => {
+    for (const r of [0, 0.004, 0.5, 1]) expect(revealChanged(-1, r)).toBe(true);
   });
 });

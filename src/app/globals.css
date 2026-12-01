@@ -279,7 +279,7 @@ main .maplibregl-ctrl-attrib a {
    The stacked layout on the map has the time bar and a row of controls along its foot (chrome.tsx MAP_FOOT): the credit sits above them. */
 @media (width < 80rem) {
   main .maplibregl-ctrl-bottom-right {
-    bottom: 132px;
+    bottom: 8.25rem;
   }
 }
 

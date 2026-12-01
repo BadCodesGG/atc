@@ -94,7 +94,7 @@ export function FilterControl({ filters, options, readout, onChange }: FilterCon
   const count = readout ? (active ? `${readout.shown.toLocaleString("en-US")} of ${readout.total.toLocaleString("en-US")} aircraft shown` : `${readout.total.toLocaleString("en-US")} aircraft`) : "No aircraft read yet";
 
   return (
-    <div {...rootProps} className="absolute right-4 top-[76px] z-30 xl:left-[calc(50%+218px)] xl:right-auto xl:top-7">
+    <div {...rootProps} className="absolute right-4 top-19 z-30 xl:left-[calc(50%+218px)] xl:right-auto xl:top-7">
       <button
         ref={buttonRef}
         type="button"
@@ -116,7 +116,7 @@ export function FilterControl({ filters, options, readout, onChange }: FilterCon
         <section
           id={panelId}
           aria-label="Filters"
-          className="popover-panel absolute right-0 top-full mt-2 flex max-h-[calc(100dvh-140px)] w-[calc(100vw-2rem)] flex-col gap-3 rounded-2xl bg-surface p-4 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:max-h-[calc(100dvh-168px)] xl:w-[340px]"
+          className="popover-panel absolute right-0 top-full mt-2 flex max-h-[calc(100dvh-8.75rem)] w-[calc(100vw-2rem)] flex-col gap-3 rounded-2xl bg-surface p-4 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:max-h-[calc(100dvh-168px)] xl:w-[340px]"
         >
           <div className="flex shrink-0 items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">

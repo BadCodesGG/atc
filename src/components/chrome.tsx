@@ -109,7 +109,7 @@ export function Header({ airport, onAirport, focusPicker, onMap = false, inView 
       <div className="atc-title pointer-events-none absolute z-40 inset-x-4 top-4 flex items-center justify-between gap-4 xl:inset-x-auto xl:left-8 xl:top-7 xl:justify-start">
         {/* At 1280 the airport's name, the picker and the alerts bell leave the search box 3 px; a long name gives way to them. */}
         <div className="pointer-events-auto flex min-w-0 flex-col gap-0.5 xl:max-[1500px]:max-w-[220px]">
-          <h1 className="text-xl font-bold tracking-[-0.01em] max-xl:leading-6">{title}</h1>
+          <h1 className="text-xl font-bold tracking-[-0.01em] max-xl:leading-6 @max-[20rem]/page:whitespace-nowrap @max-[20rem]/page:text-[length:min(1.25rem,5.5vw)]">{title}</h1>
           {/* Two lines before it is cut, so a long airport name reads in full: the row keeps clear of the search box below it either way. */}
           <p title={subtitle} className="line-clamp-2 text-xs leading-[15px] text-muted xl:text-[13px] xl:leading-[17px]">{subtitle}</p>
         </div>
@@ -139,7 +139,7 @@ export function Counts({ counts, total = null, note, readout = "ready" }: { coun
   if (note) {
     return (
       // Kept left of the wind at the row's right end (9rem leaves it its widest, "270° 25 kt" in the night theme's type), in two lines at most.
-      <div aria-live="polite" className={`counts absolute left-4 top-[132px] max-xl:right-[9rem] xl:left-auto xl:right-8 xl:top-7 ${COUNTS_ROOM}`}>
+      <div aria-live="polite" className={`counts absolute left-4 top-33 max-xl:right-[9rem] @max-[20rem]/page:right-[136px] xl:left-auto xl:right-8 xl:top-7 ${COUNTS_ROOM}`}>
         <div className={`w-fit rounded-xl bg-surface px-3 py-2 text-xs leading-4 text-ink-2 xl:px-3.5 xl:py-2.5 xl:text-[13px] xl:leading-normal ${RING}`}>{note}</div>
       </div>
     );
@@ -161,12 +161,12 @@ export function Counts({ counts, total = null, note, readout = "ready" }: { coun
     // On a wide screen the row is right-anchored and grows left toward the filter button, so it is held to the room between them (COUNTS_ROOM)
     // and each count is a two-line tile (the figure over its label), which keeps the widest readout narrower than that room at 1280 in every theme.
     // A phone narrower than 24rem has the same tiles: in one line each, the two and the wind beside them are wider than the screen.
-    <div aria-live="polite" aria-busy={readout === "loading"} title={reason} className={`counts absolute left-4 top-[132px] flex gap-2 xl:left-auto xl:right-8 xl:top-7 xl:flex-wrap xl:justify-end ${reason ? "max-xl:right-[9rem]" : ""} ${COUNTS_ROOM}`}>
+    <div aria-live="polite" aria-busy={readout === "loading"} title={reason} className={`counts absolute left-4 top-33 flex gap-2 @max-[20rem]/page:gap-[4px] xl:left-auto xl:right-8 xl:top-7 xl:flex-wrap xl:justify-end ${reason ? "max-xl:right-[9rem] @max-[20rem]/page:right-[136px]" : ""} ${COUNTS_ROOM}`}>
       {reason && <span className="sr-only max-xl:hidden">{reason}</span>}
       {reason && <div className={`w-fit rounded-xl bg-surface px-3 py-2 text-xs leading-4 text-ink-2 xl:hidden ${RING}`}>{readoutNote(readout, { short: true })}</div>}
       {items.map(({ n, label, of, narrow }) => (
-        <div key={label} className={`rounded-xl bg-surface px-3 py-2 text-[13px] text-ink-2 max-[24rem]:flex max-[24rem]:flex-col max-[24rem]:py-[5px] max-[24rem]:text-[11px] max-[24rem]:leading-3.5 xl:flex xl:flex-col xl:px-3.5 xl:py-[5px] xl:text-[11px] xl:leading-3.5 ${narrow} ${RING}`}>
-          <span className="max-[24rem]:text-[15px] max-[24rem]:leading-5 max-[24rem]:text-ink xl:text-[15px] xl:leading-5 xl:text-ink">
+        <div key={label} className={`rounded-xl bg-surface px-3 py-2 text-[13px] text-ink-2 @max-[20rem]/page:px-[8px] @max-[24rem]/page:flex @max-[24rem]/page:flex-col @max-[24rem]/page:py-[5px] @max-[24rem]/page:text-[11px] @max-[24rem]/page:leading-3.5 xl:flex xl:flex-col xl:px-3.5 xl:py-[5px] xl:text-[11px] xl:leading-3.5 ${narrow} ${RING}`}>
+          <span className="@max-[24rem]/page:text-[15px] @max-[24rem]/page:leading-5 @max-[24rem]/page:text-ink xl:text-[15px] xl:leading-5 xl:text-ink">
             <strong className="font-bold text-ink tabular-nums">{n ?? "—"}</strong> {of && <span className="tabular-nums">{of} </span>}
           </span>
           {label}
@@ -189,7 +189,7 @@ export function WeatherReadout({ metar }: { metar: Metar | null }) {
     <p
       data-weather
       title={metar.raw}
-      className={`absolute right-4 top-[134px] flex gap-1.5 whitespace-nowrap rounded-xl bg-surface px-2.5 py-2 text-xs text-ink-2 max-[24rem]:top-[138px] min-[400px]:px-3 min-[400px]:text-[13px] xl:left-8 xl:right-auto xl:top-[108px] xl:max-[1500px]:top-[124px] xl:px-3.5 xl:py-2.5 ${RING}`}
+      className={`absolute right-4 top-[8.375rem] flex gap-1.5 whitespace-nowrap rounded-xl bg-surface px-2.5 py-2 text-xs text-ink-2 @max-[24rem]/page:top-[8.625rem] @max-[20rem]/page:px-[8px] @max-[20rem]/page:text-[11px] min-[400px]:px-3 min-[400px]:text-[13px] xl:left-8 xl:right-auto xl:top-[108px] xl:max-[1500px]:top-[124px] xl:px-3.5 xl:py-2.5 ${RING}`}
     >
       <span>
         Wind <strong className="font-bold text-ink tabular-nums xl:hidden">{describeWind(metar.wind, { short: true })}</strong>
@@ -200,6 +200,9 @@ export function WeatherReadout({ metar }: { metar: Metar | null }) {
     </p>
   );
 }
+
+/** A card's badge and Follow button on a page narrower than 20rem: no larger than the width has room for, so they leave the callsign some. */
+const NARROW_PILL = "@max-[20rem]/page:px-[8px] @max-[20rem]/page:text-[length:min(0.75rem,4vw)]";
 
 interface FlightCardProps {
   card: FlightCardData | null;
@@ -279,9 +282,9 @@ export function FlightCard({ card, procedure = null, here, status, following, on
       className="pointer-events-auto relative flex shrink-0 flex-col gap-2 rounded-2xl bg-surface px-4 py-3.5 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] max-xl:order-last max-xl:mt-auto cramped:group-has-[[data-open=true]]/side:hidden max-xl:group-has-[[data-open=true]_[data-expanded]]/side:hidden xl:p-4 roomy:gap-3 roomy:p-5"
     >
       {open && <CardPhoto key={card.id} hex={card.id} />}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 @max-[20rem]/page:gap-[6px]">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate text-lg font-bold tracking-[-0.01em] xl:text-xl roomy:text-2xl">{card.callsign}</h2>
+          <h2 className="truncate text-lg font-bold tracking-[-0.01em] @max-[20rem]/page:text-[length:min(1.125rem,5vw)] xl:text-xl roomy:text-2xl">{card.callsign}</h2>
           {operator && (
             <p title={operator} className="line-clamp-2 text-[13px] text-muted xl:text-sm">
               {card.operator}
@@ -291,8 +294,8 @@ export function FlightCard({ card, procedure = null, here, status, following, on
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATE_BADGE[card.state]}`}>{phase ?? STATE_LABEL[card.state]}</span>
+        <div className="flex shrink-0 items-center gap-2 @max-[20rem]/page:gap-[6px]">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${NARROW_PILL} ${STATE_BADGE[card.state]}`}>{phase ?? STATE_LABEL[card.state]}</span>
           {/* The compact toggle, so the card stays short enough to leave the map (or, on a short wide screen, the list) in view. */}
           <button
             type="button"
@@ -300,7 +303,7 @@ export function FlightCard({ card, procedure = null, here, status, following, on
             aria-label="Follow this flight"
             disabled={unavailable}
             onClick={() => onFollow(!following)}
-            className={`flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold disabled:opacity-45 xl:min-h-9 roomy:hidden ${toggle}`}
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${NARROW_PILL} disabled:opacity-45 xl:min-h-9 roomy:hidden ${toggle}`}
           >
             {following && CHECK}
             Follow
@@ -345,7 +348,7 @@ export function FlightCard({ card, procedure = null, here, status, following, on
             place && <p className="hidden text-sm font-semibold max-xl:short:block">{place}</p>
           )}
           {headline && !compact && <p className="text-sm font-semibold max-xl:short:hidden roomy:text-[15px]">{headline}</p>}
-          <dl className="flex justify-between gap-x-6 max-xl:short:hidden">
+          <dl className="flex justify-between gap-x-6 gap-y-2 max-xl:flex-wrap max-xl:short:hidden">
             {facts.map(([label, value]) => (
               <div key={label} title={label === "ETA" ? ESTIMATE : undefined} className="flex flex-col gap-0.5">
                 <dt className="text-xs text-muted">{label}</dt>
@@ -439,12 +442,12 @@ const EN_ROUTE_LABELS: Record<EnRouteCamera, string> = { map: "Map", chase: "Cha
  * flight (`cameras`), on every viewport; the keys 1 to 5 pick them too (enRouteKey), as each button's
  * shortcut says. One row at every width: a column a camera, each as wide as its name, with the type and the
  * padding a size smaller on the narrowest phones and on the wide screens' card, where five would not fit, and
- * still 6 px clear of each pill's ends. Focused, a button is ringed in the ink colour with a gap of the card's
+ * still 6 px clear of each pill's ends (4 px on a page under 20rem, or 44 px each would not fit). There the row also reaches into the card's own margin. Focused, a button is ringed in the ink colour with a gap of the card's
  * own colour, so the ring reads round the pressed pill (the ink colour itself in Light) as round the others.
  */
 export function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
   return (
-    <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col gap-1 self-start rounded-2xl bg-well p-1">
+    <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col gap-1 self-start rounded-2xl bg-well p-1 @max-[22.5rem]/page:-mx-2 @max-[22.5rem]/page:gap-0 @max-[22.5rem]/page:p-[2px] @max-[20rem]/page:-mx-3">
       {cameras.map((key) => (
         <button
           key={key}
@@ -453,7 +456,7 @@ export function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCa
           aria-keyshortcuts={enRouteShortcut(key)}
           title={`${EN_ROUTE_LABELS[key]} (${enRouteShortcut(key)})`}
           onClick={() => onChange(key)}
-          className={`min-h-11 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold outline-none focus-visible:relative focus-visible:z-10 focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)] max-[22.5rem]:px-1.5 max-[22.5rem]:text-[13px] xl:min-h-8 xl:px-1.5 xl:text-[13px] ${key === camera ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
+          className={`min-h-11 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold outline-none focus-visible:relative focus-visible:z-10 focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)] max-xl:min-w-[44px] @max-[22.5rem]/page:px-[6px] @max-[22.5rem]/page:text-[length:min(0.8125rem,4vw)] @max-[20rem]/page:px-[4px] xl:min-h-8 xl:px-1.5 xl:text-[13px] ${key === camera ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
         >
           {EN_ROUTE_LABELS[key]}
         </button>
@@ -498,18 +501,18 @@ export function JourneyCard({
       aria-label={`Followed flight ${journey.callsign}`}
       className="pointer-events-auto flex shrink-0 flex-col gap-2 rounded-2xl bg-surface px-4 py-3.5 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:p-4 roomy:gap-3 roomy:p-5"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 @max-[20rem]/page:gap-[6px]">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate text-lg font-bold tracking-[-0.01em] xl:text-xl roomy:text-2xl">{journey.callsign}</h2>
+          <h2 className="truncate text-lg font-bold tracking-[-0.01em] @max-[20rem]/page:text-[length:min(1.125rem,5vw)] xl:text-xl roomy:text-2xl">{journey.callsign}</h2>
           {journey.operator && (
             <p title={journey.operator} className="line-clamp-2 text-[13px] text-muted xl:text-sm">
               {journey.operator}
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATE_BADGE[PHASE_STATE[journey.phase]]}`}>{journey.phase}</span>
-          <button type="button" aria-pressed aria-label="Follow this flight" onClick={onStop} className={`flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold xl:min-h-9 roomy:hidden ${toggle}`}>
+        <div className="flex shrink-0 items-center gap-2 @max-[20rem]/page:gap-[6px]">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${NARROW_PILL} ${STATE_BADGE[PHASE_STATE[journey.phase]]}`}>{journey.phase}</span>
+          <button type="button" aria-pressed aria-label="Follow this flight" onClick={onStop} className={`flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${NARROW_PILL} xl:min-h-9 roomy:hidden ${toggle}`}>
             {CHECK}
             Follow
           </button>
@@ -521,7 +524,7 @@ export function JourneyCard({
         {notice}
       </p>
       <JourneyPanel journey={journey} />
-      <dl className={`flex justify-between gap-x-6 max-xl:short:hidden ${fold}`}>
+      <dl className={`flex justify-between gap-x-6 gap-y-2 max-xl:flex-wrap max-xl:short:hidden ${fold}`}>
         {facts.map(([label, value]) => (
           <div key={label} title={label === "ETA" ? ESTIMATE : undefined} className="flex flex-col gap-0.5">
             <dt className="text-xs text-muted">{label}</dt>
@@ -614,7 +617,7 @@ export function ViewControls({
   /** Drawn after them: the camera switch on wide screens. */
   children?: ReactNode;
 }) {
-  const btn = "flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-well xl:size-10";
+  const btn = "flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-well @max-[20rem]/page:size-[44px] xl:size-10";
   const icon = (d: string) => (
     <svg aria-hidden viewBox="0 0 16 16" className="size-4">
       <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -623,10 +626,10 @@ export function ViewControls({
   return (
     // On the world map the stacked layout has no counts or column to sit under: the buttons go to the
     // foot, in one row with the map style above the time bar, clear of the map (MAP_FOOT).
-    <div data-map-foot className={`view-controls absolute right-4 top-[184px] flex flex-col items-end gap-2 xl:bottom-[84px] xl:left-8 xl:right-auto xl:top-auto xl:items-start ${MAP_FOOT} max-xl:in-data-on-map:left-4 max-xl:in-data-on-map:right-auto`}>
+    <div data-map-foot className={`view-controls absolute right-4 top-46 flex flex-col items-end gap-2 xl:bottom-[84px] xl:left-8 xl:right-auto xl:top-auto xl:items-start ${MAP_FOOT} max-xl:in-data-on-map:left-4 max-xl:in-data-on-map:right-auto`}>
       <div className="flex flex-col items-end gap-2 max-xl:in-data-on-map:flex-row max-xl:in-data-on-map:items-center xl:flex-row xl:gap-3">
         {before}
-        <div role="group" aria-label="View" className={`flex flex-col gap-0.5 rounded-full bg-surface p-1 max-xl:in-data-on-map:flex-row ${RAISED}`}>
+        <div role="group" aria-label="View" className={`flex flex-col gap-0.5 rounded-full bg-surface p-1 @max-[20rem]/page:p-[4px] max-xl:in-data-on-map:flex-row ${RAISED}`}>
           <button type="button" aria-label="Zoom in" title="Zoom in (scroll, +)" className={btn} onClick={() => onZoom(ZOOM_STEP)}>
             {icon("M8 3v10M3 8h10")}
           </button>
@@ -634,10 +637,10 @@ export function ViewControls({
             {icon("M3 8h10")}
           </button>
           {/* A phone turns the map with two fingers (and the keys Q and E turn it): on the map the row has room only for the map style, zoom and Reset view, and on a phone narrower than 28rem the column stays short enough to keep clear of the flight card without them. */}
-          <button type="button" aria-label="Turn left" title="Turn left (right-drag, Q)" className={`${btn} max-[28rem]:hidden max-sm:in-data-on-map:hidden`} onClick={() => onTurn(-TURN_STEP)}>
+          <button type="button" aria-label="Turn left" title="Turn left (right-drag, Q)" className={`${btn} @max-[28rem]/page:hidden max-sm:in-data-on-map:hidden`} onClick={() => onTurn(-TURN_STEP)}>
             {icon("M5.5 3.5 2.5 6.5l3 3M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7")}
           </button>
-          <button type="button" aria-label="Turn right" title="Turn right (right-drag, E)" className={`${btn} max-[28rem]:hidden max-sm:in-data-on-map:hidden`} onClick={() => onTurn(TURN_STEP)}>
+          <button type="button" aria-label="Turn right" title="Turn right (right-drag, E)" className={`${btn} @max-[28rem]/page:hidden max-sm:in-data-on-map:hidden`} onClick={() => onTurn(TURN_STEP)}>
             {icon("M10.5 3.5l3 3-3 3M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3")}
           </button>
           {moved && (
@@ -680,7 +683,7 @@ export function RadarToggle({ radar }: { radar: RadarControl }) {
   // Under the search on phones and wide screens; on a short window, which has no room for another row,
   // in the header's row between the title and the airport picker, with the age of the frame left out.
   return (
-    <div data-radar className="absolute left-4 top-[132px] flex items-center gap-2 max-xl:short:sm:left-[260px] max-xl:short:sm:top-4 max-xl:short:sm:z-45 xl:left-8 xl:top-[108px]">
+    <div data-radar className="absolute left-4 top-33 flex items-center gap-2 max-xl:short:sm:left-[260px] max-xl:short:sm:top-4 max-xl:short:sm:z-45 xl:left-8 xl:top-[108px]">
       <div role="group" aria-label="Layers" className={`rounded-full bg-surface p-1 ${RAISED}`}>
         <button
           type="button"
@@ -758,7 +761,7 @@ export function CameraMenu({ camera, available, onChange, className = "" }: Came
         id="atc-camera"
         value={camera}
         onChange={(e) => onChange(e.target.value as CameraMode)}
-        className={`min-h-11 appearance-none rounded-full bg-surface bg-[length:10px] bg-[right_12px_center] bg-no-repeat pl-3.5 pr-8 text-sm font-semibold text-ink-2 outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RAISED}`}
+        className={`min-h-11 appearance-none rounded-full bg-surface bg-[length:10px] bg-[right_12px_center] bg-no-repeat pl-3.5 pr-8 text-base font-semibold text-ink-2 outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RAISED}`}
         style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3.5 5 7l3.5-3.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")` }}
       >
         {CAMERA_OPTIONS.map(({ key, label }) => (
@@ -796,7 +799,7 @@ export function SideColumn({ children, ref }: { children: ReactNode; ref?: Ref<H
   return (
     <div
       ref={ref}
-      className="side-column group/side pointer-events-none absolute inset-x-4 bottom-[132px] top-[184px] flex flex-col gap-2 max-xl:short:bottom-[76px] max-xl:in-data-on-map:bottom-[172px] max-xl:short:in-data-on-map:bottom-[172px] max-xl:short:in-data-on-map:top-[128px] md:max-w-[28rem] xl:bottom-[96px] xl:left-auto xl:right-8 xl:top-[104px] xl:w-[300px] xl:gap-3"
+      className="side-column group/side pointer-events-none absolute inset-x-4 bottom-33 top-46 flex flex-col gap-2 max-xl:short:bottom-19 max-xl:in-data-on-map:bottom-43 max-xl:short:in-data-on-map:bottom-43 max-xl:short:in-data-on-map:top-[128px] md:max-w-[28rem] xl:bottom-[96px] xl:left-auto xl:right-8 xl:top-[104px] xl:w-[300px] xl:gap-3"
     >
       <div
         ref={scrollRef}
@@ -978,7 +981,7 @@ export function ColumnPanel({ movements, ops, onSelect, filtered = false, readou
   return (
     // Its own height on a wide screen, where the column scrolls (SideColumn); below, the space between the tabs and the card, its lists scrolling in it.
     <section aria-label="Traffic" data-open={shown} className="pointer-events-none flex min-h-0 flex-col items-start gap-1.5 *:pointer-events-auto xl:shrink-0 xl:items-stretch">
-      <div role="tablist" aria-label="Traffic" onKeyDown={onKeyDown} className={`flex shrink-0 gap-0.5 rounded-full bg-surface p-1 ${RAISED}`}>
+      <div role="tablist" aria-label="Traffic" onKeyDown={onKeyDown} className={`flex shrink-0 gap-0.5 rounded-full bg-surface p-1 @max-[20rem]/page:max-w-[calc(100%-56px)] @max-[20rem]/page:gap-0 @max-[20rem]/page:p-[4px] ${RAISED}`}>
         {COLUMN_TABS.map((t) => {
           const on = t.key === tab;
           return (
@@ -992,10 +995,10 @@ export function ColumnPanel({ movements, ops, onSelect, filtered = false, readou
               tabIndex={on ? 0 : -1}
               onClick={() => choose(t.key)}
               // Filled only while its panel shows: folded on a phone, the selected tab is the one a tap opens, not an open one.
-              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold max-[24rem]:gap-1 max-[24rem]:px-2 xl:min-h-8 ${on && shown ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
+              className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold @max-[24rem]/page:gap-1 @max-[24rem]/page:px-2 @max-[20rem]/page:min-w-[44px] @max-[20rem]/page:flex-auto @max-[20rem]/page:px-[5px] @max-[20rem]/page:text-[length:min(13px,4vw)] xl:min-h-8 ${on && shown ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
             >
               {t.label}
-              {t.key === "movements" && !!count && <span className="tabular-nums opacity-80">{count}</span>}
+              {t.key === "movements" && !!count && <span className="tabular-nums opacity-80 @max-[20rem]/page:hidden">{count}</span>}
             </button>
           );
         })}
@@ -1098,7 +1101,7 @@ function Board({ ops, filtered, readout }: { ops: OpsView; filtered: boolean; re
 export function Legend() {
   return (
     <ul
-      className={`absolute bottom-[76px] left-1/2 flex max-xl:short:hidden -translate-x-1/2 gap-3 whitespace-nowrap rounded-xl bg-surface px-3.5 py-2.5 text-xs text-ink-2 max-[24rem]:inset-x-4 max-[24rem]:translate-x-0 max-[24rem]:flex-wrap max-[24rem]:justify-center max-[24rem]:gap-x-3 max-[24rem]:gap-y-1 max-[24rem]:py-2 xl:bottom-8 xl:left-8 xl:translate-x-0 xl:gap-4 xl:px-4 xl:py-3 xl:text-[13px] ${RING}`}
+      className={`absolute bottom-19 left-1/2 flex max-xl:short:hidden -translate-x-1/2 gap-3 whitespace-nowrap rounded-xl bg-surface px-3.5 py-2.5 text-xs text-ink-2 @max-[24rem]/page:inset-x-4 @max-[24rem]/page:translate-x-0 @max-[24rem]/page:flex-wrap @max-[24rem]/page:justify-center @max-[24rem]/page:gap-x-3 @max-[24rem]/page:gap-y-1 @max-[24rem]/page:py-2 xl:bottom-8 xl:left-8 xl:translate-x-0 xl:gap-4 xl:px-4 xl:py-3 xl:text-[13px] ${RING}`}
     >
       {(Object.keys(STATE_LABEL) as FlightState[]).map((state) => (
         <li key={state} className="flex items-center gap-1.5">
@@ -1152,8 +1155,16 @@ export interface TimeBarReplay {
 
 const RATES: ReplayRate[] = [10, 30];
 
+/**
+ * The time bar's type on a page narrower than 23rem, where there is no track to give way: no larger than the page's
+ * width has room for, so with the reader's text enlarged the bar still ends inside the screen. Its controls keep 44 px
+ * there, in pixels, and the gaps and paddings round them are pixels too. A page's width in rem (@container, on `main`)
+ * counts the reader's own text size, which a media query in rem does not once the page has set it.
+ */
+const NARROW_TYPE = "@max-[23rem]/page:text-[length:min(0.875rem,4.4vw)]";
+
 /** The stacked layout on the world map: a control sits in the row at the foot, just above the time bar (globals.css lifts the map's credit above it). */
-const MAP_FOOT = "max-xl:in-data-on-map:top-auto max-xl:in-data-on-map:bottom-[76px]";
+const MAP_FOOT = "max-xl:in-data-on-map:top-auto max-xl:in-data-on-map:bottom-19";
 
 /** The feed's status when the page is rendered on the server: nothing known yet, so LIVE. */
 const SERVER_FEED: FeedStatus = { ageS: null, failed: false };
@@ -1181,14 +1192,18 @@ export function useTrafficReadout(heard: boolean, tracked: number): TrafficReado
 
 function LiveButton({ live, onLive, className, channel }: { live: boolean; onLive?: () => void; className: string; channel: FeedChannel }) {
   const { state, label } = liveDot(useFeedStatus(channel), !live);
+  const [name, age] = label.split(" · ");
   // Pressed, the chip is the live colour only while the feed is current: a late or offline label in green would contradict its dot.
   const pressed = state === "fresh" ? "bg-chip text-chip-ink" : "bg-selected text-ink";
   return (
     <button type="button" aria-pressed={live} onClick={onLive} className={`${className} flex shrink-0 items-center font-semibold ${live ? pressed : "text-ink-2"}`}>
-      <span data-live={state} className="flex items-center gap-2">
+      <span data-live={state} className="flex items-center gap-2 @max-[23rem]/page:gap-[6px]">
         <span aria-hidden className="live-dot size-[7px] shrink-0 rounded-full" />
-        <span aria-hidden className="whitespace-nowrap tabular-nums">
-          {label}
+        {/* With no room beside it, a late feed's age goes under LIVE, where the bar has the height for it. */}
+        <span aria-hidden className={`whitespace-nowrap tabular-nums ${age ? "@max-[23rem]/page:flex @max-[23rem]/page:flex-col @max-[23rem]/page:leading-tight" : ""}`}>
+          {name}
+          {age && <span className="@max-[23rem]/page:hidden"> · </span>}
+          {age && <span>{age}</span>}
         </span>
         <span aria-live="polite" className="sr-only">
           {SPOKEN[state]}
@@ -1230,17 +1245,17 @@ export function TimeBar({
   const live = replay?.live ?? true;
   // Nothing to scrub yet: the page has just opened, or shows a frozen moment.
   const idle = !replay || replay.span < 1;
-  const chip = "min-h-11 min-w-11 rounded-[10px] px-2.5 text-sm max-[26rem]:px-2 sm:px-3 xl:min-h-10 min-[90rem]:px-4";
+  const chip = `min-h-11 min-w-11 rounded-[10px] px-2.5 text-sm @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:min-w-[44px] @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-1 sm:px-3 xl:min-h-10 min-[90rem]:px-4`;
   return (
     <div
       data-map-foot
-      className={`absolute inset-x-4 bottom-4 flex items-center gap-1 rounded-[14px] bg-surface p-1 xl:inset-x-auto xl:bottom-8 xl:left-1/2 xl:-translate-x-1/2 ${liveOnly ? "max-xl:right-auto" : ""} ${RING}`}
+      className={`absolute inset-x-4 bottom-4 flex items-center gap-1 rounded-[14px] bg-surface p-1 @max-[23rem]/page:gap-[3px] @max-[19rem]/page:inset-x-[min(1rem,2.5vw)] @max-[19rem]/page:gap-[2px] @max-[19rem]/page:px-[4px] xl:inset-x-auto xl:bottom-8 xl:left-1/2 xl:-translate-x-1/2 ${liveOnly ? "max-xl:right-auto" : ""} ${RING}`}
     >
       {/* On the map the dot is the map's region reads; in the diorama, the airport's feed. */}
       <LiveButton live={live} onLive={onLive} className={chip} channel={liveOnly ? "map" : "airport"} />
       {/* With nothing to replay yet the speeds are off for the slider's reason, said on a wrapper as well: a disabled button shows no tooltip of its own in every browser. */}
       {!liveOnly && (
-        <span title={idle ? IDLE : undefined} className="flex shrink-0 gap-1">
+        <span title={idle ? IDLE : undefined} className="flex shrink-0 gap-1 @max-[23rem]/page:gap-[3px] @max-[19rem]/page:gap-[2px]">
           {RATES.map((rate) => {
             const on = !live && replay?.rate === rate;
             return (
@@ -1260,7 +1275,7 @@ export function TimeBar({
         </span>
       )}
       {/* A phone narrower than 23rem has no room for a track (the bar's other controls take it all at 44 px), so it keeps the rate chips and LIVE, which replay and return; from 23rem the track has 60 px or more while the feed is current. The title sits on a wrapper as well: a disabled input shows no tooltip of its own. The track is short at 1280, where the bar, centred, has the legend on its left: "LIVE · 27 s" and the night theme's wider type leave the two 9 px apart at least. From 90rem it is 200 px, which with "LIVE · 27 s" still clears the legend by 16 px (the breakpoint is in rem so it sorts after xl's and wins). */}
-      <span title={idle ? IDLE : `Since ${replay!.since}`} className={`mx-1 min-w-0 flex-1 max-[23rem]:hidden sm:mx-2 xl:w-[100px] xl:flex-none min-[90rem]:w-[200px] ${liveOnly ? "hidden" : "flex"}`}>
+      <span title={idle ? IDLE : `Since ${replay!.since}`} className={`mx-1 min-w-0 flex-1 @max-[23rem]/page:hidden sm:mx-2 xl:w-[100px] xl:flex-none min-[90rem]:w-[200px] ${liveOnly ? "hidden" : "flex"}`}>
         <input
           type="range"
           aria-label={idle ? "Replay since the page opened" : `Replay since the page opened at ${replay!.since}`}
@@ -1277,14 +1292,14 @@ export function TimeBar({
           className="h-11 w-full min-w-0 cursor-pointer accent-ink xl:h-10 disabled:cursor-not-allowed disabled:accent-muted disabled:opacity-50"
         />
       </span>
-      <div aria-hidden className={`h-6 w-px shrink-0 bg-hairline max-[26rem]:hidden ${liveOnly ? "ml-1" : ""}`} />
+      <div aria-hidden className={`h-6 w-px shrink-0 bg-hairline @max-[26rem]/page:hidden ${liveOnly ? "ml-1" : ""}`} />
       {/* On a phone the zone sits under the time, so naming it costs the scrubber none of its width; under 22rem it is only read out. */}
-      <time title={zone ? `Local time at the airport (${zone})` : undefined} className="flex shrink-0 flex-col items-center px-3 text-sm font-semibold leading-tight tabular-nums max-[26rem]:px-2 sm:flex-row sm:items-baseline sm:gap-1 xl:px-3.5">
+      <time title={zone ? `Local time at the airport (${zone})` : undefined} className={`flex shrink-0 flex-col items-center px-3 text-sm font-semibold leading-tight tabular-nums @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-[2px] sm:flex-row sm:items-baseline sm:gap-1 xl:px-3.5`}>
         <span>{clock}</span>
         {zone && (
           <>
             {" "}
-            <span className="text-[11px] font-medium leading-none text-muted max-[22rem]:sr-only">{zone}</span>
+            <span className="text-[11px] font-medium leading-none text-muted @max-[22rem]/page:sr-only">{zone}</span>
           </>
         )}
       </time>
@@ -1336,7 +1351,7 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
       </button>
       {open && (
         // In the column at the right edge the menu hangs left from the button; on the map's foot row, right from it.
-        <div id="atc-map-style" className={`absolute z-50 flex flex-col gap-1 rounded-2xl bg-surface p-1 ${camera ? "right-0 w-56" : "left-0 w-36"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
+        <div id="atc-map-style" className={`absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col gap-1 overflow-y-auto rounded-2xl bg-surface p-1 ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-36"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
           {camera && (
             <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
               <p aria-hidden className={heading}>
@@ -1384,7 +1399,7 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
  */
 export function ThemeSwitch({ theme, onChange, className }: { theme: ThemeKey; onChange: (theme: ThemeKey) => void; className: string }) {
   return (
-    <div data-map-foot role="group" aria-label="Map style" className={`theme-switch absolute right-4 top-[184px] flex gap-1 rounded-full bg-surface p-1 xl:bottom-8 xl:right-8 xl:top-auto ${MAP_FOOT} ${RAISED} ${className}`}>
+    <div data-map-foot role="group" aria-label="Map style" className={`theme-switch absolute right-4 top-46 flex gap-1 rounded-full bg-surface p-1 xl:bottom-8 xl:right-8 xl:top-auto ${MAP_FOOT} ${RAISED} ${className}`}>
       {THEME_OPTIONS.map(({ key, label, short }) => (
         <button
           key={key}
@@ -1396,10 +1411,10 @@ export function ThemeSwitch({ theme, onChange, className }: { theme: ThemeKey; o
         >
           {short ? (
             <>
-              <span className="min-[24rem]:hidden">
+              <span className="@min-[24rem]/page:hidden">
                 {short}
               </span>
-              <span className="max-[24rem]:hidden">
+              <span className="@max-[24rem]/page:hidden">
                 {label}
               </span>
             </>
