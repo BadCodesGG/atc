@@ -19,7 +19,9 @@ export function airportsInView<A extends Place>(
     .sort((a, b) => (b.aircraft ?? -1) - (a.aircraft ?? -1) || a.airport.code.localeCompare(b.airport.code));
 }
 
-/** The Sheet's title row on the World map with nothing picked. */
-export function inViewTitle(airports: number, aircraft: number): { title: string; sub: string } {
-  return { title: `${airports || "No"} airport${airports === 1 ? "" : "s"}`, sub: `${aircraft} aircraft in view` };
+const n = (x: number) => x.toLocaleString("en-US");
+
+/** The Sheet's title row on the World map with nothing picked: what the filters leave of the aircraft, where they hide some. */
+export function inViewTitle(airports: number, aircraft: number, total = aircraft): { title: string; sub: string } {
+  return { title: `${airports || "No"} airport${airports === 1 ? "" : "s"}`, sub: `${n(aircraft)}${total === aircraft ? "" : ` of ${n(total)}`} aircraft in view` };
 }

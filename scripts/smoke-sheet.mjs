@@ -384,6 +384,32 @@ export async function sheetChecks({ browser, base, check, only }) {
       check("sheet: Hide gives the focus to Show, and Show to Hide", shown && (await waitForTruthy(wide.page, `document.activeElement.matches("[data-sheet-hide]")`, 3_000).then(() => true, () => false)));
       await wide.close();
     },
+
+    /** The World map with nothing picked: the airports in view. */
+    async airports() {
+      for (const [name, options] of [["390x844", PHONE], ["1280x800", { viewport: { width: 1280, height: 800 } }]]) {
+        const { page, problems, close } = await open("/?fixture=1#map=7/33.6/-84.4", { ...options, reducedMotion: "no-preference" });
+        await page.evaluate(`(${GLOBE}.map.jumpTo({ center: [-95, 36], zoom: 4 }), 0)`);
+        await page.locator("[data-airports] li").nth(10).waitFor({ state: "attached", timeout: 20_000 });
+        const pane = page.locator("section[aria-label='World map']");
+        const read = () => pane.evaluate((el) => ({ title: el.querySelector("h2").textContent, sub: el.querySelector("h2 + p").textContent, rows: [...el.querySelectorAll("[data-airports] button")].map((b) => ({ code: b.firstChild.textContent, n: /([\d,]+) aircraft/.exec(b.textContent) ? Number(/([\d,]+) aircraft/.exec(b.textContent)[1].replace(",", "")) : -1 })) }));
+        const wide = await read();
+        check(`sheet ${name}: the map's title row counts the airports and the aircraft in view`, wide.title === `${wide.rows.length} airports` && /aircraft/.test(wide.sub), JSON.stringify({ title: wide.title, sub: wide.sub }));
+        check(`sheet ${name}: its list is every airport in view, the busiest first`, wide.rows.length > 10 && wide.rows.some((r) => r.n > 0) && wide.rows.every((r, i) => !i || wide.rows[i - 1].n >= r.n), JSON.stringify(wide.rows.slice(0, 6)));
+        if (options === PHONE) {
+          await page.getByRole("button", { name: "Airports", exact: true }).click();
+          check("sheet: Airports raises the list to Half", (await heightIs(page, "half")) && (await page.locator("[data-airports] button").first().isVisible()));
+        }
+        await page.evaluate(`(${GLOBE}.map.jumpTo({ center: [-97, 32.8], zoom: 8 }), 0)`);
+        await sleep(1500);
+        const near = await read();
+        check(`sheet ${name}: the list follows the map`, near.rows.length > 0 && near.rows.length < wide.rows.length && near.rows.some((r) => r.code === "DFW"), JSON.stringify(near.rows));
+        await page.locator("[data-airports] button", { hasText: "DFW" }).first().evaluate((el) => el.click());
+        check(`sheet ${name}: a row flies there`, await page.locator(".atc-title", { hasText: "DFW" }).waitFor({ state: "attached", timeout: 60_000 }).then(() => true, () => false));
+        check(`sheet ${name}: no page or console error`, problems.length === 0, problems.slice(0, 2).join(" | "));
+        await close();
+      }
+    },
   };
   const firstFlight = async () => {
     const { page, close } = await open();

@@ -37,6 +37,8 @@ describe("the airports in view of the World map", () => {
   it("are told in the title row, one in the singular", () => {
     expect(inViewTitle(12, 340)).toEqual({ title: "12 airports", sub: "340 aircraft in view" });
     expect(inViewTitle(1, 1)).toEqual({ title: "1 airport", sub: "1 aircraft in view" });
+    expect(inViewTitle(2, 12345, 20000)).toEqual({ title: "2 airports", sub: "12,345 of 20,000 aircraft in view" });
+    expect(inViewTitle(2, 340, 340).sub).toBe("340 aircraft in view");
     expect(inViewTitle(0, 0)).toEqual({ title: "No airports", sub: "0 aircraft in view" });
   });
 });

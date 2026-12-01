@@ -1,6 +1,7 @@
 import type { TrafficCounts } from "@/lib/aircraft-state";
 import type { Airport } from "@/lib/airports";
 import { readoutNote, type TrafficReadout } from "@/lib/feed-health";
+import { inViewTitle } from "@/lib/airports-in-view";
 import type { Filters, FilterOptions } from "@/lib/filters";
 import { describeWeather, describeWind, formatVisibility, type Metar } from "@/lib/metar";
 import type { Movements } from "@/lib/movements";
@@ -12,6 +13,7 @@ import { type CameraProps, CameraSwitch } from "./cards";
 import { ColumnPanel, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_GRID, MENU_HEADING, menuOption } from "./chrome";
 import { FilterControl, type FilterReadout } from "./filter-control";
 import { MAIN, PANE, SheetBody, SheetHead, useInSheet } from "./sheet";
+import { RING } from "./shadows";
 import type { AlertsControl } from "./use-alerts";
 import type { RadarControl } from "./use-radar";
 
@@ -68,21 +70,47 @@ export function AirportPane({ airport, counts, total, note, readout, metar, move
   );
 }
 
-/** The World map with nothing picked. */
-export function MapPane({ inView }: { inView: { shown: number; total: number } | null }) {
+/** An airport in the World map's view, and how many aircraft are there (null: not counted yet). */
+export interface AirportRow {
+  code: Airport["code"];
+  name: string;
+  city: string;
+  aircraft: number | null;
+}
+
+/** The World map with nothing picked: the airports in view, the busiest first. A press flies there. */
+export function MapPane({ inView, airports, onAirport }: { inView: { shown: number; total: number } | null; airports: readonly AirportRow[]; onAirport: (code: Airport["code"]) => void }) {
   const n = (x: number) => x.toLocaleString("en-US");
   const { docked, height, settle } = useInSheet();
+  const { title, sub } = inViewTitle(airports.length, inView?.shown ?? 0, inView?.total);
   return (
     <section aria-label="World map" className={PANE}>
-      <SheetHead title="Live map" sub={inView ? `${n(inView.shown)}${inView.shown === inView.total ? "" : ` of ${n(inView.total)}`} aircraft in view` : undefined}>
+      <SheetHead title={title} sub={inView ? sub : "Zoom in to see aircraft"}>
         {!docked && height === "tucked" && (
           <button type="button" onClick={() => settle("half")} className={MAIN}>
-            More
+            Airports
           </button>
         )}
       </SheetHead>
       <SheetBody>
-        <p className="text-sm text-muted">Zoom in to see the aircraft, and tap one for its flight.</p>
+        {airports.length ? (
+          <ul data-airports aria-label="Airports in view" className="flex flex-col gap-1.5">
+            {airports.map((a) => (
+              <li key={a.code}>
+                <button type="button" data-row={a.code} onClick={() => onAirport(a.code)} className={`flex min-h-[56px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left ${RING}`}>
+                  <span className="w-11 shrink-0 text-base font-bold tabular-nums">{a.code.toUpperCase()}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[15px] font-semibold">{a.city}</span>
+                    <span className="truncate text-sm text-muted">{a.name}</span>
+                  </span>
+                  <span className="shrink-0 text-sm text-ink-2 tabular-nums">{a.aircraft === null ? "Not counted" : `${n(a.aircraft)} aircraft`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">No airport with a 3D model is in view. Move the map or zoom out to find one.</p>
+        )}
       </SheetBody>
     </section>
   );
