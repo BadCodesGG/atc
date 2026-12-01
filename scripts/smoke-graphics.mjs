@@ -1,8 +1,8 @@
 /**
  * Smoke checks for the graphics tier: the selector in every layout, theme and text size, by pointer and keyboard; a
  * choice applied live with the camera where it was and remembered; Auto's start and step down; and, by counts, the
- * frame work a still airfield no longer costs. scripts/smoke.mjs runs it with the rest; on its own, against a server
- * already running, all of it or one part (layout, choice, auto or counts):
+ * frame work a still airfield no longer costs; and the page before the World map is made. scripts/smoke.mjs runs it with the rest; on its own, against a server
+ * already running, all of it or one part (layout, choice, auto, counts or start):
  *
  *   SMOKE_URL=http://localhost:3131 node scripts/smoke-graphics.mjs [part]
  */
@@ -111,8 +111,7 @@ async function layoutChecks({ browser, base, check }) {
         await menu(page).evaluate((el) => el.click());
       }
       check(`phone ${where}, ${theme}: the graphics choices fit at ${SIZES.length} widths and text sizes, 44 px each`, found.length === 0, found.slice(0, 4).join("; "));
-      // The map's menu, without the cameras, fits at every one of these sizes.
-      if (where === "Diorama") check(`phone ${where}, ${theme}: the menu held more than it showed, its rows fading, at one of those sizes or more`, overflowed > 0, `${overflowed} of ${SIZES.length}`);
+      check(`phone ${where}, ${theme}: the menu held more than it showed, its rows fading, at one of those sizes or more`, overflowed > 0, `${overflowed} of ${SIZES.length}`);
       await context.close();
     }
     for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 844, height: 390 }]) {
@@ -350,7 +349,107 @@ async function countChecks({ browser, base, check }) {
   await context.close();
 }
 
-const PARTS = { layout: layoutChecks, choice: choiceChecks, auto: autoChecks, counts: countChecks };
+/**
+ * The page before the World map is made, held there: the two timers that make it due (atc-app.tsx, MAP_DUE_MS and
+ * MAP_AFTER_MS) never fire, so what makes the map here is what the reader does, and what does not leaves none.
+ */
+const HOLD_MAP = () => {
+  const timers = window.setTimeout.bind(window);
+  window.setTimeout = (f, ms, ...args) => (ms === 500 || ms === 6000 ? 0 : timers(f, ms, ...args));
+};
+const WIDE = { viewport: { width: 1440, height: 900 } };
+const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a1b2c3", latitude: 46.2, longitude: -112.4, altitudeFt: 31000, groundSpeedKt: 440, route: null };
+
+async function startChecks({ browser, base, check }) {
+  const held = async (path, options = WIDE) => {
+    const opened = await open(browser, base, path, options, HOLD_MAP);
+    await opened.page.locator("section[aria-label^='Selected flight']").waitFor({ state: "attached", timeout: 60_000 });
+    await drawn(opened.page);
+    return opened;
+  };
+  const made = (page) => page.evaluate(`!!${GLOBE}`);
+  const onMap = (page) => page.evaluate(() => document.querySelector("main").hasAttribute("data-on-map"));
+  const shownSoon = (page) => page.locator("main[data-on-map]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+
+  // An address's hash: what of it is kept, and whether the map is made for it.
+  for (const [hash, kept, named] of [
+    ["#map=NaN/NaN/NaN", "", false],
+    ["#map=7/33.6/-84.4/NaN", "", false],
+    ["#map=7/33.6/-84.4/30/90", "", false],
+    ["#map=7/33.6", "", false],
+    ["#x=1&map=7/33.6/-84.4/30/NaN&y=2", "#x=1&y=2", false],
+    ["#x=1", "#x=1", false],
+    ["#map=7/33.6/-84.4", null, true],
+  ]) {
+    const { context, page } = await held(`/?fixture=1&airline=DAL${hash}`);
+    const now = new URL(page.url());
+    check(`before the map is made, ${hash} ${named ? "has it made at once" : `leaves "${kept}" in the address, and makes no map`}`, named ? await shownSoon(page) : now.hash === kept && now.search === "?fixture=1&airline=DAL" && !(await made(page)) && !(await onMap(page)), page.url());
+    await context.close();
+  }
+
+  // Share, with a bad hash in the address it opened on; then the hash edited.
+  const { context, page } = await held("/?fixture=1#map=NaN/NaN/NaN");
+  await page.getByRole("button", { name: "Share this view" }).click();
+  const link = await page.locator("section[aria-label='Share this view']").getByLabel("Link to this view").inputValue();
+  check("before the map is made, Share's link carries no hash", new URL(link).hash === "" && link.startsWith(`${base}/?fixture=1`) && !(await made(page)), link);
+  await page.evaluate(() => window.next?.router?.refresh());
+  await sleep(2000);
+  check("... and a refresh of the router does not bring the bad one back", !page.url().includes("NaN"), page.url());
+  await page.evaluate(() => (location.hash = "#map=NaN/1/2"));
+  await sleep(1000);
+  check("... nor does one typed in stay", new URL(page.url()).hash === "" && !(await made(page)), page.url());
+  await page.evaluate(() => (location.hash = "#map=7/33.6/-84.4"));
+  check("... while one that names a view opens the map on it", await shownSoon(page), page.url());
+  await context.close();
+
+  // What needs the map before it is made has it made, and is done then.
+  const pick = await held("/?fixture=1");
+  await pick.page.getByRole("button", { name: /change airport/ }).click();
+  await pick.page.getByRole("combobox", { name: /Search airports/ }).fill("btp");
+  await pick.page.locator(".popover-panel [role=option]").first().click();
+  check("before the map is made, a pick of another airport flies the map there", await shownSoon(pick.page));
+  await pick.page.locator("main:not([data-on-map]) .atc-title", { hasText: "BTP" }).waitFor({ timeout: 60_000 }).catch(() => {});
+  check("... and lands", !(await onMap(pick.page)) && new URL(pick.page.url()).searchParams.get("airport") === "btp", pick.page.url());
+  await pick.context.close();
+
+  const out = await held("/?fixture=1");
+  const zoom = out.page.getByRole("button", { name: "Zoom out" });
+  for (let i = 0; i < 12 && !(await onMap(out.page)); i++) {
+    await zoom.click();
+    await sleep(700);
+  }
+  check("before the map is made, zooming out past the Diorama's farthest goes to it", await shownSoon(out.page));
+  await out.context.close();
+
+  const found = await open(browser, base, "/?fixture=1", WIDE, HOLD_MAP);
+  await found.page.route("**/api/flight/**", (route) => route.fulfill({ json: FAR }));
+  await drawn(found.page);
+  await found.page.locator("#atc-search").fill(FAR.callsign);
+  const offered = await found.page.locator("[role='option']", { hasText: "Follow on map" }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
+  if (offered) await found.page.locator("#atc-search").press("Enter");
+  check("before the map is made, the search offers to follow a flight on it, and does", offered && (await shownSoon(found.page)));
+  await found.context.close();
+
+  // A map that cannot be made is offered for nothing.
+  const none = await browser.newContext(WIDE);
+  const broken = await none.newPage();
+  await broken.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      return this.classList.contains("maplibregl-canvas") ? null : get.apply(this, args);
+    };
+  });
+  await broken.goto(`${base}/?fixture=1`);
+  await drawn(broken);
+  await sleep(8000);
+  await broken.getByRole("button", { name: /change airport/ }).click();
+  await broken.getByRole("combobox", { name: /Search airports/ }).fill("btp");
+  await broken.locator(".popover-panel [role=option]").first().click();
+  check("with a map that cannot be made, a pick of another airport still switches to it", await broken.locator(".atc-title", { hasText: "BTP" }).waitFor({ timeout: 30_000 }).then(() => true, () => false));
+  await none.close();
+}
+
+const PARTS = { layout: layoutChecks, choice: choiceChecks, auto: autoChecks, counts: countChecks, start: startChecks };
 
 export async function graphicsChecks(args, parts = Object.keys(PARTS)) {
   for (const part of parts) await PARTS[part](args);
