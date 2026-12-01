@@ -378,6 +378,11 @@ async function drawChecks({ browser, base, check }) {
   await journey.close();
 }
 
+/** How near a canvas's ratio must be to the one wanted, how long it has to get there, and how often it is read, ms. */
+const RATIO_TOLERANCE = 0.02;
+const RATIO_WAIT_MS = 15_000;
+const RATIO_POLL_MS = 200;
+
 async function ratioChecks({ browser, base, check }) {
   const context = await browser.newContext({ viewport: { width: 390, height: HEIGHT }, deviceScaleFactor: 3, ...PHONE });
   const page = await context.newPage();
@@ -396,13 +401,15 @@ async function ratioChecks({ browser, base, check }) {
   for (const [dpr, want] of [[1, 1], [2.5, 2], [1.5, 1.5], [3, 2]]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: HEIGHT, deviceScaleFactor: dpr, mobile: true });
     // Within the first frames after: few a second on software GL, so waited for rather than slept through.
-    const end = Date.now() + 15_000;
+    const end = Date.now() + RATIO_WAIT_MS;
+    // NaN and undefined are never there: a ratio that cannot be read is read again.
+    const there = (ratio) => Math.abs(ratio - want) < RATIO_TOLERANCE;
     let seen = await map();
-    while (Math.abs(seen - want) >= 0.02 && Date.now() < end) {
-      await sleep(200);
+    while (!there(seen) && Date.now() < end) {
+      await sleep(RATIO_POLL_MS);
       seen = await map();
     }
-    check(`... and at ${want}x once the screen is ${dpr}x`, Math.abs(seen - want) < 0.02, `${seen}`);
+    check(`... and at ${want}x once the screen is ${dpr}x`, there(seen), `${seen}`);
   }
   await context.close();
 }

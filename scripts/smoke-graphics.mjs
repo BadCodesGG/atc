@@ -51,15 +51,35 @@ const SPENT = `(() => {
   };
 })()`;
 
+/**
+ * The surface behind an open menu's choices, as it was opened (before anything scrolls it): that it is the element
+ * the menu's button names (`id` where it has one of its own), and is not faded. The menu's foot fades its rows, not
+ * the surface behind them: what the menu covers would show through. `more` says whether the menu holds more than
+ * it shows, with the fade on: nothing is proved of the fade where it does not.
+ */
+const menuSurface = (id) => {
+  const masked = (el) => {
+    const style = getComputedStyle(el);
+    return [style.maskImage, style.webkitMaskImage].some((m) => m && m !== "none");
+  };
+  const off = [];
+  const group = document.querySelector("[role='group'][aria-label='Graphics']");
+  let surface = group;
+  while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+  const opener = [...document.querySelectorAll("button[aria-expanded='true'][aria-controls]")].find((b) => group && document.getElementById(b.getAttribute("aria-controls"))?.contains(group));
+  const named = opener?.getAttribute("aria-controls");
+  if (!surface) off.push("the menu has no surface behind its choices");
+  else if (!named || surface.id !== named || (id && named !== id)) off.push(`the surface is ${surface.tagName.toLowerCase()} "${surface.id}", not the menu "${id ?? named}"`);
+  if (surface && masked(surface)) off.push("the menu's own surface is faded");
+  const list = group?.closest("[data-more-below]");
+  return { off, more: !!list && list.scrollHeight > list.clientHeight + 2 && masked(list) };
+};
+
 /** The four choices as they stand in an open menu: each scrolled to, on the screen, 44 px or more, and not cut. */
 const choicesOff = () => {
   const off = [];
   const buttons = [...document.querySelectorAll("[role='group'][aria-label='Graphics'] button")];
   if (buttons.length !== 4) off.push(`${buttons.length} choices`);
-  // The menu's foot fades its rows, not the surface behind them: what the menu covers would show through.
-  let surface = buttons[0]?.closest("[role='group']");
-  while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
-  if (surface && getComputedStyle(surface).maskImage !== "none") off.push("the menu's own surface is faded");
   for (const b of buttons) {
     b.scrollIntoView({ block: "nearest" });
     const r = b.getBoundingClientRect();
@@ -80,14 +100,19 @@ async function layoutChecks({ browser, base, check }) {
       const { context, page } = await open(browser, base, `/?fixture=1${q}${hash}`, PHONE);
       await menu(page).waitFor();
       const found = [];
+      let overflowed = 0;
       for (const size of SIZES) {
         await setSize(page, size);
         await menu(page).evaluate((el) => el.click());
         await sleep(80);
-        for (const off of [...(await page.evaluate(sweep, false)), ...(await page.evaluate(choicesOff))]) found.push(`${size.width} at ${size.percent}%: ${off}`);
+        const surface = await page.evaluate(menuSurface, "atc-map-style");
+        if (surface.more) overflowed++;
+        for (const off of [...surface.off, ...(await page.evaluate(sweep, false)), ...(await page.evaluate(choicesOff))]) found.push(`${size.width} at ${size.percent}%: ${off}`);
         await menu(page).evaluate((el) => el.click());
       }
       check(`phone ${where}, ${theme}: the graphics choices fit at ${SIZES.length} widths and text sizes, 44 px each`, found.length === 0, found.slice(0, 4).join("; "));
+      // The map's menu, without the cameras, fits at every one of these sizes.
+      if (where === "Diorama") check(`phone ${where}, ${theme}: the menu held more than it showed, its rows fading, at one of those sizes or more`, overflowed > 0, `${overflowed} of ${SIZES.length}`);
       await context.close();
     }
     for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 844, height: 390 }]) {
@@ -109,7 +134,7 @@ async function layoutChecks({ browser, base, check }) {
           return off;
         });
         await button.click();
-        found.push(...(await page.evaluate(choicesOff)));
+        found.push(...(await page.evaluate(menuSurface, null)).off, ...(await page.evaluate(choicesOff)));
         check(`${viewport.width}x${viewport.height} ${where}, ${theme}: the graphics button stands clear, 44 px, and its four choices fit`, found.length === 0, found.slice(0, 4).join("; "));
         await context.close();
       }
