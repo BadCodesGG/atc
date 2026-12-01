@@ -8,6 +8,7 @@ import { cutMovements, MOVEMENT_ROWS, type Movements as MovementsData, movements
 import type { OpsBoardRow, OpsView } from "@/lib/path-pulse";
 import type { CameraMode } from "@/lib/scene/cameras";
 import { type EnRouteCamera, enRouteShortcut } from "@/lib/globe/en-route";
+import { GRAPHICS_CHOICES, type GraphicsChoice, type GraphicsState } from "@/lib/graphics";
 import type { ReplayRate } from "@/lib/replay";
 import type { ThemeKey } from "@/lib/scene/theme";
 import { TURN_STEP, ZOOM_STEP } from "@/lib/scene/view-keys";
@@ -1318,14 +1319,73 @@ const THEME_OPTIONS: { key: ThemeKey; label: string; short?: string }[] = [
   { key: "satellite", label: "Satellite", short: "Sat" },
 ];
 
+const MENU_HEADING = "px-3.5 pb-0.5 pt-1.5 text-[11px] font-medium text-muted";
+const menuOption = (on: boolean) => `flex min-h-11 items-center justify-between gap-2 rounded-xl px-3.5 text-left text-sm font-semibold ${on ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-well"}`;
+
+const GRAPHICS_LABELS: Record<GraphicsChoice, string> = { auto: "Auto", low: "Low", medium: "Medium", high: "High" };
+
+interface GraphicsProps {
+  quality: GraphicsState;
+  onQuality: (choice: GraphicsChoice) => void;
+}
+
+/** What to spend on drawing: Auto, with the tier it has come to, or a tier picked by hand. Two to a row, or one where the text is large for the menu. */
+function GraphicsChoices({ quality, onQuality, className = "" }: GraphicsProps & { className?: string }) {
+  const now = GRAPHICS_LABELS[quality.tier];
+  return (
+    <div role="group" aria-label="Graphics" className={className}>
+      <p aria-hidden className={MENU_HEADING}>
+        Graphics{quality.choice === "auto" ? ` (now ${now})` : ""}
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(5.5rem,100%),1fr))] gap-0.5">
+        {GRAPHICS_CHOICES.map((choice) => (
+          <button key={choice} type="button" aria-pressed={choice === quality.choice} aria-label={choice === "auto" && choice === quality.choice ? `Auto, now ${now}` : undefined} onClick={() => onQuality(choice)} className={menuOption(choice === quality.choice)}>
+            {GRAPHICS_LABELS[choice]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The graphics choice beside ThemeSwitch, where the styles are in no menu it could stand in. */
+function GraphicsMenu({ quality, onQuality }: GraphicsProps) {
+  const { open, setOpen, buttonRef, rootProps } = usePopover();
+  const panelId = useId();
+  const name = `Graphics: ${GRAPHICS_LABELS[quality.choice]}`;
+  return (
+    <div {...rootProps} className="relative">
+      <button ref={buttonRef} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={name} title={name} onClick={() => setOpen(!open)} className={`flex size-11 items-center justify-center rounded-full bg-surface text-ink-2 ${RAISED}`}>
+        <svg aria-hidden viewBox="0 0 16 16" className="size-[18px]">
+          <path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h1.5M7.5 11.5H14M10.5 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM5.5 9.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <div id={panelId} className={`popover-panel absolute left-0 z-50 w-56 rounded-2xl bg-surface p-1 xl:bottom-full xl:mb-2 max-xl:top-full max-xl:mt-2 max-xl:in-data-on-map:top-auto max-xl:in-data-on-map:bottom-full max-xl:in-data-on-map:mb-2 ${RAISED}`}>
+          <GraphicsChoices
+            quality={quality}
+            onQuality={(choice) => {
+              onQuality(choice);
+              setOpen(false);
+              buttonRef.current?.focus();
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * The map style folded into one button, in the view column on phones and tablets, where a row of three
  * named buttons cost the model room. It names the style it is on and opens a menu of the three; on the
- * world map, at the foot, the menu opens upward. In a diorama it holds the camera too (`camera`), above the
+ * world map, at the foot, the menu opens upward. Under the styles is the graphics choice. In a diorama it holds the camera too (`camera`), above the
  * styles: the platform's picker beside the tabs left them too little room at 320 px.
  */
-export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: ThemeKey; onChange: (theme: ThemeKey) => void; up?: boolean; camera?: CameraProps }) {
+export function MapStyleMenu({ theme, onChange, quality, onQuality, up = false, camera }: GraphicsProps & { theme: ThemeKey; onChange: (theme: ThemeKey) => void; up?: boolean; camera?: CameraProps }) {
   const { open, setOpen, buttonRef, rootProps } = usePopover();
+  // On a short screen the menu scrolls: its foot fades while there is more below.
+  const [listRef, moreBelow] = useMoreBelow<HTMLDivElement>();
   const current = THEME_OPTIONS.find((o) => o.key === theme) ?? THEME_OPTIONS[0];
   const view = camera ? CAMERA_OPTIONS.find((o) => o.key === camera.camera) : undefined;
   const name = view ? `Camera and map style: ${view.label}, ${current.label}` : `Map style: ${current.label}`;
@@ -1334,8 +1394,6 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
     setOpen(false);
     buttonRef.current?.focus();
   };
-  const option = (on: boolean) => `flex min-h-11 items-center justify-between gap-2 rounded-xl px-3.5 text-left text-sm font-semibold ${on ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-well"}`;
-  const heading = "px-3.5 pb-0.5 pt-1.5 text-[11px] font-medium text-muted";
   return (
     <div {...rootProps} className="relative xl:hidden">
       <button
@@ -1355,39 +1413,43 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
       {open && (
         // In the column at the right edge the menu hangs left from the button; on the map's foot row, right from it.
         // 13.5rem is the time bar and the buttons this opens over; 52 px the header's room above it.
-        <div id="atc-map-style" className={`absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col gap-1 overflow-y-auto rounded-2xl bg-surface p-1 ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-36"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
-          {camera && (
-            <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
-              <p aria-hidden className={heading}>
-                Camera
-              </p>
-              {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
-                const off = !camera.available.includes(key);
-                return (
-                  <button key={key} type="button" aria-pressed={key === camera.camera} disabled={off} onClick={() => choose(() => camera.onChange(key))} className={`${option(key === camera.camera)} disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
-                    {/* A phone has no tooltip for why a view is off, so the reason is in the row. */}
-                    <span className="flex flex-col py-1.5">
-                      <span className={off ? "text-muted" : undefined}>{label}</span>
-                      {off && <span className="text-xs font-normal leading-4 text-muted">{unavailable}</span>}
-                    </span>
-                    {key === camera.camera && CHECK}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div role="group" aria-label="Map style" className={`flex flex-col gap-0.5 ${camera ? "border-t border-hairline pt-1" : ""}`}>
+        <div id="atc-map-style" className={`absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col rounded-2xl bg-surface ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-[min(14rem,calc(100vw-2rem))]"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
+          {/* The rows scroll and fade on their own, so the surface behind them stays whole. */}
+          <div ref={listRef} data-more-below={moreBelow || undefined} className={`flex min-h-0 flex-col gap-1 overflow-y-auto rounded-2xl p-1 ${FADE_BELOW}`}>
             {camera && (
-              <p aria-hidden className={heading}>
-                Map style
-              </p>
+              <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
+                <p aria-hidden className={MENU_HEADING}>
+                  Camera
+                </p>
+                {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
+                  const off = !camera.available.includes(key);
+                  return (
+                    <button key={key} type="button" aria-pressed={key === camera.camera} disabled={off} onClick={() => choose(() => camera.onChange(key))} className={`${menuOption(key === camera.camera)} disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
+                      {/* A phone has no tooltip for why a view is off, so the reason is in the row. */}
+                      <span className="flex flex-col py-1.5">
+                        <span className={off ? "text-muted" : undefined}>{label}</span>
+                        {off && <span className="text-xs font-normal leading-4 text-muted">{unavailable}</span>}
+                      </span>
+                      {key === camera.camera && CHECK}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            {THEME_OPTIONS.map(({ key, label }) => (
-              <button key={key} type="button" aria-pressed={key === theme} onClick={() => choose(() => onChange(key))} className={option(key === theme)}>
-                {label}
-                {key === theme && CHECK}
-              </button>
-            ))}
+            <div role="group" aria-label="Map style" className={`flex flex-col gap-0.5 ${camera ? "border-t border-hairline pt-1" : ""}`}>
+              {camera && (
+                <p aria-hidden className={MENU_HEADING}>
+                  Map style
+                </p>
+              )}
+              {THEME_OPTIONS.map(({ key, label }) => (
+                <button key={key} type="button" aria-pressed={key === theme} onClick={() => choose(() => onChange(key))} className={menuOption(key === theme)}>
+                  {label}
+                  {key === theme && CHECK}
+                </button>
+              ))}
+            </div>
+            <GraphicsChoices quality={quality} onQuality={(choice) => choose(() => onQuality(choice))} className="border-t border-hairline pt-1" />
           </div>
         </div>
       )}
@@ -1399,34 +1461,37 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
  * Picks the map's style: the same model in another light. At the bottom right on wide screens and beside
  * the wind on a short landscape window, so the page renders it twice, `className` showing each copy only
  * in its own layout, and the keyboard reaches it where it is seen in both. Phones and tablets have
- * MapStyleMenu in the view row instead.
+ * MapStyleMenu in the view row instead. The graphics choice is a button beside it.
  */
-export function ThemeSwitch({ theme, onChange, className }: { theme: ThemeKey; onChange: (theme: ThemeKey) => void; className: string }) {
+export function ThemeSwitch({ theme, onChange, quality, onQuality, className }: GraphicsProps & { theme: ThemeKey; onChange: (theme: ThemeKey) => void; className: string }) {
   return (
-    <div data-map-foot role="group" aria-label="Map style" className={`theme-switch absolute right-4 top-46 flex gap-1 rounded-full bg-surface p-1 xl:bottom-8 xl:right-8 xl:top-auto ${MAP_FOOT} ${RAISED} ${className}`}>
-      {THEME_OPTIONS.map(({ key, label, short }) => (
-        <button
-          key={key}
-          type="button"
-          aria-label={short ? label : undefined}
-          aria-pressed={key === theme}
-          onClick={() => onChange(key)}
-          className={`min-h-11 min-w-11 rounded-full px-2 text-[13px] font-semibold min-[400px]:px-3 min-[400px]:text-sm xl:min-h-9 xl:px-4 ${key === theme ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
-        >
-          {short ? (
-            <>
-              <span className="@min-[24rem]/page:hidden">
-                {short}
-              </span>
-              <span className="@max-[24rem]/page:hidden">
-                {label}
-              </span>
-            </>
-          ) : (
-            label
-          )}
-        </button>
-      ))}
+    <div className={`theme-switch absolute right-4 top-46 flex items-center gap-2 xl:bottom-8 xl:right-8 xl:top-auto ${MAP_FOOT} ${className}`}>
+      <GraphicsMenu quality={quality} onQuality={onQuality} />
+      <div data-map-foot role="group" aria-label="Map style" className={`flex gap-1 rounded-full bg-surface p-1 ${RAISED}`}>
+        {THEME_OPTIONS.map(({ key, label, short }) => (
+          <button
+            key={key}
+            type="button"
+            aria-label={short ? label : undefined}
+            aria-pressed={key === theme}
+            onClick={() => onChange(key)}
+            className={`min-h-11 min-w-11 rounded-full px-2 text-[13px] font-semibold min-[400px]:px-3 min-[400px]:text-sm xl:min-h-9 xl:px-4 ${key === theme ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
+          >
+            {short ? (
+              <>
+                <span className="@min-[24rem]/page:hidden">
+                  {short}
+                </span>
+                <span className="@max-[24rem]/page:hidden">
+                  {label}
+                </span>
+              </>
+            ) : (
+              label
+            )}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "./lib/chrome.mjs";
 import { journeyLiveChecks } from "./smoke-journey-live.mjs";
+import { graphicsChecks } from "./smoke-graphics.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
 import { mapSelectChecks } from "./smoke-map-select.mjs";
 import { phoneChecks } from "./smoke-phone.mjs";
@@ -1130,6 +1131,9 @@ try {
 
   // Phones: every control on screen at every width and text size, the inputs' size, and the hidden map at rest (scripts/smoke-phone.mjs).
   await phoneChecks({ browser, base: BASE, check });
+
+  // The graphics tier: its selector, what each tier spends, Auto's start and step down, and the work of a still frame by counts (scripts/smoke-graphics.mjs).
+  await graphicsChecks({ browser, base: BASE, check });
 
   // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/smoke-wide-column.mjs).
   await wideColumnChecks({ browser, base: BASE, check });
