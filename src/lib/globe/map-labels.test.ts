@@ -111,7 +111,7 @@ describe("(b) the roads", () => {
     // The first route is not the one the ref names: the ref stands alone.
     expect(text("road-shields", { ref: "I 75 EXPR;I 85 EXPR", network: "road" })).toBe("I-75 EXPR");
     // A parkway's letters are no number a reader would look for ("FDR", "GSP", "M").
-    for (const ref of ["FDR", "GSP", "M"]) expect(draws("road-shields", { class: "motorway", ref }, 14, "LineString"), ref).toBe(false);
+    for (const ref of ["FDR", "GSP", "M", "HH;NY 9A"]) expect(draws("road-shields", { class: "motorway", ref }, 14, "LineString"), ref).toBe(false);
     expect(text("road-shields", { ref: "M1" })).toBe("M1");
     expect(layout("road-shields")).not.toHaveProperty("icon-image");
   });

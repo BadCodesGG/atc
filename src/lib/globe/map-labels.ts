@@ -154,8 +154,8 @@ const SHIELD: Expr = [
     ["var", "ref"],
   ],
 ];
-/** Whether a road's ref has a number in it: a parkway's letters alone ("FDR", "M") say nothing to a reader. */
-const NUMBERED: Expr = ["any", ...Array.from("0123456789", (d): Expr => ["in", d, ["to-string", ["get", "ref"]]])];
+/** Whether the ref a road is drawn by has a number in it: a parkway's letters alone ("FDR", "M") say nothing to a reader. */
+const NUMBERED: Expr = ["any", ...Array.from("0123456789", (d): Expr => ["in", d, first(["get", "ref"])])];
 
 function roads(p: MapPalette): LayerSpecification[] {
   const names = (zoom: number, classes: readonly string[]): Expr => ["all", [">=", ["zoom"], zoom], oneOf("class", classes)];
