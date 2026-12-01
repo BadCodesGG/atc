@@ -395,8 +395,13 @@ async function ratioChecks({ browser, base, check }) {
   const cdp = await context.newCDPSession(page);
   for (const [dpr, want] of [[1, 1], [2.5, 2], [1.5, 1.5], [3, 2]]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: HEIGHT, deviceScaleFactor: dpr, mobile: true });
-    await sleep(800);
-    const seen = await map();
+    // Within the first frames after: few a second on software GL, so waited for rather than slept through.
+    const end = Date.now() + 15_000;
+    let seen = await map();
+    while (Math.abs(seen - want) >= 0.02 && Date.now() < end) {
+      await sleep(200);
+      seen = await map();
+    }
     check(`... and at ${want}x once the screen is ${dpr}x`, Math.abs(seen - want) < 0.02, `${seen}`);
   }
   await context.close();
