@@ -56,6 +56,10 @@ const choicesOff = () => {
   const off = [];
   const buttons = [...document.querySelectorAll("[role='group'][aria-label='Graphics'] button")];
   if (buttons.length !== 4) off.push(`${buttons.length} choices`);
+  // The menu's foot fades its rows, not the surface behind them: what the menu covers would show through.
+  let surface = buttons[0]?.closest("[role='group']");
+  while (surface && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+  if (surface && getComputedStyle(surface).maskImage !== "none") off.push("the menu's own surface is faded");
   for (const b of buttons) {
     b.scrollIntoView({ block: "nearest" });
     const r = b.getBoundingClientRect();

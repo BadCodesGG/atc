@@ -1413,41 +1413,44 @@ export function MapStyleMenu({ theme, onChange, quality, onQuality, up = false, 
       {open && (
         // In the column at the right edge the menu hangs left from the button; on the map's foot row, right from it.
         // 13.5rem is the time bar and the buttons this opens over; 52 px the header's room above it.
-        <div ref={listRef} id="atc-map-style" data-more-below={moreBelow || undefined} className={`${FADE_BELOW} absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col gap-1 overflow-y-auto rounded-2xl bg-surface p-1 ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-[min(14rem,calc(100vw-2rem))]"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
-          {camera && (
-            <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
-              <p aria-hidden className={MENU_HEADING}>
-                Camera
-              </p>
-              {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
-                const off = !camera.available.includes(key);
-                return (
-                  <button key={key} type="button" aria-pressed={key === camera.camera} disabled={off} onClick={() => choose(() => camera.onChange(key))} className={`${menuOption(key === camera.camera)} disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
-                    {/* A phone has no tooltip for why a view is off, so the reason is in the row. */}
-                    <span className="flex flex-col py-1.5">
-                      <span className={off ? "text-muted" : undefined}>{label}</span>
-                      {off && <span className="text-xs font-normal leading-4 text-muted">{unavailable}</span>}
-                    </span>
-                    {key === camera.camera && CHECK}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div role="group" aria-label="Map style" className={`flex flex-col gap-0.5 ${camera ? "border-t border-hairline pt-1" : ""}`}>
+        <div id="atc-map-style" className={`absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col rounded-2xl bg-surface ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-[min(14rem,calc(100vw-2rem))]"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
+          {/* The rows scroll and fade on their own, so the surface behind them stays whole. */}
+          <div ref={listRef} data-more-below={moreBelow || undefined} className={`flex min-h-0 flex-col gap-1 overflow-y-auto rounded-2xl p-1 ${FADE_BELOW}`}>
             {camera && (
-              <p aria-hidden className={MENU_HEADING}>
-                Map style
-              </p>
+              <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
+                <p aria-hidden className={MENU_HEADING}>
+                  Camera
+                </p>
+                {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
+                  const off = !camera.available.includes(key);
+                  return (
+                    <button key={key} type="button" aria-pressed={key === camera.camera} disabled={off} onClick={() => choose(() => camera.onChange(key))} className={`${menuOption(key === camera.camera)} disabled:cursor-not-allowed disabled:hover:bg-transparent`}>
+                      {/* A phone has no tooltip for why a view is off, so the reason is in the row. */}
+                      <span className="flex flex-col py-1.5">
+                        <span className={off ? "text-muted" : undefined}>{label}</span>
+                        {off && <span className="text-xs font-normal leading-4 text-muted">{unavailable}</span>}
+                      </span>
+                      {key === camera.camera && CHECK}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            {THEME_OPTIONS.map(({ key, label }) => (
-              <button key={key} type="button" aria-pressed={key === theme} onClick={() => choose(() => onChange(key))} className={menuOption(key === theme)}>
-                {label}
-                {key === theme && CHECK}
-              </button>
-            ))}
+            <div role="group" aria-label="Map style" className={`flex flex-col gap-0.5 ${camera ? "border-t border-hairline pt-1" : ""}`}>
+              {camera && (
+                <p aria-hidden className={MENU_HEADING}>
+                  Map style
+                </p>
+              )}
+              {THEME_OPTIONS.map(({ key, label }) => (
+                <button key={key} type="button" aria-pressed={key === theme} onClick={() => choose(() => onChange(key))} className={menuOption(key === theme)}>
+                  {label}
+                  {key === theme && CHECK}
+                </button>
+              ))}
+            </div>
+            <GraphicsChoices quality={quality} onQuality={(choice) => choose(() => onQuality(choice))} className="border-t border-hairline pt-1" />
           </div>
-          <GraphicsChoices quality={quality} onQuality={(choice) => choose(() => onQuality(choice))} className="border-t border-hairline pt-1" />
         </div>
       )}
     </div>
