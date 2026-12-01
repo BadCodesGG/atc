@@ -77,8 +77,15 @@ const OPENERS = {
     filters: "button[aria-label^='Filters']",
     style: "button[aria-label^='Map style']",
   },
+  // A flight selected on the map: its card.
+  flight: {
+    share: "button[aria-label='Share this view']",
+    card: `${CARD} button[aria-expanded] >> visible=true`,
+  },
   journey: {
     share: "button[aria-label='Share this view']",
+    airports: "button[aria-label$='change airport']",
+    filters: "button[aria-label^='Filters']",
     alerts: "button[aria-label^='Alerts']",
     style: "button[aria-label^='Map style']",
   },
@@ -111,6 +118,11 @@ async function sweepOpen(page, openers) {
     const opened = tab ? await page.locator("section[aria-label='Traffic']").first().getAttribute("data-open") : await there.getAttribute("aria-expanded");
     if (opened !== "true") found.push(`${what}: did not open`);
     await look(what);
+    // What folds inside it: the filters' whole lists, the movements' every row.
+    const folds = page.locator("button[aria-expanded='false'] >> visible=true").filter({ hasText: /^(Show|See) |more$/ });
+    for (let i = await folds.count(); i > 0; i--) await folds.first().evaluate((el) => el.click());
+    await sleep(50);
+    await look(`${what}, unfolded`);
     await press(page, selector);
     await sleep(50);
   }
@@ -127,8 +139,8 @@ async function sweepOpen(page, openers) {
 /** Where the World map opens to follow the flight the smokes know in the fixture's sky (lib/en-route.mjs). */
 const JOURNEY_AT = "#map=7/33.6/-84.4";
 
-/** Selects that flight on the map and follows it, its own reads answered here: the Journey's card, its cameras offered. */
-async function startJourney(page) {
+/** Selects that flight on the map and waits for its card, its own reads answered here. */
+async function selectFlight(page) {
   const t0 = Date.now() / 1000;
   await page.route(`**/api/hex/${HEX}`, (route) => {
     const now = Date.now() / 1000;
@@ -141,6 +153,12 @@ async function startJourney(page) {
   // The Diorama's own card is on the page as well, hidden while the map leads.
   const follow = page.locator(`${CARD} button[aria-label='Follow this flight'] >> visible=true`).first();
   await follow.waitFor({ timeout: 20_000 });
+  return follow;
+}
+
+/** Selects the flight and follows it: the Journey's card, its cameras offered. */
+async function startJourney(page) {
+  const follow = await selectFlight(page);
   await follow.evaluate((el) => el.click());
   await page.getByRole("group", { name: "En-route camera" }).waitFor({ timeout: 30_000 });
 }
@@ -153,6 +171,7 @@ async function layoutChecks({ browser, base, check }) {
     const surfaces = [
       ["diorama", `?fixture=1${themed}`, CARD],
       ["map", `?fixture=1${themed}#map=8.5/33.6/-85.4`, "main[data-on-map] [data-radar]"],
+      ["flight", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map] [data-radar]"],
       ["journey", `?fixture=1${themed}${JOURNEY_AT}`, "main[data-on-map] [data-radar]"],
     ];
     for (const [surface, path, ready] of surfaces) {
@@ -162,7 +181,8 @@ async function layoutChecks({ browser, base, check }) {
       await page.goto(`${base}/${path}`);
       await page.locator(ready).first().waitFor({ timeout: 90_000 });
       await sleep(1000);
-      if (surface === "journey") await startJourney(page);
+      if (surface === "flight") await selectFlight(page);
+      else if (surface === "journey") await startJourney(page);
       else if (surface === "map") await press(page, "[data-radar] button");
       for (const size of SIZES) {
         await setSize(page, size);
@@ -203,6 +223,7 @@ async function inputChecks({ browser, base, check }) {
   const cases = [
     ["390x844", { width: 390, height: 844 }, 3],
     ["820x1180", { width: 820, height: 1180 }, 3],
+    ["1279x800", { width: 1279, height: 800 }, 3], // the last width below xl
     ["844x390", { width: 844, height: 390 }, 4], // the short landscape layout has the camera's select as well
   ];
   for (const [name, viewport, count] of cases) {
@@ -213,6 +234,12 @@ async function inputChecks({ browser, base, check }) {
     check(`${name}: every text input and select is 16 px or more, so an iPhone does not zoom in on it`, all.length === count && all.every(([, px]) => px >= 16), JSON.stringify(all));
     await page.close();
   }
+  const map = await browser.newPage({ viewport: { width: 390, height: 844 }, ...PHONE });
+  await map.goto(`${base}/?fixture=1#map=8.5/33.6/-85.4`);
+  await map.locator("main[data-on-map] [data-radar]").waitFor({ timeout: 60_000 });
+  const onMap = await sizes(map);
+  check("the World map at 390x844: every text input and select is 16 px or more", onMap.length >= 3 && onMap.every(([, px]) => px >= 16), JSON.stringify(onMap));
+  await map.close();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(`${base}/?fixture=1`);
   await page.locator(CARD).waitFor({ timeout: 60_000 });
@@ -258,6 +285,11 @@ async function quiet(page, ms = 60_000) {
 
 const opacity = (page, layer = "airports", property = "circle-opacity") => page.evaluate(`${GLOBE}.map.getPaintProperty(${JSON.stringify(layer)}, ${JSON.stringify(property)})`);
 
+/** What the Handover fades, as the map's style has it: the traffic, the airports, their labels, the trails and the risen buildings. */
+const faded = (page) =>
+  page.evaluate(`(() => { const m = ${GLOBE}.map; const at = (l, p) => { const v = m.getPaintProperty(l, p); return Array.isArray(v) ? v[1] : v; }; return [at("aircraft", "icon-opacity"), at("airports", "circle-opacity"), at("airport-labels", "text-opacity"), at("trails-cruise", "line-opacity"), m.getPaintProperty("buildings-3d", "fill-extrusion-opacity")]; })()`);
+const HIDDEN = "[0,0,0,0,0.92]";
+
 async function drawChecks({ browser, base, check }) {
   const page = await browser.newPage({ viewport: { width: 390, height: HEIGHT }, ...PHONE });
   await page.addInitScript(COUNT_DRAWS);
@@ -274,9 +306,14 @@ async function drawChecks({ browser, base, check }) {
   await page.locator("#atc-map-style button", { hasText: "Dark" }).evaluate((el) => el.click());
   await page.locator("main[data-theme='dark']").waitFor();
   await waitForTruthy(page, `!!${GLOBE} && ${GLOBE}.map.getPaintProperty("airports", "circle-opacity") === 0`, 20_000).catch(() => {});
-  check("a theme change under the Diorama: the markers are hidden again", (await opacity(page)) === 0, `opacity ${await opacity(page)}`);
   seen = await quiet(page);
-  check("... and the map comes back to rest", seen.draws === 0, JSON.stringify(seen));
+  check("a theme change under the Diorama: the map comes back to rest", seen.draws === 0, JSON.stringify(seen));
+  check("... all it fades hidden again", JSON.stringify(await faded(page)) === HIDDEN, JSON.stringify(await faded(page)));
+
+  // Lines learned meanwhile wait for the map to show.
+  await page.evaluate(`${GLOBE}.addRoutes({ SMOKE1: [...${GLOBE}.routes.values()][0] })`);
+  seen = await drawsOver(page, 2000);
+  check("a route learned under the Diorama: the map draws nothing for it yet", seen.draws === 0 && (await page.evaluate(`${GLOBE}.owed.arcs`)), JSON.stringify(seen));
 
   // A style rebuilt from scratch, as after a lost WebGL context, has its markers at full strength too.
   await page.evaluate(`(() => { const m = ${GLOBE}.map; const s = m.getStyle(); for (const l of s.layers) if (l.id === "airports") l.paint["circle-opacity"] = 1; m.setStyle(s, { diff: false }); })()`);
@@ -310,10 +347,12 @@ async function drawChecks({ browser, base, check }) {
   }
   const led = await drawsOver(page, 2000);
   check("the Handover to the World map: it draws, its markers at full strength", led.draws > 0 && (await opacity(page)) === 1, `opacity ${await opacity(page)}, ${JSON.stringify(led)}`);
+  check("... and the route learned under the Diorama is drawn", !(await page.evaluate(`${GLOBE}.owed.arcs`)));
   await press(page, "button[aria-label^='Map style']");
   await page.locator("#atc-map-style button", { hasText: "Light" }).evaluate((el) => el.click());
   await sleep(2000);
-  check("a theme change on the World map: its markers stay at full strength", (await opacity(page)) === 1, `opacity ${await opacity(page)}`);
+  // `reveal` is -1 from the style's load until the reveal is set on it: full strength alone is also what a fresh style has.
+  check("a theme change on the World map: its markers stay at full strength, the reveal set again", (await opacity(page)) === 1 && (await page.evaluate(`${GLOBE}.reveal`)) === 0, `opacity ${await opacity(page)}`);
   await press(page, "button[aria-label='Reset view']");
   await page.locator("main:not([data-on-map])").waitFor({ timeout: 60_000 });
   seen = await quiet(page);
@@ -327,7 +366,10 @@ async function drawChecks({ browser, base, check }) {
   await journey.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
   await startJourney(journey);
   await waitForTruthy(journey, `!!${GLOBE} && ${GLOBE}.map.getPaintProperty("journey-aircraft", "icon-opacity") === 1`, 60_000).catch(() => {});
+  const centre = () => journey.evaluate(`${GLOBE}.map.getCenter().lng`);
+  const from = await centre();
   const flown = await drawsOver(journey, 2000);
+  check("a Journey on the map: the camera goes with its flight", (await centre()) !== from, `${from}`);
   check("a Journey on the map: it draws, its flight at full strength", flown.draws > 0 && (await opacity(journey, "journey-aircraft", "icon-opacity")) === 1, `${await opacity(journey, "journey-aircraft", "icon-opacity")}, ${JSON.stringify(flown)}`);
   await journey.close();
 }

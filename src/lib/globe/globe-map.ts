@@ -163,6 +163,8 @@ export class GlobeMap {
   private rise = -1;
   /** The camera `follow` last asked the map for, and the one the map made of it (its own limits can move it). */
   private followed: { asked: MapCamera; made: MapCamera } | null = null;
+  /** Lines learned while the map is hidden, which would repaint it: drawn when it next shows (drawOwed). */
+  private readonly owed = { procedure: false, arcs: false };
   private counts: Counts = {};
   private readonly routes = new Map<string, FlightRoute>();
   /**
@@ -724,7 +726,8 @@ export class GlobeMap {
    */
   setProcedure(path: Parameters<typeof procedureFeatures>[0], origin: Origin, owner: string | null = null): void {
     this.procedureOf = { path, origin, owner };
-    this.drawProcedure();
+    this.owed.procedure = !this.active;
+    if (this.active) this.drawProcedure();
   }
 
   /** The procedure, drawn as the selected flight's path when it belongs to the flight selected on the map, and as a line of its own state's colour otherwise. */
@@ -740,12 +743,17 @@ export class GlobeMap {
     const cam = orbitToMap(view, this.airport, this.lens);
     // Already there, and left there: a jump to the camera it has would repaint the map all the same. The address is
     // still looked after, as the move it would have made did.
-    if (this.followed && !this.map.isMoving() && sameCamera(cam, this.followed.asked) && sameCamera(this.camera, this.followed.made)) {
+    if (this.atFollowed(cam)) {
       this.writeAddress();
       return;
     }
     this.jump({ center: [cam.lng, cam.lat], zoom: cam.zoom, bearing: cam.bearing, pitch: cam.pitch });
     this.followed = { asked: cam, made: this.camera };
+  }
+
+  /** Whether the map is at rest where `follow` last put it, asked for this camera. */
+  private atFollowed(cam: MapCamera): boolean {
+    return !!this.followed && !this.map.isMoving() && sameCamera(cam, this.followed.asked) && sameCamera(this.camera, this.followed.made);
   }
 
   /** The view buttons, while the map leads: in (factor below 1) or out about the centre, and turning. */
@@ -788,7 +796,16 @@ export class GlobeMap {
       this.routes.set(callsign, route);
       added = true;
     }
-    if (added) this.draw();
+    if (!added) return;
+    if (this.active) this.draw();
+    else this.owed.arcs = true;
+  }
+
+  /** What was learned while the map was hidden (owed). */
+  private drawOwed(): void {
+    if (this.owed.procedure) this.drawProcedure();
+    if (this.owed.arcs) this.draw();
+    this.owed.procedure = this.owed.arcs = false;
   }
 
   /**
@@ -801,6 +818,7 @@ export class GlobeMap {
     const wasActive = this.active;
     this.active = reveal < 1;
     if (this.active && !wasActive) {
+      this.drawOwed();
       void this.loadRegion();
       void this.loadCounts();
     }

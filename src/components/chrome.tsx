@@ -204,6 +204,10 @@ export function WeatherReadout({ metar }: { metar: Metar | null }) {
 /** A card's badge and Follow button on a page narrower than 20rem: no larger than the width has room for, so they leave the callsign some. */
 const NARROW_PILL = "@max-[20rem]/page:px-[8px] @max-[20rem]/page:text-[length:min(0.75rem,4vw)]";
 
+/** A flight card's callsign and the row it heads, on the flight's own card and its Journey's. */
+const CARD_TITLE = "truncate text-lg font-bold tracking-[-0.01em] @max-[20rem]/page:text-[length:min(1.125rem,5vw)] xl:text-xl roomy:text-2xl";
+const CARD_HEAD = "flex items-start justify-between gap-3 @max-[20rem]/page:gap-[6px]";
+
 interface FlightCardProps {
   card: FlightCardData | null;
   /** The published procedure its drawn approach or climb-out follows, cited: "Approach: ILS RWY 8L, from FAA CIFP cycle 2610". */
@@ -282,9 +286,9 @@ export function FlightCard({ card, procedure = null, here, status, following, on
       className="pointer-events-auto relative flex shrink-0 flex-col gap-2 rounded-2xl bg-surface px-4 py-3.5 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] max-xl:order-last max-xl:mt-auto cramped:group-has-[[data-open=true]]/side:hidden max-xl:group-has-[[data-open=true]_[data-expanded]]/side:hidden xl:p-4 roomy:gap-3 roomy:p-5"
     >
       {open && <CardPhoto key={card.id} hex={card.id} />}
-      <div className="flex items-start justify-between gap-3 @max-[20rem]/page:gap-[6px]">
+      <div className={CARD_HEAD}>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate text-lg font-bold tracking-[-0.01em] @max-[20rem]/page:text-[length:min(1.125rem,5vw)] xl:text-xl roomy:text-2xl">{card.callsign}</h2>
+          <h2 className={CARD_TITLE}>{card.callsign}</h2>
           {operator && (
             <p title={operator} className="line-clamp-2 text-[13px] text-muted xl:text-sm">
               {card.operator}
@@ -447,7 +451,7 @@ const EN_ROUTE_LABELS: Record<EnRouteCamera, string> = { map: "Map", chase: "Cha
  */
 export function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
   return (
-    <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col gap-1 self-start rounded-2xl bg-well p-1 @max-[22.5rem]/page:-mx-2 @max-[22.5rem]/page:gap-0 @max-[22.5rem]/page:p-[2px] @max-[20rem]/page:-mx-3">
+    <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col gap-1 self-start rounded-2xl bg-well p-1 @max-[23rem]/page:-mx-2 @max-[23rem]/page:gap-0 @max-[23rem]/page:p-[2px] @max-[20rem]/page:-mx-3">
       {cameras.map((key) => (
         <button
           key={key}
@@ -456,7 +460,7 @@ export function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCa
           aria-keyshortcuts={enRouteShortcut(key)}
           title={`${EN_ROUTE_LABELS[key]} (${enRouteShortcut(key)})`}
           onClick={() => onChange(key)}
-          className={`min-h-11 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold outline-none focus-visible:relative focus-visible:z-10 focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)] max-xl:min-w-[44px] @max-[22.5rem]/page:px-[6px] @max-[22.5rem]/page:text-[length:min(0.8125rem,4vw)] @max-[20rem]/page:px-[4px] xl:min-h-8 xl:px-1.5 xl:text-[13px] ${key === camera ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
+          className={`min-h-11 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold outline-none focus-visible:relative focus-visible:z-10 focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)] max-xl:min-w-[44px] @max-[23rem]/page:px-[6px] @max-[23rem]/page:text-[length:min(0.8125rem,4vw)] @max-[20rem]/page:px-[4px] xl:min-h-8 xl:px-1.5 xl:text-[13px] ${key === camera ? "bg-accent text-on-accent" : "bg-transparent text-ink-2"}`}
         >
           {EN_ROUTE_LABELS[key]}
         </button>
@@ -501,9 +505,9 @@ export function JourneyCard({
       aria-label={`Followed flight ${journey.callsign}`}
       className="pointer-events-auto flex shrink-0 flex-col gap-2 rounded-2xl bg-surface px-4 py-3.5 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:p-4 roomy:gap-3 roomy:p-5"
     >
-      <div className="flex items-start justify-between gap-3 @max-[20rem]/page:gap-[6px]">
+      <div className={CARD_HEAD}>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate text-lg font-bold tracking-[-0.01em] @max-[20rem]/page:text-[length:min(1.125rem,5vw)] xl:text-xl roomy:text-2xl">{journey.callsign}</h2>
+          <h2 className={CARD_TITLE}>{journey.callsign}</h2>
           {journey.operator && (
             <p title={journey.operator} className="line-clamp-2 text-[13px] text-muted xl:text-sm">
               {journey.operator}
@@ -1191,8 +1195,7 @@ export function useTrafficReadout(heard: boolean, tracked: number): TrafficReado
 }
 
 function LiveButton({ live, onLive, className, channel }: { live: boolean; onLive?: () => void; className: string; channel: FeedChannel }) {
-  const { state, label } = liveDot(useFeedStatus(channel), !live);
-  const [name, age] = label.split(" · ");
+  const { state, label, age } = liveDot(useFeedStatus(channel), !live);
   // Pressed, the chip is the live colour only while the feed is current: a late or offline label in green would contradict its dot.
   const pressed = state === "fresh" ? "bg-chip text-chip-ink" : "bg-selected text-ink";
   return (
@@ -1201,7 +1204,7 @@ function LiveButton({ live, onLive, className, channel }: { live: boolean; onLiv
         <span aria-hidden className="live-dot size-[7px] shrink-0 rounded-full" />
         {/* With no room beside it, a late feed's age goes under LIVE, where the bar has the height for it. */}
         <span aria-hidden className={`whitespace-nowrap tabular-nums ${age ? "@max-[23rem]/page:flex @max-[23rem]/page:flex-col @max-[23rem]/page:leading-tight" : ""}`}>
-          {name}
+          {age ? "LIVE" : label}
           {age && <span className="@max-[23rem]/page:hidden"> · </span>}
           {age && <span>{age}</span>}
         </span>
@@ -1351,6 +1354,7 @@ export function MapStyleMenu({ theme, onChange, up = false, camera }: { theme: T
       </button>
       {open && (
         // In the column at the right edge the menu hangs left from the button; on the map's foot row, right from it.
+        // 13.5rem is the time bar and the buttons this opens over; 52 px the header's room above it.
         <div id="atc-map-style" className={`absolute z-50 flex max-h-[calc(100dvh-13.5rem-52px)] flex-col gap-1 overflow-y-auto rounded-2xl bg-surface p-1 ${camera ? "right-0 w-[min(14rem,calc(100vw-2rem))]" : "left-0 w-36"} ${up ? "bottom-full mb-2" : "top-full mt-2"} ${RAISED}`}>
           {camera && (
             <div role="group" aria-label="Camera" className="flex flex-col gap-0.5">
