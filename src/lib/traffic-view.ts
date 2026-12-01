@@ -46,6 +46,8 @@ export interface TrafficEntry {
   aircraft: TrackedAircraft;
   situation: Situation;
   scene: SceneAircraft;
+  /** The card's route and direction, for what reads them of every aircraft every frame without writing its card. */
+  ends: Pick<FlightCard, "route" | "direction">;
   card: FlightCard;
 }
 
@@ -79,6 +81,17 @@ function drawn(a: TrackedAircraft): { model: SceneAircraft["model"]; size: numbe
 interface LastPlace {
   place: Place;
   firstSeenThere: boolean;
+}
+
+/** What an aircraft's situation and card are read from. The tracker gives a new object each frame, the same in all of these for one standing still. */
+const READ_FROM = ["x", "y", "altitudeFt", "headingDeg", "headingKnown", "groundSpeedKt", "onGround", "verticalRateFpm", "category", "typeCode", "callsign", "registration"] as const satisfies readonly (keyof TrackedAircraft)[];
+
+/** An aircraft as last read, kept for as long as the next frame brings the same again. */
+interface LastRead {
+  aircraft: TrackedAircraft;
+  before: FlightState | undefined;
+  situation: Situation;
+  card: { route: FlightRoute | null; place: LastPlace | undefined; built: FlightCard } | null;
 }
 
 /**
@@ -143,6 +156,10 @@ export class TrafficView {
   private readonly pavement: Pavement;
   /** Each ground aircraft's current offset onto the pavement, metres east and north. */
   private readonly snaps = new Map<string, { dx: number; dy: number }>();
+  /** Where on the pavement each ground aircraft's reported position was found to belong. */
+  private readonly offsets = new Map<string, { x: number; y: number; offset: [number, number] }>();
+  /** Each aircraft as last read. */
+  private readonly reads = new Map<string, LastRead>();
   /** The gate or stand each aircraft was last seen parked at. */
   private readonly places = new Map<string, LastPlace>();
   /** Routes by callsign, as the feed has sent them; kept when a later answer leaves one out. */
@@ -171,6 +188,8 @@ export class TrafficView {
     this.previous.clear();
     this.guessed.clear();
     this.snaps.clear();
+    this.offsets.clear();
+    this.reads.clear();
     this.places.clear();
   }
 
@@ -184,24 +203,32 @@ export class TrafficView {
       if (snap.dx || snap.dy) a = { ...a, x: a.x + snap.dx, y: a.y + snap.dy };
       if (!a.headingKnown && a.onGround) a = { ...a, headingDeg: this.guess(a) };
       const before = this.previous.get(a.id);
-      const situation = assess(a, this.ctx, before);
+      const last = this.reads.get(a.id);
+      const same = last !== undefined && last.before === before && READ_FROM.every((k) => last.aircraft[k] === a[k]);
+      const read: LastRead = same ? last : { aircraft: a, before, situation: assess(a, this.ctx, before), card: null };
+      if (!same) this.reads.set(a.id, read);
+      const { situation } = read;
       this.previous.set(a.id, situation.state);
       if (situation.place) {
         const last = this.places.get(a.id);
-        const same = last && last.place.kind === situation.place.kind && last.place.ref === situation.place.ref;
-        this.places.set(a.id, { place: situation.place, firstSeenThere: before === undefined || (!!same && last.firstSeenThere) });
+        const there = last && last.place.kind === situation.place.kind && last.place.ref === situation.place.ref;
+        const firstSeenThere = before === undefined || (!!there && last.firstSeenThere);
+        if (!there || last.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
       }
       const speedMps = (a.groundSpeedKt ?? 0) * KNOTS;
       const route = (a.callsign && this.routes.get(a.callsign)) || null;
       const lastPlace = this.places.get(a.id);
       const here = this.here;
-      let built: FlightCard | null = null;
       entries.push({
         aircraft: a,
         situation,
-        // Built when read: the page reads a few cards four times a second, not every card every frame.
+        get ends() {
+          return { route, direction: directionOf(route, situation.state, here) };
+        },
+        // Written when read, and once: the page reads a few cards four times a second, not every card every frame.
         get card() {
-          return (built ??= card(a, situation, route, here, lastPlace));
+          if (read.card?.route !== route || read.card.place !== lastPlace) read.card = { route, place: lastPlace, built: card(a, situation, route, here, lastPlace) };
+          return read.card.built;
         },
         scene: {
           id: a.id,
@@ -222,6 +249,8 @@ export class TrafficView {
     for (const id of this.guessed.keys()) if (!seen.has(id)) this.guessed.delete(id);
     for (const id of this.snaps.keys()) if (!seen.has(id)) this.snaps.delete(id);
     for (const id of this.places.keys()) if (!seen.has(id)) this.places.delete(id);
+    for (const id of this.offsets.keys()) if (!seen.has(id)) this.offsets.delete(id);
+    for (const id of this.reads.keys()) if (!seen.has(id)) this.reads.delete(id);
     const featured = pickFeatured(entries.map((e) => ({ x: e.aircraft.x, y: e.aircraft.y, situation: e.situation, entry: e })))?.entry ?? null;
     return { entries, counts: countTraffic(entries.map((e) => ({ onGround: e.aircraft.onGround, situation: e.situation }))), featured };
   }
@@ -231,11 +260,20 @@ export class TrafficView {
    * leave a ground aircraft on the grass. Eased from frame to frame, except on first sight.
    */
   private snap(a: TrackedAircraft): { dx: number; dy: number } {
-    const [dx, dy] = a.onGround ? this.pavement.offset(a.x, a.y) : [0, 0];
+    const [dx, dy] = a.onGround ? this.offset(a) : [0, 0];
     const previous = this.snaps.get(a.id);
     const next = previous ? { dx: previous.dx + (dx - previous.dx) * SNAP_EASE, dy: previous.dy + (dy - previous.dy) * SNAP_EASE } : { dx, dy };
     this.snaps.set(a.id, next);
     return next;
+  }
+
+  /** How far off the pavement its reported position is, found once for each position. */
+  private offset({ id, x, y }: TrackedAircraft): [number, number] {
+    const last = this.offsets.get(id);
+    if (last && last.x === x && last.y === y) return last.offset;
+    const offset = this.pavement.offset(x, y);
+    this.offsets.set(id, { x, y, offset });
+    return offset;
   }
 
   private guess(a: TrackedAircraft): number {
