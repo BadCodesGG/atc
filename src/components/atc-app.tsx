@@ -9,7 +9,9 @@ import type { NasStatus } from "@/lib/faa-status";
 import { AIRPORTS, type Airport, airportByCode, zoneAbbreviation } from "@/lib/airports";
 import type { GlobeMap } from "@/lib/globe/globe-map";
 import { AIRCRAFT_GLYPH, BEACON_RADIUS_PX, GLYPH_BOX, GLYPH_PX } from "@/lib/globe/aircraft-glyph";
-import { groundView, liftView, mapHashCamera, orbitToMap, withoutBadMapHash } from "@/lib/globe/camera";
+import { FrameCap, type GraphicsChoice, type GraphicsState } from "@/lib/graphics";
+import { groundView, liftView, orbitToMap } from "@/lib/globe/camera";
+import { MapStart, openingHash } from "@/lib/globe/map-start";
 import { journeyIconSize, PALETTES } from "@/lib/globe/map-style";
 import { EN_ROUTE_OFFERED, type EnRouteCamera, enRouteKey } from "@/lib/globe/en-route";
 import { arrivalCamera, enRouteOffered, enRouteShare, mapCamera, shareReach } from "@/lib/globe/en-route-journey";
@@ -41,6 +43,7 @@ import type { FlightCard as FlightCardData, TrafficEntry, TrafficView } from "@/
 import type { OpsView, PathPulse } from "@/lib/path-pulse";
 import { CameraMenu, CameraSwitch, COLUMN_BESIDE, ColumnPanel, Counts, DataCredit, ESTIMATES_NOTE, FLIGHT_CARD, FlightCard, Header, JourneyCard, Legend, MapStyleMenu, PHONE, RadarToggle, Search, SideColumn, STACKED, ThemeSwitch, TimeBar, type TimeBarReplay, useMedia, useTrafficReadout, ViewControls, WeatherReadout, WIDE } from "./chrome";
 import { FilterControl } from "./filter-control";
+import { graphics, useGraphics } from "./use-graphics";
 import { isTypingTarget } from "./search-box";
 import { ShareControl } from "./share-control";
 import { quietArrival } from "@/lib/journey-arrival";
@@ -149,6 +152,14 @@ interface Lead {
 
 /** The world map, which outlives every airport's diorama: the page owns it and hands it to each one. */
 interface World {
+  /** The map's start: made due once the model is drawn or will not be, and what needs the map before it is there waits in it. */
+  mapStart: MapStart;
+  /** The map could not be made: nothing is offered that needs it. */
+  mapFailed: boolean;
+  /** Hands the map the routes read for the flights at a built airport; kept for it while it is not made. */
+  addMapRoutes: (routes: Record<string, FlightRoute> | undefined) => void;
+  /** The graphics choice, and the tier it comes to. */
+  quality: GraphicsState;
   globeRef: RefObject<GlobeMap | null>;
   leadRef: RefObject<Lead>;
   mapRef: RefObject<HTMLDivElement | null>;
@@ -340,6 +351,20 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const [onMap, setOnMap] = useState(false);
   const [mapFlight, setMapFlight] = useState<MapFlight | null>(null);
   const [globeReady, setGlobeReady] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [mapStart] = useState(() => new MapStart());
+  // At the latest: a model slow to come, or that cannot, does not keep the map.
+  useEffect(() => {
+    const timer = window.setTimeout(mapStart.makeDue, MAP_DUE_MS);
+    return () => window.clearTimeout(timer);
+  }, [mapStart]);
+  /** Every route handed over, for the map when it is made. */
+  const mapRoutesRef = useRef<Record<string, FlightRoute>>({});
+  const addMapRoutes = useCallback((routes: Record<string, FlightRoute> | undefined) => {
+    Object.assign(mapRoutesRef.current, routes);
+    globeRef.current?.addRoutes(routes);
+  }, []);
+  const quality = useGraphics();
   const mapCardRef = useRef<HTMLDivElement>(null);
   const journeyCardRef = useRef<HTMLDivElement>(null);
   /** The theme and airport for the map, which is made once, outside React's render. */
@@ -511,24 +536,49 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   // that names a map view (`#map=`) opens on the map; otherwise the page opens on the diorama.
   useEffect(() => {
     const container = mapRef.current;
-    if (!hasWebGL2 || !container) return;
+    if (!hasWebGL2 || !container) {
+      mapStart.settle();
+      return;
+    }
     let stopped = false;
+    // Before anything else, and whenever the address is edited until the map is made: a #map= with a part that is
+    // not a finite number (a hidden tab once wrote NaN there) is dropped at once, not once the map is there, and one
+    // that names a view has the map made at once. With no state of the caller's own the router takes the new address
+    // as its own (and adds its state): passed its state, it would write the dropped hash back at its next refresh. It
+    // listens from an effect of its own, after this one: hence the microtask.
+    const readHash = () => {
+      const { pathname, search, hash } = window.location;
+      const opening = openingHash(hash);
+      if (opening.hash !== hash) window.history.replaceState(null, "", `${pathname}${search}${opening.hash}`);
+      if (opening.named) mapStart.makeDue();
+      return opening.named;
+    };
+    queueMicrotask(() => stopped || readHash());
+    window.addEventListener("hashchange", readHash);
+    let settleTimer = 0;
     let globe: GlobeMap | null = null;
+    let loadTimer = 0;
     (async () => {
+      // With the diorama leading, the map's code is not fetched, nor the map made, until the model is drawn:
+      // it is a third of the page's script, and nothing of it shows before then.
+      await mapStart.due;
+      if (stopped) return;
       const { GlobeMap } = await import("@/lib/globe/globe-map");
       if (stopped) return;
       const params = new URLSearchParams(window.location.search);
       const fixture = params.has("fixture");
       // The map's LIVE dot: a fixture's as the diorama's; live, held current until the map reads aircraft.
       startFeed(Date.now(), fixture ? fixtureFeed(params.get("feed")) : { hold: true }, "map");
-      // Read before the map starts: it writes its own view into the address straight away. A #map= with
-      // a part that is not a finite number (a hidden tab once wrote NaN there) is dropped, not opened on.
-      const hash = withoutBadMapHash(window.location.hash);
-      if (hash !== window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
-      const named = mapHashCamera(hash) !== null;
+      // Read before the map starts: it writes its own view into the address straight away, and from here listens to it itself.
+      const named = readHash();
+      window.removeEventListener("hashchange", readHash);
       // `?fps=hold` keeps a 3D camera on software GL, which the smokes draw with at a few frames a second.
-      globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold" });
+      globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold", pixelCap: () => graphics().settings.pixelRatio });
       globeRef.current = globe;
+      graphics().setBusy("map", true);
+      const loaded = () => graphics().setBusy("map", false);
+      globe.onceIdle(loaded);
+      loadTimer = window.setTimeout(loaded, MAP_LOAD_MS);
       // The 3D view gave way to Map by itself: the card says so for a while, and shows Map picked.
       globe.setEnRouteFallback((notice) => fallbackRef.current(notice));
       setGlobeReady(true);
@@ -541,6 +591,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
           })
           .catch((error: unknown) => console.error("atc: the map's sky failed to start", error));
       }
+      globe.addRoutes(mapRoutesRef.current);
       globe.setFilters(filtersRef.current);
       globe.setSelectionListener(setMapFlight);
       globe.setCardRect(() => mapCardRef.current?.querySelector(FLIGHT_CARD)?.getBoundingClientRect() ?? null);
@@ -563,14 +614,31 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
         setOnMap(true);
         container.style.visibility = "visible";
       }
-    })().catch((error: unknown) => console.error("atc: map failed to start", error));
+      // The Diorama's next frame puts the map on its camera and settles it (handOver); with none drawn, this does.
+      settleTimer = window.setTimeout(() => mapStart.settle(), MAP_SETTLE_MS);
+    })().catch((error: unknown) => {
+      console.error("atc: map failed to start", error);
+      if (stopped) return;
+      if (!globeRef.current) setMapFailed(true);
+      mapStart.settle();
+    });
     return () => {
       stopped = true;
+      window.removeEventListener("hashchange", readHash);
+      window.clearTimeout(settleTimer);
+      mapStart.unsettle();
       if (globeRef.current === globe) globeRef.current = null;
       setGlobeReady(false);
+      window.clearTimeout(loadTimer);
+      graphics().setBusy("map", false);
       globe?.dispose();
     };
-  }, [hasWebGL2, sky]);
+  }, [hasWebGL2, sky, mapStart]);
+
+  // The frames are judged afresh wherever what they draw changes: the map made, another theme, another camera.
+  useEffect(() => {
+    graphics().restart();
+  }, [theme, globeReady, onMap, enRoute]);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -590,8 +658,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const radar = useRadar();
   const radarFrame = radar.frame;
   useEffect(() => {
-    globeRef.current?.setRadar(radarFrame);
-  }, [radarFrame]);
+    if (globeReady) globeRef.current?.setRadar(radarFrame);
+  }, [radarFrame, globeReady]);
 
   const chooseTheme = (next: ThemeKey) => {
     setTheme(next);
@@ -636,7 +704,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     setSwitched(true);
   };
 
-  const world: World = { globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, globeReady, mapCardRef, journeyCardRef, enRoute, chooseEnRoute, enRouteNotice };
+  const world: World = { mapStart, mapFailed, addMapRoutes, quality, globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, globeReady, mapCardRef, journeyCardRef, enRoute, chooseEnRoute, enRouteNotice };
   return (
     <main data-theme={theme} data-on-map={onMap || undefined} className="@container/page relative h-dvh w-full overflow-clip bg-paper font-sans text-ink">
       {/* The world map, under the diorama; shown once the page knows which of the two leads. MapLibre's
@@ -650,6 +718,20 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     </main>
   );
 }
+
+/** The map is made this long after the page at the latest, ms, whether or not the model is drawn by then. */
+const MAP_DUE_MS = 6000;
+/** And otherwise this long after the model is, ms. */
+const MAP_AFTER_MS = 500;
+/** The map's own start (its style, its first tiles) is given this long at the most before the frames are judged, ms. */
+const MAP_LOAD_MS = 10_000;
+
+/** A map made while no Diorama is drawn to settle it (MapStart) is taken as settled after this, ms. */
+const MAP_SETTLE_MS = 1000;
+/** A pick of another airport made before the map is there waits for it this long at the most, ms, then switches without the flight. */
+const PICK_WAIT_MS = 3000;
+
+const chooseQuality = (choice: GraphicsChoice) => graphics().choose(choice);
 
 interface ViewerProps {
   airport: Airport;
@@ -705,6 +787,14 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   /** Set when the selection changes outside the frame loop, so the chrome catches up on the next frame. */
   const refreshRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const { mapStart, addMapRoutes, quality } = world;
+  useEffect(() => {
+    graphics().setBusy("model", status === "loading");
+    if (status === "loading") return;
+    // Once the first frames and the flight card are on the screen, not among them.
+    const timer = window.setTimeout(mapStart.makeDue, MAP_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, mapStart]);
   const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null });
   /** The filters, read by the frame loop; a change of them has the chrome catch up on the next frame. */
   const filtersRef = useRef(filters);
@@ -868,9 +958,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     });
   };
 
-  // The map can take the camera for a flight the search found: made, and either leading already or with
-  // the diorama there to hand over from (toMap). The search offers "Follow on map" on this.
-  const mapFollows = globeReady && (onMap || status === "ready");
+  // The map can take the camera for a flight the search found: leading already, or with the diorama there to hand
+  // over from (toMap), made or still to be (MapStart). The search offers "Follow on map" on this.
+  const mapFollows = onMap ? globeReady : status === "ready" && !world.mapFailed;
   /**
    * A flight the search found anywhere, out of range of a built airport: the map takes the camera (as a
    * pick of another airport has it), flies to the flight and selects it once its traffic shows it; the
@@ -878,7 +968,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
    */
   const soughtRef = useRef<FlightIdentity | null>(null);
   const soughtTimerRef = useRef(0);
-  const followOnMap = (flight: FlightAnswer, summary: RemoteSummary) => {
+  const followOnMap = (flight: FlightAnswer, summary: RemoteSummary) => mapStart.whenSettled(() => {
     const globe = globeRef.current;
     // As toMap needs: with the diorama leading, its scene to hand the camera over from.
     if (!globe || !mapFollows || (leadRef.current.by === "scene" && !sceneRef.current)) return;
@@ -892,7 +982,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     soughtTimerRef.current = window.setTimeout(() => {
       if (soughtRef.current === sought) soughtRef.current = null;
     }, FOUND_WAIT_MS);
-  };
+  });
   useEffect(() => () => window.clearTimeout(soughtTimerRef.current), []);
   // Every render, as actionsRef is kept: followMapFlight is made anew each render.
   useEffect(() => {
@@ -1021,7 +1111,14 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   /** Whether a zoom out by `factor` goes past the farthest the diorama goes, and so to the map. */
   const outToMap = (factor: number) => {
     const scene = sceneRef.current;
-    return !!scene && !!globeRef.current && factor > 1 && !followRef.current && scene.currentView.distance >= scene.bounds.maxDistance * 0.999;
+    return !!scene && !world.mapFailed && factor > 1 && !followRef.current && scene.currentView.distance >= scene.bounds.maxDistance * 0.999;
+  };
+  /** Out to the map, once it is there; not when the reader has moved off the farthest view by then. A wheel's stream of these takes nobody else's place. */
+  const zoomOut = (factor: number) => {
+    if (mapStart.waiting) return;
+    mapStart.whenSettled(() => {
+      if (leadRef.current.by === "scene" && outToMap(factor)) toMap();
+    });
   };
   /** From the map, down into this airport's framed view, as Reset view does there. False when the map does not lead. */
   const landHere = (): boolean => {
@@ -1048,8 +1145,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       landHere();
       return;
     }
-    if (leadRef.current.by === "scene") toMap();
-    onAirport(code, flight, "pick");
+    mapStart.whenSettled(() => {
+      if (leadRef.current.by === "scene") toMap();
+      onAirport(code, flight, "pick");
+    }, PICK_WAIT_MS);
   };
   // /globe
   /** The view buttons and keys: in a mode they look around in it; on the map they move the map; zooming out past the diorama's farthest hands over to the map. */
@@ -1057,7 +1156,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     if (lookInMode(lookKey({ kind: "zoom", factor }))) return;
     const globe = mapLeading();
     if (globe) globe.zoomBy(factor);
-    else if (outToMap(factor)) toMap();
+    else if (outToMap(factor)) zoomOut(factor);
     else nudge((v) => (sceneRef.current ? zoom(v, factor, sceneRef.current.bounds) : v));
   };
   const turnBy = (deg: number, tilt = 0) => {
@@ -1107,6 +1206,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   /** The followed flight has climbed out of the diorama: the map takes the camera, aimed at it, from here. */
   const journeyOut = (now: number) => {
     const scene = sceneRef.current;
+    // Asked for again each frame until the map is there.
+    if (!globeRef.current) mapStart.makeDue();
     if (!scene || !globeRef.current) return;
     leaveCamera();
     traffic?.replay.goLive();
@@ -1116,9 +1217,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     refreshRef.current = true;
   };
   // /journey
-  const actionsRef = useRef({ toMap, mapLeading, outToMap, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera });
+  const actionsRef = useRef({ mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera });
   useEffect(() => {
-    actionsRef.current = { toMap, mapLeading, outToMap, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera };
+    actionsRef.current = { mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera };
   });
   // /globe
 
@@ -1218,7 +1319,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         view.addRoutes(routes);
         replayView.addRoutes(routes);
         // The routes flown from the built airports are the world map's network at country scale.
-        globeRef.current?.addRoutes(routes);
+        addMapRoutes(routes);
       };
       // /replay
       let clock: () => number;
@@ -1322,7 +1423,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       stopPoll();
       window.clearTimeout(heardTimer);
     };
-  }, [hasWebGL2, airport, globeRef, leadRef, source, sky, journeyRef, feedAlerts, viewAlerts]);
+  }, [hasWebGL2, airport, globeRef, leadRef, source, sky, journeyRef, feedAlerts, viewAlerts, addMapRoutes]);
 
   // The FAA's delay programs, airport-wide. The fixture has none, so its cards say so.
   useEffect(() => {
@@ -1422,7 +1523,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       const { map, view, clock, replay, replayView } = traffic;
       const sceneTheme = THEMES[theme];
       const clockFormat = clockFormatFor(airport);
-      const scene = new AirportScene(host, map, sceneTheme);
+      const scene = new AirportScene(host, map, sceneTheme, graphics().settings);
+      const unsubscribe = graphics().subscribe(() => scene.setTier(graphics().settings));
+      const cap = new FrameCap();
       sceneRef.current = scene;
 
       // Labels pinned to the model, as DOM so they stay crisp and in the page's typeface. A halo in the
@@ -1672,6 +1775,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           globe.follow(groundView(scene.currentView));
           mapLayer.style.visibility = "visible";
         }
+        mapStart.settle();
         return true;
       };
       // /globe
@@ -1680,6 +1784,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         // React clears the refs when this airport's page goes (a landing on another airport) and runs this
         // effect's cleanup a little later: a frame in between has nothing to draw into.
         if (!stageRef.current || !tagRef.current || !leaderRef.current || !beaconRef.current) return;
+        // While the map leads, its frames carry the journey and the Handover: none is left out.
+        if (leadRef.current.by === "scene" && !cap.due(now, graphics().settings.fps)) return;
         hazeReach = 1;
         const time = clock();
         // replay
@@ -2039,14 +2145,14 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         // globe
         // A pinch that carried on past the hand back moves the map from here on; zooming out (wheel or
         // pinch) past the farthest the diorama goes hands over to the world map.
-        const { mapLeading, outToMap, toMap } = actionsRef.current;
+        const { mapLeading, outToMap, zoomOut } = actionsRef.current;
         const globe = mapLeading();
         if (globe) {
           globe.zoomNow(factor);
           return;
         }
         if (outToMap(factor)) {
-          toMap();
+          zoomOut(factor);
           return;
         }
         // /globe
@@ -2170,6 +2276,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       setStatus("ready");
       teardown = () => {
         cancelAnimationFrame(frameId);
+        unsubscribe();
         observer.disconnect();
         host.removeEventListener("pointerdown", onDown);
         host.removeEventListener("pointermove", onMove);
@@ -2191,7 +2298,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       stopped = true;
       teardown();
     };
-  }, [traffic, theme, airport, globeRef, leadRef, mapRef, journeyRef]);
+  }, [traffic, theme, airport, globeRef, leadRef, mapRef, journeyRef, mapStart]);
 
   /** What only means something in the diorama is hidden while the map leads, but keeps its place, so the field is framed beside the column on the way back down. */
   const dioramaOnly = onMap ? "invisible" : undefined;
@@ -2240,7 +2347,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     ),
   ];
   // The map style's copy for a short landscape window, beside the wind; phones and tablets have it folded into the view row.
-  const phoneTheme = !stacked && <ThemeSwitch key="phone-theme" theme={theme} onChange={onTheme} className="xl:hidden" />;
+  const phoneTheme = !stacked && <ThemeSwitch key="phone-theme" theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} className="xl:hidden" />;
   const viewControls = (
     <ViewControls
       key="view-controls"
@@ -2252,7 +2359,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       // cameras: the diorama's only, so not offered on the map
       before={
         stacked ? (
-          <MapStyleMenu theme={theme} onChange={onTheme} up={onMap} camera={onMap ? undefined : { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera }} />
+          <MapStyleMenu theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} up={onMap} camera={onMap ? undefined : { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera }} />
         ) : (
           !onMap && <CameraMenu camera={chrome.camera} available={chrome.cameras} onChange={chooseCamera} />
         )
@@ -2344,7 +2451,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         : [phoneTheme, dioramaColumn, ...mapCards, viewControls]}
       {!onMap && <Legend />}
       <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap} share={<ShareControl getLink={shareThisView} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />
-      <ThemeSwitch theme={theme} onChange={onTheme} className="max-xl:hidden" />
+      <ThemeSwitch theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} className="max-xl:hidden" />
       <DataCredit />
     </>
   );

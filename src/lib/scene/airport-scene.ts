@@ -8,9 +8,9 @@ import {
   CircleGeometry,
   Color,
   DirectionalLight,
-  DoubleSide,
   DynamicDrawUsage,
   Fog,
+  FrontSide,
   HalfFloatType,
   HemisphereLight,
   InstancedBufferAttribute,
@@ -21,6 +21,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   MeshLambertMaterial,
   NoToneMapping,
   Object3D,
@@ -32,6 +33,7 @@ import {
   Quaternion,
   Scene,
   ShaderMaterial,
+  type Side,
   SphereGeometry,
   SRGBColorSpace,
   Texture,
@@ -48,6 +50,7 @@ import { Pass } from "three/addons/postprocessing/Pass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShadowCadence, TIERS, type TierSettings } from "../graphics";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { FlightState } from "../aircraft-state";
 import type { AirportMap, Point } from "../airport-map";
@@ -165,8 +168,45 @@ ${shader.vertexShader}`.replace(
   return material;
 }
 
+/**
+ * A see-through mesh seen from both sides: its back faces, then (a child, drawn straight after) its front
+ * ones. What one DoubleSide material would draw, but three draws that by turning the one material over
+ * twice a frame, looking its program up again each time.
+ */
+function twoSided(geometry: BufferGeometry, materialOf: (side: Side) => Material): Mesh {
+  const [back, front] = [BackSide, FrontSide].map((side) => {
+    const mesh = new Mesh(geometry, materialOf(side));
+    mesh.frustumCulled = false;
+    mesh.layers.set(OVERLAY_LAYER);
+    return mesh;
+  });
+  return back.add(front);
+}
+
+/** Marks an attribute for upload, as far as it is used: what an earlier change marked and the GPU has not had yet stays marked. */
+function uploadUsed(attribute: BufferAttribute, used: number): void {
+  if (used === 0) return;
+  const count = Math.max(used * attribute.itemSize, attribute.updateRanges[0]?.count ?? 0);
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count);
+  attribute.needsUpdate = true;
+}
+
+/** Puts `values` at item `i` of an attribute; whether that changed it. */
+function put(attribute: BufferAttribute, i: number, values: ArrayLike<number>): boolean {
+  const { array, itemSize } = attribute;
+  let changed = false;
+  for (let k = 0; k < itemSize; k++) {
+    const v = Math.fround(values[k]);
+    if (array[i * itemSize + k] === v) continue;
+    array[i * itemSize + k] = v;
+    changed = true;
+  }
+  return changed;
+}
+
 /** A mesh drawing a TrailStrips' arrays, which the strips fill in place. */
-function stripMesh(strips: TrailStrips, material: MeshBasicMaterial): Mesh {
+function stripMesh(strips: TrailStrips, materialOf: (side: Side) => Material): Mesh {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(strips.positions, 3).setUsage(DynamicDrawUsage));
   geometry.setAttribute("trailSide", new BufferAttribute(strips.sides, 2).setUsage(DynamicDrawUsage));
@@ -174,10 +214,8 @@ function stripMesh(strips: TrailStrips, material: MeshBasicMaterial): Mesh {
   geometry.setAttribute("trailTime", new BufferAttribute(strips.times, 1).setUsage(DynamicDrawUsage));
   geometry.setIndex(new BufferAttribute(strips.index, 1).setUsage(DynamicDrawUsage));
   geometry.setDrawRange(0, 0);
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
+  const mesh = twoSided(geometry, materialOf);
   mesh.visible = false;
-  mesh.layers.set(OVERLAY_LAYER);
   return mesh;
 }
 
@@ -573,11 +611,20 @@ export class AirportScene {
   /** topColour's read of the frame's top row: the buffer on the GPU, the fence that says it is done, and the last colour read. */
   private readonly top: { buffer: WebGLBuffer | null; fence: WebGLSync | null; row: Uint8Array; colour: string | null } = { buffer: null, fence: null, row: new Uint8Array(0), colour: null };
   private readonly aoPass: GTAOPass | null = null;
+  private readonly bloomPass: UnrealBloomPass | null = null;
   private readonly tiltPasses: ShaderPass[] = [];
+  /** How much to spend on a frame (setTier). */
+  private tier: TierSettings;
+  /** When the shadow map is rendered again: no frame renders it unless something that casts has moved. */
+  private readonly shadows = new ShadowCadence();
+  /** The screen's own pixel ratio, before the tier's cap. */
+  private deviceRatio = 1;
   /** One instanced mesh per model of aircraft. */
   private readonly fleet = new Map<AircraftModel, InstancedMesh>();
   /** The same models built smooth and finer, for aircraft within NEAR_DETAIL_M of the camera. */
   private readonly fleetNear = new Map<AircraftModel, InstancedMesh>();
+  /** The materials the fleet's shadows are drawn with. */
+  private readonly fleetDepth: MeshDepthMaterial[] = [];
   /** The current view's share of drawing every aircraft at true size (OrbitView.trueSize). */
   private trueSize = 0;
   private readonly spots: InstancedMesh;
@@ -659,7 +706,9 @@ export class AirportScene {
     container: HTMLElement,
     map: AirportMap,
     private readonly theme: SceneTheme,
+    tier: TierSettings = TIERS.high,
   ) {
+    this.tier = tier;
     this.canvas = document.createElement("canvas");
     this.canvas.style.display = "block";
     this.canvas.style.width = "100%";
@@ -671,6 +720,9 @@ export class AirportScene {
     renderer.toneMapping = NoToneMapping;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    // A restored context comes back with an empty shadow map.
+    this.canvas.addEventListener("webglcontextrestored", () => this.shadows.force());
     this.renderer = renderer;
 
     const scene = this.scene;
@@ -703,8 +755,6 @@ export class AirportScene {
     const sun = new DirectionalLight(lights.sun.color, lights.sun.intensity);
     this.sunLight = sun;
     sun.castShadow = true;
-    sun.shadow.mapSize.set(lights.shadowMapSize, lights.shadowMapSize);
-    sun.shadow.radius = lights.shadowRadius;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 1.5;
     scene.add(sun, sun.target);
@@ -922,13 +972,20 @@ export class AirportScene {
       if (!night) afterDarkGlow(jetMaterial, this.aircraftGlow);
       // The scene's own background colour, which the weather changes in place, so a faded aircraft follows the hour.
       ghostedInstances(jetMaterial, scene.background as Color);
+      // Their own, not the one every caster shares: that would be set up afresh at each turn from mesh to instances.
+      const depth = new MeshDepthMaterial();
+      this.fleetDepth.push(depth);
       for (const model of MODELS) {
         const geometry = modelGeometry(model, detail);
         geometry.setAttribute("ghost", new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage));
         const mesh = new InstancedMesh(geometry, jetMaterial, capacity);
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        // There from the start: meshes with and without one would have the material they share set up afresh at each turn.
+        mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+        mesh.customDepthMaterial = depth;
         mesh.castShadow = true;
         mesh.count = 0;
+        mesh.visible = false;
         mesh.frustumCulled = false;
         fleet.set(model, mesh);
         scene.add(mesh);
@@ -952,9 +1009,7 @@ export class AirportScene {
     for (let i = 0; i < MAX_AIRCRAFT; i++) trailIndex.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3], 6 * i);
     trailGeometry.setIndex(new BufferAttribute(trailIndex, 1));
     trailGeometry.setDrawRange(0, 0);
-    this.trails = new Mesh(trailGeometry, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, fog: false }));
-    this.trails.frustumCulled = false;
-    this.trails.layers.set(OVERLAY_LAYER);
+    this.trails = twoSided(trailGeometry, (side) => new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side, fog: false }));
     scene.add(this.trails);
 
     const dropGeometry = new BufferGeometry();
@@ -966,23 +1021,22 @@ export class AirportScene {
     scene.add(this.drops);
 
     // Predicted paths: built in setPaths, see-through like the trails, over the paint and under the aircraft.
-    this.pathMesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }));
-    this.pathMesh.frustumCulled = false;
-    this.pathMesh.layers.set(OVERLAY_LAYER);
+    this.pathMesh = twoSided(new BufferGeometry(), (side) => new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side }));
     scene.add(this.pathMesh);
     // The time-lapse's light trails: empty until a time-lapse asks for them. At night they add light, as
     // the airfield's lights do, so the bloom gives them a glow; by day they paint over the ground.
-    const trailMaterial = lightTrailMaterial(
-      new MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: theme.lightTrails.opacity,
-        depthWrite: false,
-        side: DoubleSide,
-        ...(theme.lightTrails.glow ? { blending: AdditiveBlending } : {}),
-      }),
-      this.lightUniforms,
-    );
+    const trailMaterial = (side: Side) =>
+      lightTrailMaterial(
+        new MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: theme.lightTrails.opacity,
+          depthWrite: false,
+          side,
+          ...(theme.lightTrails.glow ? { blending: AdditiveBlending } : {}),
+        }),
+        this.lightUniforms,
+      );
     this.lightTrails = stripMesh(this.lightStrips, trailMaterial);
     this.lightHeads = stripMesh(this.headStrips, trailMaterial);
     scene.add(this.lightTrails, this.lightHeads);
@@ -1036,13 +1090,13 @@ export class AirportScene {
     sun.shadow.camera.updateProjectionMatrix();
 
     // Post: render with MSAA, occlusion, tilt-shift, then the sRGB output transform.
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, this.camera));
     if (theme.ambientOcclusion) {
       const ao = theme.ambientOcclusion;
       const pass = new GTAOPass(scene, this.camera, 1, 1);
-      pass.updateGtaoMaterial({ radius: ao.radius, distanceExponent: ao.distanceExponent, thickness: ao.thickness, scale: ao.scale, samples: 16 });
+      pass.updateGtaoMaterial({ radius: ao.radius, distanceExponent: ao.distanceExponent, thickness: ao.thickness, scale: ao.scale });
       pass.blendIntensity = ao.blend;
       this.composer.addPass(new LayerSwitch(this.camera, OVERLAY_LAYER, false));
       this.composer.addPass(pass);
@@ -1051,7 +1105,8 @@ export class AirportScene {
     }
     if (night) {
       const { strength, radius, threshold } = night.bloom;
-      this.composer.addPass(new UnrealBloomPass(new Vector2(1, 1), strength, radius, threshold));
+      this.bloomPass = new UnrealBloomPass(new Vector2(1, 1), strength, radius, threshold);
+      this.composer.addPass(this.bloomPass);
     }
     if (theme.tiltShift) {
       for (const direction of [new Vector2(1, 0), new Vector2(0, 1)]) {
@@ -1065,6 +1120,61 @@ export class AirportScene {
       }
     }
     this.composer.addPass(new OutputPass());
+    this.applyTier();
+  }
+
+  /** Spends more or less on each frame from the next on (lib/graphics.ts). The camera, and what is drawn, stay as they are. */
+  setTier(tier: TierSettings): void {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    this.applyTier();
+    this.applyPixelRatio();
+  }
+
+  private applyTier(): void {
+    const { shadowScale, aoSamples, msaa, bloom } = this.tier;
+    const { shadowMapSize, shadowRadius } = this.theme.lights;
+    const { shadow } = this.sunLight;
+    shadow.mapSize.setScalar(shadowMapSize * shadowScale);
+    // In texels: the shadows' edges keep their softness in metres.
+    shadow.radius = shadowRadius * shadowScale;
+    this.shadows.force();
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (target.samples === msaa) continue;
+      target.samples = msaa;
+      // Made again with its samples at the next frame.
+      target.dispose();
+    }
+    if (this.aoPass) {
+      this.aoPass.enabled = aoSamples > 0;
+      if (aoSamples > 0) this.aoPass.updateGtaoMaterial({ samples: aoSamples });
+    }
+    if (this.bloomPass) this.bloomPass.enabled = bloom;
+    this.applyTilt();
+  }
+
+  /** Sizes the drawing buffers, and what is sized in their pixels, to the frame and the tier's pixel ratio. */
+  private applyPixelRatio(): void {
+    const ratio = drawnPixelRatio(this.deviceRatio, this.tier.pixelRatio);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(this.width, this.height);
+    for (const pass of this.tiltPasses) pass.uniforms.texel.value.set(1 / (this.width * ratio), 1 / (this.height * ratio));
+    // Lights shrink a little on a small screen, where the whole field is drawn smaller.
+    const lightScale = Math.min(1, Math.max(0.65, this.width / 1200));
+    this.pointScale = ratio * lightScale;
+    for (const { material, size } of this.pointMaterials) material.size = size * this.pointScale;
+    (this.precipitation.material as PointsMaterial).size = this.precipitationSize * this.pointScale;
+  }
+
+  /** The tilt-shift lens is what makes the model read as a miniature from above; close up it goes, and so it does on a tier that does without. */
+  private applyTilt(): void {
+    const level = this.currentView.eyeLevel ?? 0;
+    for (const pass of this.tiltPasses) {
+      pass.uniforms.blur.value = (this.theme.tiltShift?.blur ?? 0) * (1 - level);
+      pass.enabled = this.tier.tilt && level < 0.99;
+    }
   }
 
   /** Adds airfield light fixtures as one group of round points, `size` CSS pixels across. */
@@ -1095,17 +1205,8 @@ export class AirportScene {
   resize(width: number, height: number, pixelRatio: number, area?: Area): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    const ratio = drawnPixelRatio(pixelRatio);
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(this.width, this.height, false);
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(this.width, this.height);
-    for (const pass of this.tiltPasses) pass.uniforms.texel.value.set(1 / (this.width * ratio), 1 / (this.height * ratio));
-    // Lights shrink a little on a small screen, where the whole field is drawn smaller.
-    const lightScale = Math.min(1, Math.max(0.65, this.width / 1200));
-    this.pointScale = ratio * lightScale;
-    for (const { material, size } of this.pointMaterials) material.size = size * this.pointScale;
-    (this.precipitation.material as PointsMaterial).size = this.precipitationSize * this.pointScale;
+    this.deviceRatio = pixelRatio;
+    this.applyPixelRatio();
     this.camera.aspect = this.width / this.height;
     this.camera.clearViewOffset();
     const portrait = this.width < this.height;
@@ -1197,12 +1298,8 @@ export class AirportScene {
     this.sky.dome.visible = level > 0;
     this.sky.dome.position.copy(this.camera.position);
     this.sky.material.uniforms.opacity.value = level;
-    // The tilt-shift lens is what makes the model read as a miniature from above; close up it goes, and
-    // the buildings come down to their true height.
-    for (const pass of this.tiltPasses) {
-      pass.uniforms.blur.value = (this.theme.tiltShift?.blur ?? 0) * (1 - level);
-      pass.enabled = level < 0.99;
-    }
+    this.applyTilt();
+    // Close up the buildings come down to their true height.
     const height = MODEL.heightScale + (1 - MODEL.heightScale) * level;
     this.closeHeight = height / MODEL.heightScale;
     this.applyHeights();
@@ -1285,8 +1382,14 @@ export class AirportScene {
 
   /** The drawn heights: the rise for everything, and the buildings also come down to true height close up. */
   private applyHeights(): void {
-    for (const object of this.raised) object.scale.y = this.closeHeight * this.rise;
-    for (const object of this.towers) object.scale.y = this.rise;
+    const heights = [this.closeHeight * this.rise, this.rise];
+    for (const [i, objects] of [this.raised, this.towers].entries()) {
+      for (const object of objects) {
+        if (object.scale.y === heights[i]) continue;
+        object.scale.y = heights[i];
+        this.shadows.move();
+      }
+    }
   }
 
   /** Draws these aircraft. `time` (seconds, any epoch) sets where each beacon and strobe is in its flash. */
@@ -1298,7 +1401,15 @@ export class AirportScene {
     const dropPos = this.drops.geometry.getAttribute("position") as BufferAttribute;
     let trails = 0;
     let drops = 0;
-    for (const mesh of [...this.fleet.values(), ...this.fleetNear.values()]) mesh.count = 0;
+    let spots = 0;
+    const fleet = [...this.fleet.values(), ...this.fleetNear.values()];
+    const before = fleet.map((mesh) => mesh.count);
+    for (const mesh of fleet) mesh.count = 0;
+    // What has changed is all that is sent to the GPU, and a shadow follows only what has moved.
+    const matrices = new Set<InstancedMesh>();
+    const colors = new Set<InstancedMesh>();
+    const ghosts = new Set<InstancedMesh>();
+    let spotsMoved = false;
     for (let i = 0; i < n; i++) {
       const a = list[i];
       const h = a.heightM;
@@ -1312,19 +1423,22 @@ export class AirportScene {
       m.compose(p, q, s);
       const close = this.fleetNear.get(a.model)!;
       const mesh = distance < NEAR_DETAIL_M && close.count < MAX_NEAR ? close : this.fleet.get(a.model)!;
-      mesh.setMatrixAt(mesh.count, m);
-      mesh.setColorAt(mesh.count, this.stateColors[a.state]);
-      (mesh.geometry.getAttribute("ghost") as InstancedBufferAttribute).setX(mesh.count, ghost);
+      const { r, g, b } = this.stateColors[a.state];
+      if (put(mesh.instanceMatrix, mesh.count, m.elements)) matrices.add(mesh);
+      if (put(mesh.instanceColor!, mesh.count, [r, g, b])) colors.add(mesh);
+      if (put(mesh.geometry.getAttribute("ghost") as InstancedBufferAttribute, mesh.count, [ghost])) ghosts.add(mesh);
       mesh.count++;
       // Metres of the drawn aircraft, for sizing what is drawn around it.
       const length = MODEL_LENGTH[a.model] * scale;
 
       // A contact spot under every aircraft in the air, sized to it, fainter the higher it is.
-      o.position.set(a.x, LAYER.trail - 0.2, -a.y);
       const dropped = h > DROP_MIN_HEIGHT && h < DROP_MAX_HEIGHT;
-      o.scale.setScalar(dropped ? 0.45 * length * Math.max(0.35, 1 - h / DROP_MAX_HEIGHT) * (1 - ghost) : 0);
-      o.updateMatrix();
-      this.spots.setMatrixAt(i, o.matrix);
+      if (dropped) {
+        o.position.set(a.x, LAYER.trail - 0.2, -a.y);
+        o.scale.setScalar(0.45 * length * Math.max(0.35, 1 - h / DROP_MAX_HEIGHT) * (1 - ghost));
+        o.updateMatrix();
+        if (put(this.spots.instanceMatrix, spots++, o.matrix.elements)) spotsMoved = true;
+      }
 
       if (dropped && ghost < 0.5) {
         dropPos.setXYZ(2 * drops, a.x, h, -a.y);
@@ -1360,17 +1474,23 @@ export class AirportScene {
       }
     }
     if (this.navLights) this.setNavLights(list, n, time);
-    for (const mesh of [...this.fleet.values(), ...this.fleetNear.values()]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.geometry.getAttribute("ghost").needsUpdate = true;
+    for (const [i, mesh] of fleet.entries()) {
+      mesh.visible = mesh.count > 0;
+      if (matrices.has(mesh)) uploadUsed(mesh.instanceMatrix, mesh.count);
+      if (colors.has(mesh)) uploadUsed(mesh.instanceColor!, mesh.count);
+      if (ghosts.has(mesh)) uploadUsed(mesh.geometry.getAttribute("ghost") as InstancedBufferAttribute, mesh.count);
+      if (mesh.count !== before[i] || matrices.has(mesh)) this.shadows.move();
     }
-    this.spots.count = n;
-    this.spots.instanceMatrix.needsUpdate = true;
-    trailPos.needsUpdate = trailCol.needsUpdate = true;
+    this.spots.count = spots;
+    this.spots.visible = spots > 0;
+    if (spotsMoved) uploadUsed(this.spots.instanceMatrix, spots);
+    uploadUsed(trailPos, trails * 4);
+    uploadUsed(trailCol, trails * 4);
     this.trails.geometry.setDrawRange(0, trails * 6);
-    dropPos.needsUpdate = true;
+    this.trails.visible = trails > 0;
+    uploadUsed(dropPos, drops * 2);
     this.drops.geometry.setDrawRange(0, drops * 2);
+    this.drops.visible = drops > 0;
   }
 
   /**
@@ -1441,7 +1561,8 @@ export class AirportScene {
       }
     }
     nav.geometry.setDrawRange(0, k);
-    position.needsUpdate = color.needsUpdate = true;
+    uploadUsed(position, k);
+    uploadUsed(color, k);
   }
 
   /** Puts the key light at a bearing and elevation (degrees) from the field's middle; its shadow box stays on the field. */
@@ -1450,6 +1571,7 @@ export class AirportScene {
     const el = (elevationDeg * Math.PI) / 180;
     const { x, y, far } = this.sunAnchor;
     this.sunLight.position.set(x + Math.sin(az) * Math.cos(el) * far, Math.sin(el) * far, -(y + Math.cos(az) * Math.cos(el) * far));
+    this.shadows.move();
   }
 
   /** Relights the model by the real sun (see atmosphere.ts): the key light's direction, colour and strength, and the fill. */
@@ -1510,14 +1632,20 @@ export class AirportScene {
       const gust = Math.max(0, Math.sin(t * 0.45 + i * 0.7)) ** 6;
       const f = fill + (gustFill - fill) * gust;
       const wobble = fill > 0 ? (Math.sin(t * 1.9 + i) + 0.6 * Math.sin(t * 4.7 + 2 * i)) * (3 - 2 * f) : 0;
+      const { x, y, z } = hinge.rotation;
+      const open = hinge.scale.y;
       poseWindsock(hinge, headingDeg + wobble, droopFor(f), f);
+      if (hinge.rotation.x !== x || hinge.rotation.y !== y || hinge.rotation.z !== z || hinge.scale.y !== open) this.shadows.move();
     });
   }
 
   render(): void {
-    const t = (performance.now() / 1000) % 10_000;
+    const now = performance.now();
+    const t = (now / 1000) % 10_000;
     this.precipitationUniforms.time.value = t;
     if (this.windsocks.length) this.poseWindsocks(t);
+    // Rendered once for the frame, for every pass that reads it.
+    if (this.shadows.due(now, this.tier.shadowMs)) this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
   }
 
@@ -1572,6 +1700,7 @@ export class AirportScene {
       if (Array.isArray(material)) material.forEach((mat) => mat.dispose());
       else material?.dispose();
     });
+    for (const m of this.fleetDepth) m.dispose();
     for (const t of this.textures) t.dispose();
     for (const pass of this.composer.passes) pass.dispose();
     this.composer.dispose();
