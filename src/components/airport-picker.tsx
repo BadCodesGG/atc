@@ -2,7 +2,7 @@ import { type CSSProperties, type KeyboardEvent, useEffect, useId, useMemo, useR
 import { createPortal } from "react-dom";
 import { placeOf, searchAirports } from "@/lib/airport-search";
 import { type Airport, AIRPORTS } from "@/lib/airports";
-import { RAISED, RING } from "./shadows";
+import { RING } from "./shadows";
 import { useOverLayer } from "./use-layers";
 
 /** Width of the popover on a wide screen, px; it sits under the button and is kept inside the window. */
@@ -20,10 +20,10 @@ interface Anchor {
  * The airport switch: a button showing the current code that opens a search box over a list of airports
  * grouped by state. A full-width sheet from the top on phones (so the on-screen keyboard never covers
  * it), a popover under the button on wide screens. The popup is rendered in the page's root rather than
- * beside the button, because the satellite theme's blurred title panel would otherwise become the
+ * beside the button, because the satellite theme's blurred top bar would otherwise become the
  * containing block of its fixed positioning.
  */
-export function AirportPicker({ airport, onPick, focusOnMount }: { airport: Airport; onPick: (code: Airport["code"]) => void; focusOnMount: boolean }) {
+export function AirportPicker({ airport, onPick, focusOnMount, onMap }: { airport: Airport; onPick: (code: Airport["code"]) => void; focusOnMount: boolean; /** On the World map the button says so. */ onMap: boolean }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
 
@@ -55,11 +55,11 @@ export function AirportPicker({ airport, onPick, focusOnMount }: { airport: Airp
         type="button"
         aria-haspopup="listbox"
         aria-expanded={anchor !== null}
-        aria-label={`${airport.code.toUpperCase()}, change airport`}
+        aria-label={`${onMap ? "Map" : airport.code.toUpperCase()}, change airport`}
         onClick={() => (anchor ? close() : open())}
-        className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 text-sm font-semibold text-ink @max-[20rem]/page:px-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink xl:min-h-9 ${RAISED}`}
+        className="flex h-[44px] shrink-0 items-center gap-2 rounded-full bg-well px-[14px] text-base font-bold text-ink max-[340px]:px-[10px]"
       >
-        {airport.code.toUpperCase()}
+        {onMap ? "Map" : airport.code.toUpperCase()}
         <svg aria-hidden viewBox="0 0 10 10" className={`size-2.5 transition-transform ${anchor ? "rotate-180" : ""}`}>
           <path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -67,7 +67,7 @@ export function AirportPicker({ airport, onPick, focusOnMount }: { airport: Airp
       {anchor &&
         createPortal(
           <>
-            {/* Above the title (z-40), the search and the filter (z-30) and the radar toggle (z-45), which all sit in the page and would otherwise draw over the list. */}
+            {/* Above the top bar and the Sheet, which sit in the page and would otherwise draw over the list. */}
             <div aria-hidden onClick={close} className="fixed inset-0 z-50 bg-ink/30 xl:bg-transparent" />
             <AirportSearch
               current={airport}
@@ -146,7 +146,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
           setQuery(e.target.value);
           setActive(0);
         }}
-        className={`h-11 w-full shrink-0 rounded-xl bg-well px-[18px] text-[15px] text-ink outline-none max-xl:text-base placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
+        className={`h-11 w-full shrink-0 rounded-xl bg-well px-[18px] text-base text-ink outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
       />
       <p role="status" className={flat.length ? "sr-only" : "px-3 py-6 text-center text-[15px] text-muted [overflow-wrap:anywhere]"}>
         {flat.length ? `${flat.length} ${flat.length === 1 ? "airport" : "airports"}` : `No airport matches “${shown}”`}
@@ -173,7 +173,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseMove={() => setActive(i)}
                       onClick={() => onPick(airport)}
-                      className={`flex min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 xl:min-h-10 ${i === active ? "bg-selected shadow-[inset_0_0_0_1px_var(--color-selected-ring)]" : ""}`}
+                      className={`flex min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 ${i === active ? "bg-selected shadow-[inset_0_0_0_1px_var(--color-selected-ring)]" : ""}`}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex items-baseline gap-3 text-[15px] text-ink">

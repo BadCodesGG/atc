@@ -29,6 +29,7 @@ import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
 import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
+import { sheetChecks } from "./smoke-sheet.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
@@ -1174,6 +1175,7 @@ try {
 
   // Back, Escape and the address: each open layer an entry, closed by either, with the map, the address and a Journey where they were (scripts/smoke-back.mjs).
   await backChecks({ browser, base: BASE, check });
+  await sheetChecks({ browser, base: BASE, check });
 } catch (error) {
   check("smoke run completed", false, String(error));
 } finally {

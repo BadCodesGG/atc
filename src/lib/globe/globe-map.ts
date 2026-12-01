@@ -234,6 +234,7 @@ export class GlobeMap {
   private userMoved = false;
   private lastEase = 0;
   /** The flight card's box on screen, for keeping the selected aircraft clear of it. */
+  private onTap: ((id: string | null) => boolean) | null = null;
   private cardRect: (() => DOMRect | null) | null = null;
   /** On a phone, the journey's card and the controls round the foot of the map (null elsewhere): the band between them is where the flight is kept. */
   private frameBand: (() => { card: DOMRect | null; controls: DOMRect[] } | null) | null = null;
@@ -463,11 +464,17 @@ export class GlobeMap {
     this.map.flyTo({ center: [flight.longitude, flight.latitude], zoom: FOUND_ZOOM, bearing: 0, pitch: 45, duration: 2500 });
   }
 
-  /** Where the flight card is on screen, so the selected aircraft is kept clear of it; null stops that. */
+  /** Where the top bar and the Sheet are on a phone, so the followed aircraft is kept between them; null where the Sheet is docked. */
   setFrameBand(band: (() => { card: DOMRect | null; controls: DOMRect[] } | null) | null): void {
     this.frameBand = band;
   }
 
+  /** Asked of each click or tap, with the aircraft it takes (null for empty map): whether the map selects that. */
+  setTap(tap: (id: string | null) => boolean): void {
+    this.onTap = tap;
+  }
+
+  /** Where the Sheet is on screen, so the selected aircraft is kept clear of it; null stops that. */
   setCardRect(rect: (() => DOMRect | null) | null): void {
     this.cardRect = rect;
   }
@@ -506,11 +513,12 @@ export class GlobeMap {
     this.map.getSource<GeoJSONSource>("hover")?.setData({ type: "FeatureCollection", features: f ? [{ type: "Feature", geometry: f.geometry, properties: {} }] : [] });
   }
 
-  /** A click or tap on the map: the aircraft nearest it within reach is selected, and empty map clears the selection. */
+  /** A click or tap on the map: the aircraft nearest it within reach is selected, and empty map clears the selection, if the page agrees (setTap). */
   private pick(at: { x: number; y: number }, event: Event | undefined): void {
-    if (!this.active || this.map.getZoom() < REGION_ZOOM) return;
+    if (!this.active) return;
     const touch = (event as { pointerType?: string } | undefined)?.pointerType === "touch" || window.matchMedia("(pointer: coarse)").matches;
-    this.select(pickAircraft(this.screenPoints(), at, touch ? REACH_PX.touch : REACH_PX.pointer));
+    const id = this.map.getZoom() < REGION_ZOOM ? null : pickAircraft(this.screenPoints(), at, touch ? REACH_PX.touch : REACH_PX.pointer);
+    if (this.onTap?.(id) ?? true) this.select(id);
   }
 
   /** Narrows the aircraft drawn to those that pass; the rest fade to a hint. */

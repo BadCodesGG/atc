@@ -269,23 +269,23 @@ describe("the card and the height", () => {
   });
 });
 
-describe("the list open over a card", () => {
-  it("is closed first, and the card after it", async () => {
+describe("the Sheet raised under a card", () => {
+  it("keeps its height as the card is closed, and is tucked after it", async () => {
     for (const how of ["Back", "Escape"]) {
       const { browser, layers, key } = await page();
       const press = () => (how === "Back" ? browser.press(-1) : key("Escape"));
       const closed: string[] = [];
       layers.setCard(PICK, () => void closed.push("card"));
       await settled(browser);
-      layers.setHeight("half", () => (closed.push("list"), layers.setHeight("tucked", () => {})), true);
+      layers.setHeight("half", () => (closed.push("height"), layers.setHeight("tucked", () => {})));
       await settled(browser);
-      expect([browser.index, browser.entries.length]).toEqual([1, 2]);
+      expect([browser.index, browser.entries.length]).toEqual([2, 3]);
       press();
       await settled(browser);
-      expect([closed, browser.index]).toEqual([["list"], 1]);
+      expect([closed, browser.index, layers.layers.height]).toEqual([["card"], 1, "half"]);
       press();
       await settled(browser);
-      expect([closed, browser.index, browser.left]).toEqual([["list", "card"], 0, false]);
+      expect([closed, browser.index, browser.left]).toEqual([["card", "height"], 0, false]);
     }
   });
   it("gives way to a card picked from it, which a change elsewhere does not bring back once closed", async () => {

@@ -55,8 +55,8 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
   };
 
   return (
-    // Below the wide layout the panel hangs from the time bar, not the button: where the bar's contents end is not where the screen does.
-    <div {...rootProps} className="xl:relative">
+    // The panel takes a row of the Sheet's foot, above the bar's: the Sheet would cut one hung over it.
+    <div {...rootProps} className="contents">
       <button
         ref={buttonRef}
         type="button"
@@ -65,7 +65,7 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={press}
-        className="flex min-h-11 min-w-11 shrink-0 @max-[23rem]/page:min-w-[44px] items-center justify-center rounded-[10px] text-ink-2 xl:min-h-10 xl:min-w-10 outline-none hover:bg-well focus-visible:shadow-[0_0_0_2px_var(--color-ink)]"
+        className="ml-auto flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[10px] text-ink-2 outline-none hover:bg-well focus-visible:shadow-[0_0_0_2px_var(--color-ink)]"
       >
         {ICON}
       </button>
@@ -73,7 +73,7 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
         <section
           id={panelId}
           aria-label="Share this view"
-          className="popover-panel absolute bottom-full right-0 mb-3 flex w-[min(340px,calc(100vw-2rem))] max-xl:in-data-on-map:left-0 max-xl:in-data-on-map:right-auto flex-col gap-2.5 rounded-2xl bg-surface p-4 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)]"
+          className="order-first flex min-w-0 basis-full flex-col gap-2 py-2"
         >
           <h2 className="text-base font-bold tracking-[-0.01em]">Share this view</h2>
           <p aria-live="polite" data-share-state={copy ?? "making"} className="text-[13px] text-ink-2">
@@ -89,9 +89,9 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
               readOnly
               value={link}
               onFocus={(e) => e.currentTarget.select()}
-              className={`h-11 min-w-0 flex-1 rounded-xl bg-well px-3 text-[13px] text-ink outline-none max-xl:text-base focus-visible:shadow-[0_0_0_2px_var(--color-ink)] xl:h-10 ${RING}`}
+              className={`h-11 w-0 min-w-0 flex-1 rounded-xl bg-well px-3 text-base text-ink outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
             />
-            <button type="button" onClick={() => void copyLink(link)} className="min-h-11 shrink-0 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent xl:min-h-10">
+            <button type="button" onClick={() => void copyLink(link)} className="min-h-[44px] shrink-0 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">
               Copy
             </button>
           </div>

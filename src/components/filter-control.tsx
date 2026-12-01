@@ -1,13 +1,11 @@
 import { useId, useState } from "react";
 import { ALTITUDE_BANDS, chosenCount, describeFilters, type Filters, type FilterOption, type FilterOptions, filtersActive, GROUND_STATES, type ListField, NO_FILTERS, SPEED_BANDS, toggleFilter } from "@/lib/filters";
-import { RAISED, RING } from "./shadows";
-import { usePopover } from "./use-popover";
+import { RING } from "./shadows";
 
 /**
- * The filters: a button beside the search box that opens a panel of choices, grouped by what they
- * narrow. The choices are the page's (atc-app.tsx keeps them and writes them into the address); this
- * file is the button, the panel and its keyboard. A chip is a toggle, so a screen reader hears each one
- * pressed or not. The panel scrolls inside its own height, so on a phone it never pushes the card off.
+ * The filters, in the menu: a row that opens the choices under it, grouped by what they narrow. The choices are the
+ * page's (atc-app.tsx keeps them and writes them into the address). A chip is a toggle, so a screen reader hears each
+ * one pressed or not.
  */
 
 export interface FilterReadout {
@@ -33,7 +31,7 @@ const FUNNEL = (
 /** Chips shown in a group before the rest are folded behind "Show all"; the ones chosen are always shown. */
 const FOLD_AT = 8;
 
-const chip = (on: boolean) => `flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold xl:min-h-9 ${on ? "bg-accent text-on-accent" : `bg-surface text-ink-2 ${RING}`}`;
+const chip = (on: boolean) => `flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${on ? "bg-accent text-on-accent" : `bg-surface text-ink-2 ${RING}`}`;
 
 interface GroupProps {
   title: string;
@@ -70,7 +68,7 @@ function ChipGroup({ title, items, chosen, onToggle, fold = false }: GroupProps)
         })}
         {fold && items.length > FOLD_AT && (
           <li>
-            <button type="button" aria-expanded={all} onClick={() => setAll((a) => !a)} className="flex min-h-11 items-center rounded-full px-2.5 text-xs font-semibold text-muted xl:min-h-9">
+            <button type="button" aria-expanded={all} onClick={() => setAll((a) => !a)} className="flex min-h-[44px] items-center rounded-full px-2.5 text-xs font-semibold text-muted">
               {all ? "Show fewer" : `Show all ${items.length}`}
             </button>
           </li>
@@ -84,7 +82,7 @@ const named = (list: readonly { key: string; label: string }[]) => list.map((i) 
 const counted = (options: FilterOption[]) => options.map((o) => ({ key: o.key, name: o.name, count: o.count }));
 
 export function FilterControl({ filters, options, readout, onChange }: FilterControlProps) {
-  const { open, setOpen, buttonRef, rootProps } = usePopover();
+  const [open, setOpen] = useState(false);
   const panelId = useId();
   const active = filtersActive(filters);
   const n = chosenCount(filters);
@@ -94,60 +92,47 @@ export function FilterControl({ filters, options, readout, onChange }: FilterCon
   const count = readout ? (active ? `${readout.shown.toLocaleString("en-US")} of ${readout.total.toLocaleString("en-US")} aircraft shown` : `${readout.total.toLocaleString("en-US")} aircraft`) : "No aircraft read yet";
 
   return (
-    <div {...rootProps} className="absolute right-4 top-19 z-30 xl:left-[calc(50%+218px)] xl:right-auto xl:top-7">
+    <div className="flex flex-col gap-2">
       <button
-        ref={buttonRef}
         type="button"
         aria-label={active ? `Filters, ${n} chosen` : "Filters"}
         title={active ? summary : undefined}
         aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
+        aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className={`relative flex size-11 items-center justify-center rounded-xl outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RAISED} ${active ? "bg-accent text-on-accent" : "bg-surface text-ink-2"}`}
+        className={`flex min-h-[52px] items-center gap-3 rounded-[14px] px-3.5 text-left ${active ? "bg-accent text-on-accent" : "bg-well text-ink"}`}
       >
         {FUNNEL}
-        {active && (
-          <span aria-hidden className="absolute -right-1.5 -top-1.5 flex min-w-5 items-center justify-center rounded-full bg-surface px-1 text-[11px] font-bold leading-5 text-ink tabular-nums shadow-[0_0_0_1px_var(--color-hairline)]">
-            {n}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-base font-bold">Filters</span>
+          <span data-filter-summary={active || undefined} className="truncate text-sm opacity-80">
+            {active ? summary : count}
           </span>
-        )}
+        </span>
+        <span className="text-sm font-semibold">{active ? n : "Off"}</span>
       </button>
-      {open && (
-        <section
-          id={panelId}
-          aria-label="Filters"
-          className="popover-panel absolute right-0 top-full mt-2 flex max-h-[calc(100dvh-8.75rem)] w-[calc(100vw-2rem)] flex-col gap-3 rounded-2xl bg-surface p-4 shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:max-h-[calc(100dvh-168px)] xl:w-[340px]"
-        >
-          <div className="flex shrink-0 items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 className="text-lg font-bold tracking-[-0.01em]">Filters</h2>
-              <p aria-live="polite" className="text-xs text-muted tabular-nums">
-                {count}
-              </p>
-              {active && (
-                <p data-filter-summary title={summary} className="truncate text-xs text-ink-2">
-                  {summary}
-                </p>
-              )}
-            </div>
-            {active && (
-              <button type="button" onClick={() => onChange(NO_FILTERS)} className={`flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-xs font-semibold text-ink-2 xl:min-h-9 ${RING}`}>
-                Clear
-              </button>
-            )}
-          </div>
-          <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-1 pb-1">
-            <ChipGroup title="Airline" items={counted(options.airlines)} chosen={filters.airlines} onToggle={toggle("airlines")} fold />
-            <ChipGroup title="Aircraft" items={counted(options.types)} chosen={filters.types} onToggle={toggle("types")} fold />
-            <ChipGroup title="Ground state" items={named(GROUND_STATES)} chosen={filters.states} onToggle={toggle("states")} />
-            <ChipGroup title="Altitude" items={named(ALTITUDE_BANDS)} chosen={filters.altitudes} onToggle={toggle("altitudes")} />
-            <ChipGroup title="Speed" items={named(SPEED_BANDS)} chosen={filters.speeds} onToggle={toggle("speeds")} />
-            <ChipGroup title="From" items={counted(options.origins)} chosen={filters.origins} onToggle={toggle("origins")} fold />
-            <ChipGroup title="To" items={counted(options.destinations)} chosen={filters.destinations} onToggle={toggle("destinations")} fold />
-            <ChipGroup title="Military" items={[{ key: "military", name: "Military only" }]} chosen={filters.military ? ["military"] : []} onToggle={() => onChange({ ...filters, military: !filters.military })} />
-          </div>
-        </section>
-      )}
+      <section id={panelId} aria-label="Filters" hidden={!open} className="flex flex-col gap-3 pt-1 [&[hidden]]:hidden">
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <p aria-live="polite" className="text-sm text-muted tabular-nums">
+            {count}
+          </p>
+          {active && (
+            <button type="button" onClick={() => onChange(NO_FILTERS)} className={`flex min-h-[44px] shrink-0 items-center rounded-full px-3.5 text-sm font-semibold text-ink-2 ${RING}`}>
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="flex flex-col gap-3.5">
+          <ChipGroup title="Airline" items={counted(options.airlines)} chosen={filters.airlines} onToggle={toggle("airlines")} fold />
+          <ChipGroup title="Aircraft" items={counted(options.types)} chosen={filters.types} onToggle={toggle("types")} fold />
+          <ChipGroup title="Ground state" items={named(GROUND_STATES)} chosen={filters.states} onToggle={toggle("states")} />
+          <ChipGroup title="Altitude" items={named(ALTITUDE_BANDS)} chosen={filters.altitudes} onToggle={toggle("altitudes")} />
+          <ChipGroup title="Speed" items={named(SPEED_BANDS)} chosen={filters.speeds} onToggle={toggle("speeds")} />
+          <ChipGroup title="From" items={counted(options.origins)} chosen={filters.origins} onToggle={toggle("origins")} fold />
+          <ChipGroup title="To" items={counted(options.destinations)} chosen={filters.destinations} onToggle={toggle("destinations")} fold />
+          <ChipGroup title="Military" items={[{ key: "military", name: "Military only" }]} chosen={filters.military ? ["military"] : []} onToggle={() => onChange({ ...filters, military: !filters.military })} />
+        </div>
+      </section>
     </div>
   );
 }

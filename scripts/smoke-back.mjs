@@ -1,6 +1,6 @@
 /**
  * Smoke checks for Back, Escape and the address, on the frozen fixture at a phone's size: each open layer (search,
- * a menu or a picker, a picked flight's card, the open list) is one entry that Back and Escape both close, and
+ * a menu or a picker, a picked flight's card, the Sheet's height) is one entry that Back and Escape both close, and
  * neither moves the map, changes the address, ends a Journey or, for Escape, leaves the site. What the page writes
  * in the address outlives the router's refresh. scripts/smoke.mjs runs them with the rest; on their own, against a
  * server already running, all of them or one part (a name in PARTS):
@@ -10,6 +10,7 @@
 
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { CAMERAS, CARD, HANDLE, heightOf, sheetTo } from "./lib/sheet.mjs";
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const MAP = "/?fixture=1#map=7/32.3/-97.1";
@@ -21,25 +22,29 @@ const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" 
 /** How long a layer, a traversal or the router's refresh is given to settle, ms. */
 const SETTLE = 700;
 
-const CARD = "section[aria-label^='Selected flight']";
-const TAB = "#column-tab-movements";
-const PANEL = "#column-tabpanel";
-const STYLES = "button[aria-controls='atc-map-style']";
-const MENU = "#atc-map-style";
 const shows = (page, selector) => page.locator(selector).locator("visible=true").count().then((n) => n > 0);
 const expanded = (page, selector) => page.locator(selector).locator("visible=true").first().getAttribute("aria-expanded").then((v) => v === "true");
 const tap = (page, selector) => page.locator(selector).locator("visible=true").first().click();
 const evaluate = (page, expression) => page.evaluate(expression).catch(() => null);
 
 /** Search, the menus and the pickers: the control that opens each, and whether it is open. */
-const overlay = (button, open = (page) => tap(page, button)) => ({ button, open, isOpen: (page) => expanded(page, button).catch(() => false) });
+const overlay = (button, open = (page) => tap(page, button), isOpen = (page) => expanded(page, button).catch(() => false)) => ({ button, open, isOpen });
+/** The Sheet raised to Half, where it is Tucked. */
+const raise = async (page) => {
+  if ((await heightOf(page)) === "tucked") await sheetTo(page, "half");
+};
 const OVER = {
-  search: overlay("#atc-search", (page) => page.locator("#atc-search").fill("DAL")),
-  filters: overlay("button[aria-label^='Filters']"),
-  alerts: overlay("[data-alerts] > button"),
+  search: overlay(
+    "[data-open-search]",
+    async (page) => {
+      await tap(page, "[data-open-search]");
+      await page.locator("#atc-search").fill("DAL");
+    },
+    (page) => shows(page, "#atc-search"),
+  ),
+  menu: overlay("[data-open-menu]"),
   "the airport picker": overlay("button[aria-haspopup='listbox']"),
   share: overlay("button[aria-label='Share this view']"),
-  "the map style menu": overlay(STYLES),
 };
 
 /** The map's centre, zoom, bearing and pitch, to the last digit. */
@@ -89,7 +94,7 @@ export async function backChecks({ browser, base, check, only }) {
     if (path.includes("#map=")) {
       await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
       await waitForTruthy(page, `!!${GLOBE}`, 60_000);
-    } else await waitForTruthy(page, `!!${SCENE} && !!document.querySelector("${CARD} h2")`, 60_000);
+    } else await waitForTruthy(page, `!!${SCENE} && !!document.querySelector("#movements-rows li")`, 60_000);
     await sleep(2500);
     // Gone if the page is loaded again.
     await page.evaluate("(window.__same = true, 0)");
@@ -100,19 +105,16 @@ export async function backChecks({ browser, base, check, only }) {
     await back(page);
     check(`back: ${name}, Back leaves the site`, page.url() === "about:blank", page.url());
   };
+  /** No card shows: the Diorama drops it with its next frame, which software GL draws slowly. */
+  const gone = (page) => page.locator(CARD).waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
   const cardName = (page) => page.locator(`${CARD} h2`).first().innerText({ timeout: 2_000 }).then((t) => t.trim(), () => null);
-  /** The Diorama's list opened and a row picked that is not the featured flight, whose card shows with none picked. */
-  const pickFromList = async (page, featured) => {
-    if (!(await shows(page, PANEL))) await tap(page, TAB);
-    const rows = page.locator("#movements-rows button");
-    for (let i = 0; i < 4; i++) {
-      if (!(await shows(page, PANEL))) await tap(page, TAB);
-      await rows.nth(i).click();
-      await sleep(SETTLE);
-      const name = await cardName(page);
-      if (name !== featured) return name;
-    }
-    throw new Error("no row but the featured flight's");
+  /** The Sheet raised and a row of its list picked. */
+  const pickFromList = async (page) => {
+    await raise(page);
+    await page.locator("#movements-rows button").first().click();
+    await waitForTruthy(page, `!!document.querySelector("${CARD} h2")`, 10_000);
+    await sleep(SETTLE);
+    return cardName(page);
   };
 
   const PARTS = {
@@ -120,7 +122,7 @@ export async function backChecks({ browser, base, check, only }) {
     async refresh() {
       const { page, problems, close } = await open(MAP);
       await page.evaluate(`(window.__globe = ${GLOBE}, 0)`);
-      await OVER.filters.open(page);
+      await OVER.menu.open(page);
       await sleep(SETTLE);
       check("back: a menu opened adds one entry", (await depthOf(page)) === 1);
       await pan(page);
@@ -130,13 +132,13 @@ export async function backChecks({ browser, base, check, only }) {
       check("back: the address the pan wrote outlives a refresh", (await addressOf(page)) === before.address, await addressOf(page));
       check("back: ... which makes nothing again", await evaluate(page, `window.__globe === ${GLOBE}`));
       await back(page);
-      check("back: after a pan and a refresh, Back closes the layer and stays on the site", onSite(page, base) && !(await OVER.filters.isOpen(page)), page.url());
+      check("back: after a pan and a refresh, Back closes the layer and stays on the site", onSite(page, base) && !(await OVER.menu.isOpen(page)), page.url());
       check("back: ... leaves the map where it was, to the last digit", (await viewOf(page)) === before.view, `${before.view} ${await viewOf(page)}`);
       check("back: ... and the address", (await addressOf(page)) === before.address, await addressOf(page));
       if (!onSite(page, base)) return close();
 
       // Mid-ease: Back leaves the map to arrive where it was going.
-      await OVER.filters.open(page);
+      await OVER.menu.open(page);
       await sleep(SETTLE);
       const goal = await page.evaluate(`(() => { const m = ${GLOBE}.map; const c = m.getCenter(); const to = [c.lng + 0.6, c.lat]; m.easeTo({ center: to, duration: 2500 }); return to; })()`);
       await sleep(900);
@@ -146,10 +148,10 @@ export async function backChecks({ browser, base, check, only }) {
       check("back: Back while the map is easing does not stop it", Math.abs(at[0] - goal[0]) < 1e-6 && Math.abs(at[1] - goal[1]) < 1e-6, JSON.stringify({ at, goal }));
 
       // The other writers, the map style and the filters, by the same refresh.
-      await tap(page, STYLES);
-      await page.locator(MENU).getByRole("button", { name: "Dark", exact: true }).click();
+      await OVER.menu.open(page);
+      await page.getByRole("group", { name: "Map style" }).getByRole("button", { name: "Dark", exact: true }).click();
       await sleep(SETTLE);
-      await OVER.filters.open(page);
+      await tap(page, "button[aria-label^='Filters']");
       await page.locator("[aria-label='Filters']:not(button) button[aria-pressed]").first().click();
       await sleep(SETTLE);
       const styled = await addressOf(page);
@@ -168,105 +170,114 @@ export async function backChecks({ browser, base, check, only }) {
     async over() {
       for (const [name, layer] of Object.entries(OVER)) {
         const { page, problems, close } = await open("/?fixture=1");
+        // The map, made after the model is drawn, writes its view once.
+        await waitForTruthy(page, `!!${GLOBE} && location.hash.startsWith("#map=")`, 20_000).catch(() => {});
         const address = await addressOf(page);
+        // Share is at the Sheet's foot, whose height is an entry of its own.
+        if (name === "share") await raise(page);
+        const under = await depthOf(page);
         for (const [how, act] of BOTH) {
           await layer.open(page);
           await sleep(SETTLE);
           const was = await layer.isOpen(page);
-          check(`back: ${name} open is one entry`, was && (await depthOf(page)) === 1);
+          check(`back: ${name} open is one entry`, was && (await depthOf(page)) === under + 1);
           await act(page);
-          check(`back: ${how} closes ${name}, and stays on the site at the same address`, was && onSite(page, base) && !(await layer.isOpen(page)) && (await addressOf(page)) === address, page.url());
+          check(`back: ${how} closes ${name}, and stays on the site at the same address`, was && onSite(page, base) && !(await layer.isOpen(page)) && (await addressOf(page)) === address, `${await addressOf(page)}, from ${address}`);
           if (!onSite(page, base)) {
             await page.goto(`${base}/?fixture=1`);
             await sleep(6000);
             continue;
           }
-          check(`back: ... and the focus is ${name === "search" ? "still in its box" : "back on its button"}`, await page.locator(layer.button).locator("visible=true").first().evaluate((el) => el === document.activeElement));
-          if (name === "search") await page.locator("#atc-search").fill("");
+          check(`back: ... and the focus is back on its button`, await page.locator(layer.button).locator("visible=true").first().evaluate((el) => el === document.activeElement));
+          if (name === "search") {
+            await tap(page, layer.button);
+            check("back: closing search clears its box, which has the focus when opened again", await page.locator("#atc-search").evaluate((el) => el.value === "" && el === document.activeElement));
+            await escape(page);
+          }
         }
         // Closed by its own control, it leaves no entry behind.
         await layer.open(page);
         await sleep(SETTLE);
         const was = await layer.isOpen(page);
-        await (name === "search" ? page.locator("#atc-search").fill("") : name === "the airport picker" ? page.keyboard.press("Tab") : tap(page, layer.button));
+        await (name === "search" ? tap(page, "button[aria-label='Close']") : name === "the airport picker" ? page.keyboard.press("Tab") : tap(page, layer.button));
         await sleep(SETTLE);
-        check(`back: ${name} closed by its own control leaves no entry`, was && !(await layer.isOpen(page)) && (await depthOf(page)) === 0 && (await evaluate(page, "history.state?.atcLayers")) === 0);
+        check(`back: ${name} closed by its own control leaves no entry`, was && !(await layer.isOpen(page)) && (await evaluate(page, "history.state?.atcLayers")) === under);
+        if (under) await back(page);
         check("back: the page was not loaded again, and has no errors", (await evaluate(page, "window.__same === true")) === true && problems.length === 0, problems.slice(0, 2).join(" | "));
         await leaves(page, `${name} closed`);
         await close();
       }
       // One gives its place to another at once.
       const { page, close } = await open("/?fixture=1");
-      await OVER.filters.open(page);
-      await page.locator("#atc-search").fill("DAL");
+      await OVER.menu.open(page);
+      await OVER.search.open(page);
       await sleep(SETTLE);
-      check("back: search opened over a menu takes its place and its entry", (await OVER.search.isOpen(page)) && !(await OVER.filters.isOpen(page)) && (await depthOf(page)) === 1);
+      check("back: search opened over a menu takes its place and its entry", (await OVER.search.isOpen(page)) && !(await OVER.menu.isOpen(page)) && (await depthOf(page)) === 1);
       await back(page);
       check("back: ... and Back closes it", onSite(page, base) && !(await OVER.search.isOpen(page)));
       if (onSite(page, base)) {
-        await page.locator("#atc-search").focus();
-        await escape(page);
-        check("back: Escape with the list closed clears the search box", (await page.locator("#atc-search").inputValue()) === "");
         // Closed and another opened before the browser has gone back for the first.
-        await OVER.filters.open(page);
+        await OVER.menu.open(page);
         await sleep(SETTLE);
-        await page.evaluate(`(() => { document.querySelector("${OVER.filters.button}").click(); return new Promise((r) => setTimeout(r, 0)).then(() => { document.querySelector("${OVER.alerts.button}").click(); }); })()`);
+        await page.evaluate(`(() => { document.querySelector("${OVER.menu.button}").click(); return new Promise((r) => setTimeout(r, 0)).then(() => { document.querySelector("${OVER["the airport picker"].button}").click(); }); })()`);
         await sleep(SETTLE);
-        check("back: a menu closed and another opened at once leave the second open, at one entry", (await OVER.alerts.isOpen(page)) && !(await OVER.filters.isOpen(page)) && (await depthOf(page)) === 1);
+        check("back: a menu closed and another opened at once leave the second open, at one entry", (await OVER["the airport picker"].isOpen(page)) && !(await OVER.menu.isOpen(page)) && (await depthOf(page)) === 1);
         await back(page);
-        check("back: ... and Back closes it", onSite(page, base) && !(await OVER.alerts.isOpen(page)));
+        check("back: ... and Back closes it", onSite(page, base) && !(await OVER["the airport picker"].isOpen(page)));
       }
       await leaves(page, "after them");
       await close();
     },
 
-    /** The stand-ins for the Sheet: the open list, and a picked flight's card in the Diorama and on the map. */
+    /** The Sheet's height, and a picked flight's card in the Diorama and on the map. */
     async sheet() {
       for (const [how, act] of BOTH) {
         const { page, close } = await open("/?fixture=1");
-        const featured = await cardName(page);
-        await tap(page, TAB);
+        await tap(page, HANDLE);
         await sleep(SETTLE);
-        const was = await shows(page, PANEL);
-        check("back: the open list is one entry", was && (await depthOf(page)) === 1);
+        const was = (await heightOf(page)) === "half";
+        check("back: the raised Sheet is one entry", was && (await depthOf(page)) === 1);
         await act(page);
-        check(`back: ${how} folds the open list`, was && onSite(page, base) && !(await shows(page, PANEL)));
+        check(`back: ${how} tucks the raised Sheet`, was && onSite(page, base) && (await heightOf(page)) === "tucked" && (await depthOf(page)) === 0);
         if (onSite(page, base)) {
-          const picked = await pickFromList(page, featured);
-          check("back: a row picked folds the list, and its card takes its entry", !(await shows(page, PANEL)) && (await depthOf(page)) === 1);
+          const picked = await pickFromList(page);
+          check("back: a row picked has its card, an entry over the Sheet's height", (await heightOf(page)) === "half" && (await depthOf(page)) === 2);
           await act(page);
-          check(`back: ${how} lets go of a flight picked in the Diorama`, onSite(page, base) && (await cardName(page)) === featured, `${picked} then ${await cardName(page)}, ${featured} featured`);
+          check(`back: ${how} lets go of a flight picked in the Diorama`, onSite(page, base) && picked !== null && (await gone(page)), `${picked} then ${await cardName(page)}`);
+          await act(page);
+          check("back: ... and then tucks the Sheet", onSite(page, base) && (await heightOf(page)) === "tucked" && (await depthOf(page)) === 0);
         }
         await leaves(page, "then");
         await close();
       }
-      // The list opened again over a card, which it stands over: the list first, then the card.
+      // The Sheet raised to Full under a card: the card first, then the height.
       for (const [how, act] of BOTH) {
         const { page, close } = await open("/?fixture=1");
-        const featured = await cardName(page);
-        const picked = await pickFromList(page, featured);
-        await tap(page, TAB);
+        await pickFromList(page);
+        await tap(page, HANDLE);
         await sleep(SETTLE);
-        const was = await shows(page, PANEL);
+        const was = (await heightOf(page)) === "full";
+        check("back: a card at Full is two entries still", was && (await depthOf(page)) === 2);
         await act(page);
-        check(`back: ${how} closes the list over a card, and keeps the card`, was && onSite(page, base) && !(await shows(page, PANEL)) && (await cardName(page)) === picked);
+        check(`back: ${how} closes the card first, and keeps the height`, was && onSite(page, base) && (await gone(page)) && (await heightOf(page)) === "full");
         await act(page);
-        check("back: ... then the card", onSite(page, base) && (await cardName(page)) === featured);
+        check("back: ... then the height", onSite(page, base) && (await heightOf(page)) === "tucked");
         await leaves(page, "then");
         await close();
       }
       // Card, then a menu over it: one entry each, the last opened first.
       {
         const { page, close } = await open("/?fixture=1");
-        const featured = await cardName(page);
-        const picked = await pickFromList(page, featured);
-        await OVER.filters.open(page);
+        const picked = await pickFromList(page);
+        await OVER.menu.open(page);
         await sleep(SETTLE);
-        check("back: a card and a menu are an entry each", (await depthOf(page)) === 2);
+        check("back: the height, a card and a menu are an entry each", (await depthOf(page)) === 3);
         await back(page);
-        check("back: Back closes the menu and keeps the card", onSite(page, base) && !(await OVER.filters.isOpen(page)) && (await cardName(page)) === picked);
+        check("back: Back closes the menu and keeps the card", onSite(page, base) && !(await OVER.menu.isOpen(page)) && (await cardName(page)) === picked);
         await back(page);
-        check("back: ... then the card", onSite(page, base) && (await cardName(page)) === featured);
+        check("back: ... then the card", onSite(page, base) && (await gone(page)));
+        await back(page);
+        check("back: ... then the height", onSite(page, base) && (await heightOf(page)) === "tucked");
         await leaves(page, "then");
         await close();
       }
@@ -276,9 +287,11 @@ export async function backChecks({ browser, base, check, only }) {
         await sleep(2500);
         const view = await viewOf(page);
         const was = await shows(page, CARD);
-        check("back: a flight picked on the map is one entry", was && (await depthOf(page)) === 1);
+        check("back: a flight picked on the map raises the Sheet under its card, an entry each", was && (await heightOf(page)) === "half" && (await depthOf(page)) === 2);
         await act(page);
         check(`back: ${how} closes a flight's card on the map, and the map stays`, was && onSite(page, base) && !(await shows(page, CARD)) && (await viewOf(page)) === view);
+        await act(page);
+        check("back: ... and then tucks the Sheet, and the map stays", onSite(page, base) && (await heightOf(page)) === "tucked" && (await viewOf(page)) === view);
         await leaves(page, "with the card closed");
         await close();
       }
@@ -288,7 +301,7 @@ export async function backChecks({ browser, base, check, only }) {
     async forward() {
       for (const dropped of [false, true]) {
         const { page, close } = await open(MAP);
-        await OVER.filters.open(page);
+        await OVER.menu.open(page);
         await sleep(SETTLE);
         if (dropped) {
           await refresh(page);
@@ -299,7 +312,7 @@ export async function backChecks({ browser, base, check, only }) {
         const before = { view: await viewOf(page), address: await addressOf(page) };
         await forward(page);
         const name = dropped ? "Forward to an entry a refresh took the depth from" : "Forward";
-        check(`back: ${name} opens nothing again`, before.view !== null && onSite(page, base) && !(await OVER.filters.isOpen(page)));
+        check(`back: ${name} opens nothing again`, before.view !== null && onSite(page, base) && !(await OVER.menu.isOpen(page)));
         check("back: ... and moves neither the map nor the address", before.view !== null && (await viewOf(page)) === before.view && (await addressOf(page)) === before.address, await addressOf(page));
         await leaves(page, `after ${name}`);
         await close();
@@ -322,21 +335,23 @@ export async function backChecks({ browser, base, check, only }) {
         await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click();
         await page.locator("[data-journey]").first().waitFor({ timeout: 30_000 });
         await sleep(6000);
-        check("back: a followed flight's card is no entry", (await depthOf(page)) === 0);
+        check("back: a followed flight's card is no entry: only the Sheet's height is", (await depthOf(page)) === 1);
         const riding = async () => (await evaluate(page, `(() => { const j = ${JOURNEY}; return j && j.hex === "${hex}" ? j.stage : null; })()`)) === "map";
         await page.evaluate(`(() => { const m = ${GLOBE}.map; window.__moves = []; m.on("move", () => window.__moves.push([m.getZoom(), m.getPitch() / 10, m.getCenter().lng, m.getCenter().lat])); })()`);
         for (const [how, act] of BOTH) {
-          await OVER.filters.open(page);
+          await OVER.menu.open(page);
           await sleep(SETTLE);
-          const was = await OVER.filters.isOpen(page);
+          const was = await OVER.menu.isOpen(page);
           await evaluate(page, "(window.__moves.length = 0, 0)");
           await act(page);
           const moves = (await evaluate(page, "window.__moves")) ?? [];
           const jump = Math.max(0, ...moves.slice(1).flatMap((s, i) => s.map((v, k) => Math.abs(v - moves[i][k]))));
-          check(`back: ${how} closes a menu over a Journey and keeps it on its flight`, was && onSite(page, base) && !(await OVER.filters.isOpen(page)) && (await riding()));
+          check(`back: ${how} closes a menu over a Journey and keeps it on its flight`, was && onSite(page, base) && !(await OVER.menu.isOpen(page)) && (await riding()));
           check("back: ... with no jump of the map", moves.length > 3 && jump < 0.02, `${moves.length} moves, the largest ${jump.toFixed(4)}`);
           if (!onSite(page, base)) return close();
         }
+        await escape(page);
+        check("back: Escape tucks the Sheet over a Journey and keeps it", (await heightOf(page)) === "tucked" && (await riding()));
         await escape(page);
         check("back: Escape with nothing open keeps the Journey", await riding());
         await page.evaluate(`(() => { const g = ${GLOBE}; const other = g.drawn.find((f) => f.properties.id !== "${hex}"); g.select(other.properties.id); })()`);
@@ -347,21 +362,22 @@ export async function backChecks({ browser, base, check, only }) {
       }
       {
         const { page, close } = await open("/?fixture=1");
-        await pickFromList(page, await cardName(page));
-        const follow = page.locator(CARD).getByRole("button", { name: "Follow this flight" }).locator("visible=true").first();
-        const on = () => follow.getAttribute("aria-pressed", { timeout: 2_000 }).then((v) => v === "true", () => false);
-        await follow.click();
+        await pickFromList(page);
+        const on = () => page.locator(`${CARD} [data-follow]`).getAttribute("data-follow", { timeout: 2_000 }).then((v) => v === "on", () => false);
+        await page.locator(CARD).getByRole("button", { name: "Follow this flight" }).click();
         // The page learns of it from the Diorama's next frames, which software GL draws slowly.
-        await waitForTruthy(page, "history.state?.atcLayers === 0", 5_000).catch(() => {});
-        check("back: following the picked flight takes its card's entry away", (await on()) && (await evaluate(page, "history.state?.atcLayers")) === 0);
+        await waitForTruthy(page, "history.state?.atcLayers === 1", 5_000).catch(() => {});
+        check("back: following the picked flight takes its card's entry away", (await on()) && (await evaluate(page, "history.state?.atcLayers")) === 1);
         for (const [how, act] of BOTH) {
-          await OVER.filters.open(page);
+          await OVER.menu.open(page);
           await sleep(SETTLE);
-          const was = await OVER.filters.isOpen(page);
+          const was = await OVER.menu.isOpen(page);
           await act(page);
-          check(`back: ${how} closes a menu and keeps the Diorama's follow`, was && onSite(page, base) && !(await OVER.filters.isOpen(page)) && (await on()));
+          check(`back: ${how} closes a menu and keeps the Diorama's follow`, was && onSite(page, base) && !(await OVER.menu.isOpen(page)) && (await on()));
           if (!onSite(page, base)) return close();
         }
+        await escape(page);
+        check("back: Escape tucks the Sheet and keeps the follow", (await heightOf(page)) === "tucked" && (await on()));
         await escape(page);
         check("back: Escape with nothing open keeps the follow", await on());
         await close();
@@ -371,27 +387,29 @@ export async function backChecks({ browser, base, check, only }) {
     /** Escape alone: a Diorama camera goes back to Orbit once no layer is left, and the site is never left. */
     async escape() {
       const { page, close } = await open("/?fixture=1");
-      const featured = await cardName(page);
-      const named = () => page.locator(STYLES).getAttribute("aria-label");
+      const named = () => page.locator(`${CAMERAS} button[aria-pressed='true']`).textContent();
       const drone = async () => {
-        await tap(page, STYLES);
-        await page.locator(MENU).getByRole("button", { name: "Drone", exact: true }).click();
+        await raise(page);
+        await page.locator(CAMERAS).getByRole("button", { name: "Drone", exact: true }).click();
         await sleep(2500);
       };
       await drone();
-      await OVER.filters.open(page);
+      await OVER.menu.open(page);
       await sleep(SETTLE);
       await escape(page);
-      check("back: Escape closes a menu first and keeps Drone", !(await OVER.filters.isOpen(page)) && (await named()).includes("Drone"), await named());
+      check("back: Escape closes a menu first and keeps Drone", !(await OVER.menu.isOpen(page)) && (await named()).includes("Drone"), await named());
+      await escape(page);
+      check("back: ... then tucks the Sheet, and keeps Drone", (await heightOf(page)) === "tucked" && (await named()).includes("Drone"), await named());
       await escape(page);
       await sleep(1500);
       check("back: Escape with nothing open returns Drone to Orbit", (await named()).includes("Orbit"), await named());
       // Picked, then Drone: the card first, as Back closes it, then the camera.
-      await pickFromList(page, featured);
+      await pickFromList(page);
       await drone();
       check("back: Drone is on over a picked flight", (await named()).includes("Drone"));
       await escape(page);
-      check("back: Escape lets go of the picked flight first", (await cardName(page)) === featured);
+      check("back: Escape lets go of the picked flight first", (await gone(page)));
+      await escape(page);
       await escape(page);
       await sleep(1500);
       check("back: ... and then returns to Orbit", (await named()).includes("Orbit"), await named());
@@ -400,12 +418,12 @@ export async function backChecks({ browser, base, check, only }) {
       await sleep(SETTLE);
       check("back: Escape never leaves the site, nor adds an entry", onSite(page, base) && (await page.evaluate("history.length")) === entries && (await page.evaluate("window.__same === true")));
       // A row of Escapes over open layers closes them and stops there.
-      await pickFromList(page, featured);
-      await OVER.filters.open(page);
+      await pickFromList(page);
+      await OVER.menu.open(page);
       await sleep(SETTLE);
       for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
       await sleep(SETTLE);
-      check("back: a row of Escapes closes every layer and stays on the site", onSite(page, base) && !(await OVER.filters.isOpen(page)) && (await cardName(page)) === featured);
+      check("back: a row of Escapes closes every layer and stays on the site", onSite(page, base) && !(await OVER.menu.isOpen(page)) && (await gone(page)) && (await heightOf(page)) === "tucked");
       await leaves(page, "after them");
       await close();
     },
@@ -413,7 +431,7 @@ export async function backChecks({ browser, base, check, only }) {
     /** A shared link, gone straight Back from: the page it was come from, with no entry of ours on the way. */
     async link() {
       const first = await open("/?fixture=1");
-      const flight = await pickFromList(first.page, await cardName(first.page));
+      const flight = await pickFromList(first.page);
       await first.close();
       for (const [name, path, shown] of [
         ["the Diorama's flight", `/?fixture=1&flight=${flight}`, flight],
@@ -441,10 +459,10 @@ export async function backChecks({ browser, base, check, only }) {
       await close();
       // A link's camera, taken up before the router listens: the entry is still the router's, so Back does not load the page again.
       const camera = await open("/?fixture=1&camera=orbit");
-      await OVER.filters.open(camera.page);
+      await OVER.menu.open(camera.page);
       await sleep(SETTLE);
       await back(camera.page);
-      check("back: Back over a link's own entry does not load the page again", onSite(camera.page, base) && !(await OVER.filters.isOpen(camera.page)) && (await evaluate(camera.page, "window.__same === true")) === true);
+      check("back: Back over a link's own entry does not load the page again", onSite(camera.page, base) && !(await OVER.menu.isOpen(camera.page)) && (await evaluate(camera.page, "window.__same === true")) === true);
       await camera.close();
     },
 
@@ -452,7 +470,7 @@ export async function backChecks({ browser, base, check, only }) {
     async entries() {
       {
         const { page, close } = await open(MAP);
-        await OVER.filters.open(page);
+        await OVER.menu.open(page);
         await sleep(SETTLE);
         await pan(page);
         const address = await addressOf(page);
@@ -465,7 +483,7 @@ export async function backChecks({ browser, base, check, only }) {
       }
       {
         const { page, close } = await open("/?fixture=1");
-        await pickFromList(page, await cardName(page));
+        await pickFromList(page);
         await OVER["the airport picker"].open(page);
         await page.getByRole("combobox").locator("visible=true").last().fill("dfw");
         await page.keyboard.press("Enter");
