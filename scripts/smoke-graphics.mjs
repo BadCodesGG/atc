@@ -355,7 +355,7 @@ async function countChecks({ browser, base, check }) {
 
 const APP = readFileSync(new URL("../src/components/atc-app.tsx", import.meta.url), "utf8");
 const MAP_TIMERS = ["MAP_DUE_MS", "MAP_AFTER_MS"].map((name) => {
-  const ms = new RegExp(`const ${name} = (\d+);`).exec(APP);
+  const ms = new RegExp(`const ${name} = ([0-9]+);`).exec(APP);
   if (!ms) throw new Error(`atc-app.tsx names no ${name}`);
   return Number(ms[1]);
 });
