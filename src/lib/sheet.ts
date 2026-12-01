@@ -61,9 +61,7 @@ export function afterMapTap(height: Height, flight: { picked: boolean; following
 }
 
 /** A flight picked, on the map or from a list: Half, whatever the Sheet was, so its card and the map both show. */
-export function raiseForPick(_height: Height): Height {
-  return "half";
-}
+export const PICKED: Height = "half";
 
 /** An En-route camera picked: a 3D one tucks the Sheet. */
 export function tuckFor3D(height: Height, camera: EnRouteCamera): Height {
