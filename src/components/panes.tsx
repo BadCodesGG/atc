@@ -10,7 +10,7 @@ import type { ThemeKey } from "@/lib/scene/theme";
 import { TURN_STEP, ZOOM_STEP } from "@/lib/scene/view-keys";
 import { AlertsMenu } from "./alerts-menu";
 import { type CameraProps, CameraSwitch } from "./cards";
-import { ColumnPanel, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_GRID, MENU_HEADING, menuOption } from "./chrome";
+import { ColumnPanel, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_HEADING, menuOption } from "./chrome";
 import { FilterControl, type FilterReadout } from "./filter-control";
 import { MAIN, PANE, SheetBody, SheetHead, useInSheet } from "./sheet";
 import { RING } from "./shadows";
@@ -101,7 +101,7 @@ export function MapPane({ inView, airports, onAirport }: { inView: { shown: numb
                   <span className="w-11 shrink-0 text-base font-bold tabular-nums">{a.code.toUpperCase()}</span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[15px] font-semibold">{a.city}</span>
-                    <span className="truncate text-sm text-muted">{a.name}</span>
+                    <span className="text-sm leading-[18px] text-muted">{a.name}</span>
                   </span>
                   <span className="shrink-0 text-sm text-ink-2 tabular-nums">{a.aircraft === null ? "Not counted" : `${n(a.aircraft)} aircraft`}</span>
                 </button>
@@ -161,7 +161,7 @@ export function MenuPane({ onMap, filters, options, readout, onFilters, alerts, 
           <p aria-hidden className={MENU_HEADING}>
             View
           </p>
-          <div className={MENU_GRID}>
+          <div className="grid grid-cols-2 gap-1.5">
             {!docked && (
               <>
                 <button type="button" onClick={() => onZoom(ZOOM_STEP)} className={menuOption(false)}>
