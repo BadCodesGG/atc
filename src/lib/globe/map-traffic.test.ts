@@ -105,6 +105,15 @@ describe("skyFeatures", () => {
     expect(aircraft.features[0].properties).toEqual({ id: "a1", kind: "cruise", track: 90, altitude: 35000, fade: 0.5 });
   });
 
+  it("(c) gives an aircraft the label it is told, for as long as any of it shows: one the filters have left out has none", () => {
+    const label = { label: "DAL1", detail: "Airbus A321 · FL350" };
+    const of = (g: number, says: typeof label | null = label) => skyFeatures([tracked()], MAP_ORIGIN, [ATL], 60, () => g, () => says).aircraft.features[0].properties;
+    expect(of(0)).toMatchObject(label);
+    expect(of(0.6)).toMatchObject(label);
+    expect(of(1)).not.toHaveProperty("label");
+    expect(of(0, null)).not.toHaveProperty("label");
+  });
+
   it("draws a trail back along the heading, as far as the aircraft flies in the trail's time, tail first", () => {
     const { trails } = skyFeatures([tracked()], MAP_ORIGIN, [ATL], 60);
     const [tail, head] = trails.features[0].geometry.coordinates;

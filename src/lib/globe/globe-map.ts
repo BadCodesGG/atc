@@ -1,5 +1,7 @@
 import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
 import { AIRPORTS, type Airport } from "../airports";
+import { aircraftLabel, AircraftLabels, clearSide, type Labelled, type Side, SUBJECT_REACH_PX, type SubjectLabel } from "./aircraft-labels";
+import { LABEL_ZOOM, labelOpacities } from "./map-labels";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
 import { type AirportCount, type Cell, cellOf, cellsCovering, countsNear, parseRegion, type RegionSnapshot, regionPath } from "../region";
@@ -211,6 +213,13 @@ export class GlobeMap {
   /** The followed flight is drawing its own published procedure (setJourney), so the diorama's path for it is not drawn under it. */
   private journeyProcedure = false;
   private journeyData: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+  /** The aircraft's labels, kept between frames. */
+  private readonly labels = new AircraftLabels();
+  /** The side the selected and the followed flight's labels stand on (clearSide). */
+  private readonly sides: { selected: Side | null; journey: Side | null } = { selected: null, journey: null };
+  /** The followed flight as the journey last gave it, and the label the map last wrote for it. */
+  private journeyFlight: { label: Labelled; at: [number, number] } | null = null;
+  private journeyLabel: SubjectLabel | null = null;
   /** The weather radar frame the map draws, or null with the layer off. */
   private radar: RadarFrame | null = null;
   /** What the page has seen of each aircraft's track while the map was up, and when a position was last added to it. */
@@ -424,6 +433,7 @@ export class GlobeMap {
   select(id: string | null): void {
     if (id === this.selectedId) return;
     this.selectedId = id;
+    this.sides.selected = null;
     this.wanted = null;
     this.userMoved = false;
     this.lastEase = 0;
@@ -668,16 +678,21 @@ export class GlobeMap {
 
   /** The followed flight, drawn over the traffic and left out of it; null clears it. */
   setJourney(hex: string | null, features: JourneyFeatures | null): void {
+    if (hex !== this.journeyHex) {
+      this.sides.journey = null;
+      this.journeyLabel = null;
+    }
     this.journeyHex = hex;
     // The followed flight is drawn apart from the traffic and has its own card: a selection of it is over.
     if (hex && hex === this.selectedId) this.select(null);
+    this.journeyFlight = hex && features?.flight && features.aircraft ? { label: { ...features.flight, id: hex, registration: null }, at: features.aircraft } : null;
     const out: GeoJSON.Feature[] = [];
     if (features) {
       if (features.left.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.left }, properties: { part: "left" } });
       if (features.flown.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.flown }, properties: { part: "flown" } });
       if (features.climbOut.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.climbOut }, properties: { part: "climb-out" } });
       if (features.approach.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.approach }, properties: { part: "approach" } });
-      if (features.aircraft) out.push({ type: "Feature", geometry: { type: "Point", coordinates: features.aircraft }, properties: { part: "aircraft", track: features.headingDeg } });
+      if (features.aircraft) out.push({ type: "Feature", geometry: { type: "Point", coordinates: features.aircraft }, properties: { part: "aircraft", track: features.headingDeg, ...this.journeyLabel } });
     }
     this.journeyData = { type: "FeatureCollection", features: out };
     this.map.getSource<GeoJSONSource>("journey")?.setData(this.journeyData);
@@ -837,6 +852,7 @@ export class GlobeMap {
     this.reveal = reveal;
     const k = 1 - reveal;
     this.map.setPaintProperty("aircraft", "icon-opacity", aircraftOpacity(k));
+    for (const [id, property, value] of labelOpacities(k)) this.map.setPaintProperty(id, property, value);
     this.map.setPaintProperty("airport-labels", "text-opacity", k);
     this.map.setPaintProperty("airport-labels", "icon-opacity", k);
     this.map.setPaintProperty("airports", "circle-opacity", k);
@@ -987,7 +1003,9 @@ export class GlobeMap {
       this.flowStep = step;
       this.map.setPaintProperty("arcs-flow", "line-dasharray", FLOW_DASHES[step]);
     }
-    const showSky = this.map.getZoom() >= REGION_ZOOM;
+    const zoom = this.map.getZoom();
+    const showSky = zoom >= REGION_ZOOM;
+    const labelled = zoom >= LABEL_ZOOM.callsigns && !this.enRoute.in3D;
     if (!showSky) {
       this.inView = null;
       this.viewSubjects = [];
@@ -997,10 +1015,12 @@ export class GlobeMap {
       const step = Math.min(1, (now - this.lastSkyAt) / GHOST_MS);
       this.lastSkyAt = now;
       const filtering = filtersActive(this.filters);
-      const { aircraft, trails } = skyFeatures(tracked, MAP_ORIGIN, AIRPORTS, TRAIL_SECONDS, (a, kind) => this.ghosts.track(a.id, filtering && !matches(this.filters, skySubject(a, kind, this.routeOf(a.callsign))), step));
+      const { aircraft, trails } = skyFeatures(tracked, MAP_ORIGIN, AIRPORTS, TRAIL_SECONDS, (a, kind) => this.ghosts.track(a.id, filtering && !matches(this.filters, skySubject(a, kind, this.routeOf(a.callsign))), step), labelled ? (a) => this.labels.of(a, now / 1000) : undefined);
       this.ghosts.sweep();
-      if (showSky) this.followSelection(tracked, aircraft);
       this.drawn = aircraft.features;
+      if (showSky) this.followSelection(tracked, aircraft);
+      const followed = labelled ? this.journeyFlight : null;
+      this.journeyLabel = followed && this.subjectLabel(followed.label, followed.at, "journey");
       this.drawHover();
       this.map.getSource<GeoJSONSource>("aircraft")?.setData(aircraft);
       this.map.getSource<GeoJSONSource>("trails")?.setData(trails);
@@ -1055,6 +1075,7 @@ export class GlobeMap {
         if (!a.onGround) this.history.record(a.id, now, ...aircraft.features[i].geometry.coordinates);
       });
       this.history.sweep(now);
+      this.labels.sweep(new Set(tracked.map((a) => a.id)));
     }
     if (this.wanted && !this.selectedId) {
       const wanted = this.wanted.flight;
@@ -1065,8 +1086,11 @@ export class GlobeMap {
     if (!this.selectedId) return;
     let found = -1;
     aircraft.features.forEach((f, i) => {
-      if (f.properties.id === this.selectedId) found = i;
-      else f.properties.fade *= SELECTION_DIM.aircraft;
+      if (f.properties.id === this.selectedId) {
+        found = i;
+        // Labelled by the selection instead, which always shows.
+        delete f.properties.label;
+      } else f.properties.fade *= SELECTION_DIM.aircraft;
     });
     if (found < 0) {
       // Gone from the feed: the card keeps its last figures and says so, and the ring and path stay where they were, faded.
@@ -1086,7 +1110,7 @@ export class GlobeMap {
     const at = aircraft.features[found].geometry.coordinates;
     const route = this.routeOf(a.callsign);
     const path = selectedPath(this.history.track(a.id), at, route);
-    this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt);
+    this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, this.subjectLabel(a, at, "selected"));
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);
     this.setSelection({
       id: a.id,
@@ -1120,6 +1144,26 @@ export class GlobeMap {
     this.lastEase = now;
     // The camera moves the way the aircraft is to go the other way round.
     this.map.panBy([-dx, -dy], { duration: 600 });
+  }
+
+  /**
+   * The label of the selected or the followed flight, drawn at `at`, on the side of it that covers no other
+   * aircraft where there is one (clearSide): it always shows, over whatever is there.
+   */
+  private subjectLabel(a: Labelled, at: [number, number], subject: "selected" | "journey"): SubjectLabel {
+    const label = aircraftLabel(a);
+    const here = this.map.project(at);
+    // Only the aircraft near it are projected: within its reach of ground, in degrees of longitude.
+    const reach = (SUBJECT_REACH_PX * 360) / (512 * 2 ** this.map.getZoom());
+    const near = this.drawn
+      .filter((f) => f.properties.id !== a.id && !f.properties.muted && Math.abs(f.geometry.coordinates[0] - at[0]) < reach && Math.abs(f.geometry.coordinates[1] - at[1]) < reach)
+      .map((f) => {
+        const p = this.map.project(f.geometry.coordinates);
+        return { x: p.x - here.x, y: p.y - here.y };
+      });
+    const side = clearSide(label, near, this.sides[subject]);
+    this.sides[subject] = side;
+    return { ...label, side };
   }
 
   private setSelection(flight: MapFlight | null): void {
