@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { arrive, BASE, change, depthOf, escape, type Layers, layersOf, stamp, top } from "./layers";
+import { arrive, BASE, cardOf, change, depthOf, escape, type Layers, layersOf, shownHeight, stamp, steps, top, withPick } from "./layers";
+import { HEIGHTS } from "./sheet";
 
 const NEXT = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: 1 } };
 const ONE: Layers = { ...BASE, height: "half" };
 const CARD: Layers = { ...BASE, card: true, height: "half" };
-const ALL: Layers = { over: "search", card: true, height: "full" };
+const ALL: Layers = { ...BASE, over: "search", card: true, height: "full" };
+const LINK: Layers = { ...BASE, link: true };
 
 describe("the open layers", () => {
   it("are search or menu, the card and a raised height, the last opened on top", () => {
@@ -13,6 +15,63 @@ describe("the open layers", () => {
     expect([top(ALL), top(CARD), top(ONE), top(BASE)]).toEqual(["search", "card", "height", null]);
   });
   it("have one history entry each", () => expect([BASE, ONE, CARD, ALL].map(depthOf)).toEqual([0, 1, 2, 3]));
+});
+
+describe("a link's card", () => {
+  it("is open under everything else, and has no entry", () => {
+    expect(layersOf({ ...LINK, over: "menu", height: "half" })).toEqual(["link", "height", "menu"]);
+    expect([LINK, { ...LINK, height: "half" as const }].map(depthOf)).toEqual([0, 1]);
+  });
+  it("stays as Back closes what is over it, and Escape alone closes it", () => {
+    expect(arrive({ ...LINK, over: "menu", height: "half" }, 0)).toEqual(LINK);
+    expect(escape({ ...LINK, height: "half" }, false)).toEqual({ do: "close", to: LINK });
+    expect(escape(LINK, true)).toEqual({ do: "close", to: BASE });
+  });
+});
+
+describe("the card a view's flight has", () => {
+  const none = { card: false, link: false };
+  it("is none with nothing picked, whatever is featured", () => expect(cardOf({ pick: null, linked: null, followed: null })).toEqual(none));
+  it("is a pick's, entry and all", () => {
+    expect(cardOf({ pick: "a", linked: null, followed: null })).toEqual({ card: true, link: false });
+    expect(cardOf({ pick: "a", linked: "b", followed: "c" })).toEqual({ card: true, link: false });
+  });
+  it("is the link's own while its flight is the one picked", () => expect(cardOf({ pick: "a", linked: "a", followed: null })).toEqual({ card: false, link: true }));
+  it("is none for a followed flight, a link's too: nothing closes it", () => {
+    expect(cardOf({ pick: "a", linked: null, followed: "a" })).toEqual(none);
+    expect(cardOf({ pick: "a", linked: "a", followed: "a" })).toEqual(none);
+  });
+});
+
+describe("the height the Sheet shows", () => {
+  it("is Full under search and Half under the menu, and its own again as they close", () => {
+    for (const height of HEIGHTS) {
+      const own = { ...BASE, height };
+      expect(shownHeight(own)).toBe(height);
+      const search: Layers = { ...own, over: "search" };
+      expect(shownHeight(search)).toBe("full");
+      expect(shownHeight(arrive(search, depthOf(own)))).toBe(height);
+      const menu: Layers = { ...own, over: "menu" };
+      expect(shownHeight(menu)).toBe("half");
+      expect(shownHeight(arrive(menu, depthOf(own)))).toBe(height);
+    }
+  });
+  it("is Half after a pick, raised from Tucked and lowered from Full or from search", () => {
+    for (const height of HEIGHTS) {
+      const picked = withPick({ ...BASE, height, over: "search" });
+      expect(picked).toEqual({ ...BASE, card: true, height: "half" });
+      expect(shownHeight(picked)).toBe("half");
+    }
+    expect(withPick({ ...LINK, over: "menu" }).link).toBe(false);
+  });
+});
+
+describe("the entries for a depth", () => {
+  it("are pushed up to it, or gone back over", () => {
+    expect(steps(1, 3)).toEqual({ push: [2, 3], back: 0 });
+    expect(steps(3, 1)).toEqual({ push: [], back: 2 });
+    expect(steps(2, 2)).toEqual({ push: [], back: 0 });
+  });
 });
 
 describe("a change of the layers", () => {

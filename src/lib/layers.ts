@@ -1,4 +1,4 @@
-import type { Height } from "./sheet";
+import { type Height, PICKED } from "./sheet";
 
 /**
  * The layers open over the map and their entries in the browser's history: one entry each, so Back and Escape
@@ -10,19 +10,23 @@ import type { Height } from "./sheet";
 export interface Layers {
   /** Search or the menu, over the Sheet: one at a time, one entry. */
   over: "search" | "menu" | null;
-  /** A picked flight's card (not the featured flight's, which nobody opened). */
+  /** The card of a flight the reader picked (cardOf). */
   card: boolean;
+  /** The card of the flight the page's own link named: open before the reader did anything, so it has no entry, and Back leaves the site as it would without it. */
+  link: boolean;
+  /** The Sheet's own height, under whatever is over it (shownHeight). */
   height: Height;
 }
 
-export type Layer = "height" | "card" | "search" | "menu";
+export type Layer = "link" | "height" | "card" | "search" | "menu";
 
 /** Nothing open: what leaves the site on Back. */
-export const BASE: Layers = { over: null, card: false, height: "tucked" };
+export const BASE: Layers = { over: null, card: false, link: false, height: "tucked" };
 
 /** The layers open, the top one last: search or the menu closes before the card, and the card before the height. */
 export function layersOf(l: Layers): Layer[] {
   const open: Layer[] = [];
+  if (l.link) open.push("link");
   if (l.height !== "tucked") open.push("height");
   if (l.card) open.push("card");
   if (l.over) open.push(l.over);
@@ -30,13 +34,33 @@ export function layersOf(l: Layers): Layer[] {
 }
 
 export const top = (l: Layers): Layer | null => layersOf(l).at(-1) ?? null;
-export const depthOf = (l: Layers): number => layersOf(l).length;
+/** The entries the layers have: one each, but for a link's card. */
+export const depthOf = (l: Layers): number => layersOf(l).filter((layer) => layer !== "link").length;
 
-/** What a change made on the page asks of the history: the depths to push entries for, or how many to go back. Neither when one layer took another's place. */
-export function change(from: Layers, to: Layers): { push: number[]; back: number } {
-  const before = depthOf(from);
-  const after = depthOf(to);
+/** What going from an entry of one depth to layers of another asks of the history: the depths to push entries for, or how many to go back. */
+export function steps(before: number, after: number): { push: number[]; back: number } {
   return { push: Array.from({ length: Math.max(0, after - before) }, (_, i) => before + i + 1), back: Math.max(0, before - after) };
+}
+
+/** What a change made on the page asks of the history. Nothing when one layer took another's place. */
+export const change = (from: Layers, to: Layers) => steps(depthOf(from), depthOf(to));
+
+/** The height the Sheet shows: search takes it Full and the menu Half, and its own comes back as they close. */
+export function shownHeight(l: Layers): Height {
+  if (l.over === "search") return "full";
+  return l.over === "menu" ? "half" : l.height;
+}
+
+/** The layers once the reader has picked a flight, on the map or from a list: its card, at Half whatever the Sheet was, so the map shows the flight too. */
+export const withPick = (l: Layers): Layers => ({ ...l, over: null, card: true, link: false, height: PICKED });
+
+/**
+ * Which card a view's flight has, as a layer: none with nothing picked (the featured flight's, which nobody opened),
+ * nor for a followed flight's, which Back and Escape never end; a link's own; or a pick's.
+ */
+export function cardOf({ pick, linked, followed }: { pick: string | null; linked: string | null; followed: string | null }): Pick<Layers, "card" | "link"> {
+  const open = pick !== null && pick !== followed;
+  return { card: open && pick !== linked, link: open && pick === linked };
 }
 
 function withoutTop(l: Layers): Layers {
@@ -46,6 +70,8 @@ function withoutTop(l: Layers): Layers {
       return { ...l, over: null };
     case "card":
       return { ...l, card: false };
+    case "link":
+      return { ...l, link: false };
     case "height":
       return { ...l, height: "tucked" };
     default:
@@ -55,7 +81,8 @@ function withoutTop(l: Layers): Layers {
 
 /**
  * The layers once the history has arrived at an entry of `depth` (null when it has none): the top ones are closed
- * down to it. Forward opens nothing again, and an entry without a depth closes nothing.
+ * down to it. Forward opens nothing again (the entry is then deeper than the layers, and steps says how far to go
+ * back), and an entry without a depth closes nothing.
  */
 export function arrive(l: Layers, depth: number | null): Layers {
   let left = l;
