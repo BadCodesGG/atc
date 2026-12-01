@@ -11,11 +11,11 @@ import { launchChrome } from "./lib/chrome.mjs";
 import { CALLSIGN, HEX } from "./lib/en-route.mjs";
 import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
 
-const THEMES = ["light", "dark", "satellite"];
+export const THEMES = ["light", "dark", "satellite"];
 const WIDTHS = [280, 320, 344, 360, 390, 412, 440];
 const HEIGHT = 844;
 /** Every width at the normal root font size, and from 320 up with it enlarged (a stand-in for a reader's larger text). */
-const SIZES = WIDTHS.flatMap((width) => (width < 320 ? [100] : [100, 130, 150]).map((percent) => ({ width, percent })));
+export const SIZES = WIDTHS.flatMap((width) => (width < 320 ? [100] : [100, 130, 150]).map((percent) => ({ width, percent })));
 const CARD = "section[aria-label^='Selected flight']";
 const PHONE = { isMobile: true, hasTouch: true };
 
@@ -25,7 +25,7 @@ const PHONE = { isMobile: true, hasTouch: true };
  * text cut with an ellipsis is judged by the element that cuts it. Not judged: the model and its labels, the map's
  * canvas, and (for the 44 px) the map's own credit button.
  */
-const sweep = (closed) => {
+export const sweep = (closed) => {
   // A Journey's card covers the radar toggle below the wide layout; everything else is in reach.
   const journey = !!document.querySelector("section[aria-label^='Followed flight']");
   const out = new Set();
@@ -95,7 +95,7 @@ const OPENERS = {
 const press = (page, selector) => page.locator(selector).first().evaluate((el) => el.click());
 
 /** The page at `size`: its width and root font size, once the chrome has been laid out for them. */
-async function setSize(page, { width, percent }, height = HEIGHT) {
+export async function setSize(page, { width, percent }, height = HEIGHT) {
   await page.setViewportSize({ width, height });
   await page.evaluate((p) => document.documentElement.style.setProperty("font-size", `${p}%`), percent);
   await sleep(200);

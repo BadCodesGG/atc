@@ -133,6 +133,8 @@ export interface GlobeOptions {
   fixture: boolean;
   /** Keep a 3D camera whatever its frame rate (the smokes' software GL draws a few frames a second); a WebGL failure still returns to Map. */
   holdFrameRate?: boolean;
+  /** The graphics tier's cap on the pixel ratio, read every frame. */
+  pixelCap: () => number;
 }
 
 /** The approach's end is kept in view with the aircraft only within this, metres: farther out the journey's own shot stands. */
@@ -259,10 +261,13 @@ export class GlobeMap {
   /** The En-route view (en-route-controller.ts): the camera framing the followed flight, Map or a 3D one, and all its state. */
   private readonly enRoute: EnRouteController;
 
+  private readonly pixelCap: () => number;
+
   constructor(container: HTMLElement, options: GlobeOptions) {
     this.container = container;
     this.airport = options.airport;
     this.fixture = options.fixture;
+    this.pixelCap = options.pixelCap;
     this.theme = options.theme;
     this.globe = globeCapable(rendererName());
     // The fixture's recorded regions, and live an empty map until the page gives it its shared sky's feed.
@@ -284,7 +289,7 @@ export class GlobeMap {
       // limit (MAX_PITCH), not MapLibre's; an En-route 3D camera raises it past level while it is on
       // (EN_ROUTE_MAX_PITCH, en-route-controller.ts) and puts it back on Map.
       maxPitch: MAX_PITCH,
-      pixelRatio: drawnPixelRatio(window.devicePixelRatio),
+      pixelRatio: drawnPixelRatio(window.devicePixelRatio, options.pixelCap()),
       attributionControl: { compact: true },
       transformCameraUpdate: (next) => this.guideUpdate(next),
     });
@@ -961,8 +966,8 @@ export class GlobeMap {
   private readonly tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
     this.frames++;
-    // The screen's own ratio can change under the page (zoomed, or its window moved to another screen), and the map's is set (drawnPixelRatio), so it does not follow by itself.
-    const ratio = drawnPixelRatio(window.devicePixelRatio);
+    // The screen's own ratio can change under the page (zoomed, or its window moved to another screen), and the map's is set (drawnPixelRatio), so it does not follow by itself; the graphics tier's cap on it can change too.
+    const ratio = drawnPixelRatio(window.devicePixelRatio, this.pixelCap());
     if (ratio !== this.map.getPixelRatio()) this.map.setPixelRatio(ratio);
     if (this.frames - this.pageDrove > PAGE_FRAMES) this.drive(now);
     if (!this.active || now - this.lastFrame < FRAME_MS || !this.map.getLayer("aircraft")) return;
