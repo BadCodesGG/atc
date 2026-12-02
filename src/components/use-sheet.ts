@@ -1,8 +1,8 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { EnRouteCamera } from "@/lib/globe/en-route";
 import { pageLayers } from "@/lib/page-layers";
-import { afterMapTap, type Height, overHeight, PICKED, type SheetFrame, START, tuckFor3D } from "@/lib/sheet";
+import { afterMapTap, type Height, overHeight, PICKED, type SheetFrame, START, type TapFlight, tuckFor3D } from "@/lib/sheet";
 import { useMedia } from "./chrome";
 import { useOverLayer } from "./use-layers";
 
@@ -13,6 +13,9 @@ export const DOCKED = "(width >= 640px), (orientation: landscape)";
 export const TITLE = "[data-sheet-head] h2";
 
 export type Over = "search" | "menu";
+
+/** What the Sheet shows, under one name: the airport, the World map's airports, a flight's card (by its id), a Journey, or what is over them. */
+export type Showing = Over | "airport" | "map" | "journey" | `card ${string}`;
 
 /** The Sheet as the page holds it: above every airport's Diorama, so a switch or a landing leaves it where it is. */
 export interface SheetControl {
@@ -32,7 +35,7 @@ export interface SheetControl {
   /** A flight was picked: its card shows. */
   picked: () => void;
   /** A tap on empty map: whether the picked flight is let go of. */
-  mapTap: (flight: { picked: boolean; following: boolean }) => boolean;
+  mapTap: (flight: TapFlight) => boolean;
   /** An En-route camera was picked. */
   camera: (camera: EnRouteCamera) => void;
   tuck: () => void;
@@ -52,14 +55,15 @@ export function useSheet(): SheetControl {
   const fromRef = useRef<HTMLElement | null>(null);
   /** The frame it gets the focus back in; 0 with none to come. */
   const backRef = useRef(0);
+  /** What the actions read: the state as last rendered, and what an action has set since, ahead of the render it asked for. */
   const atRef = useRef({ docked, height, over });
-  useEffect(() => {
+  useLayoutEffect(() => {
     atRef.current = { docked, height, over };
-  });
+  }, [docked, height, over]);
 
-  const acts = useMemo(() => {
-    /** The layer with the state, in the task that asks for it: a pick's height and card are then one change. */
-    const own = (next: Height) => {
+  const actions = useMemo(() => {
+    /** The height and its layer, in the task that asks for it: a pick's height and card are then one change. */
+    const standAt = (next: Height) => {
       atRef.current.height = next;
       if (!atRef.current.docked) pageLayers().setHeight(next, () => setHeight("tucked"));
       setHeight(next);
@@ -85,7 +89,7 @@ export function useSheet(): SheetControl {
       close,
       settle: (next: Height) => {
         const now = atRef.current.over;
-        if (!now) return own(next);
+        if (!now) return standAt(next);
         const kept = overHeight(next);
         if (kept) setOver({ ...now, height: kept });
         else close(false);
@@ -110,21 +114,21 @@ export function useSheet(): SheetControl {
       picked: () => {
         if (atRef.current.over) close(true);
         setHidden(false);
-        if (!atRef.current.docked) own(PICKED);
+        if (!atRef.current.docked) standAt(PICKED);
       },
-      mapTap: (flight: { picked: boolean; following: boolean }) => {
+      mapTap: (flight: TapFlight) => {
         const { docked: side, height: now, over: shown } = atRef.current;
         if (shown && !side) {
           close(false);
-          own("tucked");
+          standAt("tucked");
           return false;
         }
         const next = afterMapTap(side ? "tucked" : now, flight);
-        if (!side) own(next.height);
+        if (!side) standAt(next.height);
         return next.deselect;
       },
-      camera: (camera: EnRouteCamera) => own(tuckFor3D(atRef.current.height, camera)),
-      tuck: () => own("tucked"),
+      camera: (camera: EnRouteCamera) => standAt(tuckFor3D(atRef.current.height, camera)),
+      tuck: () => standAt("tucked"),
       // Hidden, it has nothing open.
       setHidden: (next: boolean) => {
         if (next && atRef.current.over) close(true);
@@ -132,13 +136,13 @@ export function useSheet(): SheetControl {
       },
     };
   }, []);
-  useOverLayer("search", over?.kind === "search", acts.close);
-  useOverLayer("menu", over?.kind === "menu", acts.close);
+  useOverLayer("search", over?.kind === "search", actions.close);
+  useOverLayer("menu", over?.kind === "menu", actions.close);
 
   // Docked, it stands at no height: Back has nothing to lower.
   useEffect(() => {
     pageLayers().setHeight(docked ? "tucked" : height, () => setHeight("tucked"));
   }, [docked, height]);
 
-  return { docked, hidden: docked && hidden, over: over?.kind ?? null, height: over?.height ?? height, frameRef, ...acts };
+  return { docked, hidden: docked && hidden, over: over?.kind ?? null, height: over?.height ?? height, frameRef, ...actions };
 }
