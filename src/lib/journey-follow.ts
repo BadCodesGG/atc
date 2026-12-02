@@ -65,6 +65,8 @@ export interface JourneyFix {
   verticalRateFpm: number | null;
   callsign: string | null;
   typeCode: string | null;
+  /** The tail number, when the tracker has one (the hex lookup's answer carries none): the card's airline line ends with it. */
+  registration?: string | null;
 }
 
 /** Where a journey ended: the gate or stand the flight parked at (null when the map does not name it), and whether it was never read standing there but went quiet by it. */
@@ -293,7 +295,7 @@ export class Journey {
     const a = this.reads.at(this.sky.time());
     if (!a || a.latitude === undefined || a.longitude === undefined) return this.ground;
     const { latitude, longitude } = a;
-    return { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, groundSpeedKt: a.groundSpeedKt, headingDeg: a.headingDeg, verticalRateFpm: a.verticalRateFpm, callsign: a.callsign, typeCode: a.typeCode };
+    return { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, groundSpeedKt: a.groundSpeedKt, headingDeg: a.headingDeg, verticalRateFpm: a.verticalRateFpm, callsign: a.callsign, typeCode: a.typeCode, registration: a.registration ?? null };
   }
 
   /** The aircraft's height above the nearer end of the journey, metres: the dioramas draw it above their own field. */

@@ -207,6 +207,11 @@ export function aircraftLabel(typeCode: string | null): string {
   return typeName(typeCode) ?? "Type unknown";
 }
 
+/** What every card says of the aircraft and who flies it: the type for its own line, and the airline when the callsign names one. */
+export function aircraftNames(callsign: string | null, typeCode: string | null): { aircraft: string; airline: string | null } {
+  return { aircraft: aircraftLabel(typeCode), airline: airlineName(callsign) };
+}
+
 /** The type families the filter groups aircraft by, named as the card names the types: key (as it goes in an address), name, and the ICAO designators in it. */
 const FAMILIES: [key: string, name: string, types: string[]][] = [
   ["A220", "Airbus A220", ["BCS1", "BCS3"]],
@@ -230,14 +235,15 @@ const FAMILY_OF = new Map(FAMILIES.flatMap(([key, name, types]) => types.map((t)
 
 /**
  * The family an ICAO type designator belongs to, for grouping: "B738" and "B39M" are both the Boeing
- * 737. A type outside the table is a family of its own, named by its code. Null when there is no type.
+ * 737. A type outside the families is a family of its own, keyed by its code (as an address has it) and
+ * named as the card names it ("Cessna 172", or the code itself). Null when there is no type.
  */
 export function typeFamily(typeCode: string | null): { key: string; name: string } | null {
   if (!typeCode) return null;
-  return FAMILY_OF.get(typeCode) ?? { key: typeCode.toUpperCase(), name: typeCode };
+  return FAMILY_OF.get(typeCode) ?? { key: typeCode.toUpperCase(), name: typeName(typeCode) ?? typeCode };
 }
 
-/** The name of a type family by its key, or the key itself when it is a type of its own. */
+/** The name of a type family by its key; for a type of its own, the type's name, else the key itself. */
 export function familyName(key: string): string {
-  return FAMILIES.find(([k]) => k === key)?.[1] ?? key;
+  return FAMILIES.find(([k]) => k === key)?.[1] ?? typeName(key) ?? key;
 }

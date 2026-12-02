@@ -31,7 +31,8 @@ function usePhoto(hex: string): Answer {
  * The flight card's photo, from Planespotters.net, at the top of the card, on terms that fix its shape: the
  * photographer's name is text with the picture, and the picture is a plain link to the photo's page.
  *
- * Its room is kept from the pick, at a fixed height and counted in what Half needs, so a photo that arrives
+ * Its room is kept from the pick, at a fixed height and counted in what Half needs (it is part of the card's
+ * content, which the Sheet measures), so a photo that arrives
  * late moves nothing, neither the card's controls nor the Sheet. With no photo, a refusal, or a picture that
  * will not load, the room goes (once, when that is known): no box and no gap. Keyed by the aircraft, so a new
  * flight starts clean.
