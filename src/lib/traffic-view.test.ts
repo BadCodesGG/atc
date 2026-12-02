@@ -39,7 +39,6 @@ describe("TrafficView on the ATL fixture", () => {
     const { frame } = fixtureFrame();
     expect(frame.featured?.card).toMatchObject({
       callsign: "DAL3104",
-      operator: "Delta · Airbus A321",
       aircraft: "Airbus A321",
       airline: "Delta",
       state: "arriving",

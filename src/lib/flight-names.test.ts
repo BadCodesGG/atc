@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aircraftLabel, airlineCode, airlineName, airlineNameOf, typeFamily, typeName } from "./flight-names";
+import { aircraftLabel, aircraftNames, airlineCode, airlineName, airlineNameOf, familyName, typeFamily, typeName } from "./flight-names";
 
 describe("airlineName", () => {
   it("names the operator from the callsign's ICAO prefix", () => {
@@ -51,9 +51,18 @@ describe("aircraftLabel", () => {
   });
 });
 
+describe("aircraftNames", () => {
+  it("is what a card says of the aircraft and who flies it, from the callsign and the type", () => {
+    expect(aircraftNames("DAL3118", "B712")).toEqual({ aircraft: "Boeing 717-200", airline: "Delta" });
+    expect(aircraftNames("N744WG", null)).toEqual({ aircraft: "Type unknown", airline: null });
+  });
+});
+
 describe("the new names leave the filter alone", () => {
   it("keeps a type outside the families keyed by its own code", () => {
-    expect(typeFamily("C172")).toEqual({ key: "C172", name: "C172" });
+    expect(typeFamily("C172")?.key).toBe("C172");
+    expect(familyName("C172")).toBe("Cessna 172");
+    expect(familyName("B737")).toBe("Boeing 737");
     expect(typeFamily("R44")).toEqual({ key: "R44", name: "Robinson R44" });
     expect(typeFamily("B738")).toEqual({ key: "B737", name: "Boeing 737" });
   });
@@ -87,8 +96,9 @@ describe("typeFamily", () => {
     expect(typeFamily("E75L")?.key).toBe("EJET");
   });
 
-  it("makes a type outside the table a family of its own, named by its code", () => {
-    expect(typeFamily("C172")).toEqual({ key: "C172", name: "C172" });
+  it("makes a type outside the families a family of its own, keyed by its code and named as the card names it", () => {
+    expect(typeFamily("C172")).toEqual({ key: "C172", name: "Cessna 172" });
+    expect(typeFamily("ZZ99")).toEqual({ key: "ZZ99", name: "ZZ99" });
   });
 
   it("is null when there is no type", () => {

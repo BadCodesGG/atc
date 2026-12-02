@@ -3,7 +3,7 @@ import type { AirportMap } from "./airport-map";
 import type { Airport } from "./airports";
 import { FEET, KNOTS } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
-import { aircraftLabel, airlineName, typeName } from "./flight-names";
+import { aircraftNames } from "./flight-names";
 import { Pavement } from "./pavement";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
@@ -19,8 +19,6 @@ import type { TrafficSnapshot } from "./traffic";
 export interface FlightCard {
   id: string;
   callsign: string;
-  /** "Delta · Boeing 717-200", or whichever half is known. */
-  operator: string;
   /** What the aircraft is, for its own line: "Airbus A321", the code when unnamed, "Type unknown" with none. */
   aircraft: string;
   /** The operator alone, when the callsign names one. */
@@ -113,16 +111,13 @@ function climbOf(a: TrackedAircraft, vehicle: boolean | undefined): FlightCard["
 }
 
 function card(a: TrackedAircraft, s: Situation, route: FlightRoute | null, here: string, last: LastPlace | undefined): FlightCard {
-  const operator = [airlineName(a.callsign), typeName(a.typeCode)].filter(Boolean).join(" · ");
   const speedKt = a.groundSpeedKt === null ? null : Math.round(a.groundSpeedKt);
   const speed = speedKt === null ? "—" : `${speedKt} kt`;
   const direction = directionOf(route, s.state, here);
   return {
     id: a.id,
     callsign: a.callsign ?? a.id.toUpperCase(),
-    operator,
-    aircraft: aircraftLabel(a.typeCode),
-    airline: airlineName(a.callsign),
+    ...aircraftNames(a.callsign, a.typeCode),
     registration: a.registration ?? null,
     climb: climbOf(a, s.vehicle),
     state: s.state,

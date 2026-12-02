@@ -57,7 +57,7 @@ const EN_ROUTE_LABELS: Record<EnRouteCamera, string> = { map: "Map", chase: "Cha
 function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
   return (
     // The scroll margin: brought into view by the Cameras button, it stands clear of the body's fade and of a line above it that grows.
-    <div role="group" aria-label="En-route camera" className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
+    <div role="group" aria-label="En-route camera" data-camera-switch className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
       {cameras.map((key) => (
         <button
           key={key}
@@ -129,7 +129,7 @@ export interface CameraProps {
 export function CameraSwitch({ camera, available, onChange }: CameraProps) {
   return (
     // The scroll margin: brought into view by the Cameras button, it stands clear of the body's fade and of a line above it that grows.
-    <div role="group" aria-label="Camera" className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
+    <div role="group" aria-label="Camera" data-camera-switch className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
       {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
         const off = !available.includes(key);
         return (
@@ -238,7 +238,7 @@ export function FlightCard({ card, procedure = null, here, status, following, on
   return (
     <section data-flight-card aria-label={`Selected flight ${card.callsign}`} className={PANE}>
       <SheetHead title={card.callsign} sub={tucked ? <span data-aircraft-sub>{card.aircraft}</span> : null} onClose={following ? undefined : onClose}>
-        {following && height === "tucked" && !docked && <CamerasButton onPress={() => settle("half")} />}
+        {following && tucked && <CamerasButton onPress={() => settle("half")} />}
         <FollowButton following={following} unavailable={unavailable} onFollow={onFollow} />
       </SheetHead>
       <SheetBody>
@@ -306,16 +306,17 @@ export function JourneyCard({ journey, onStop, camera, cameras, onCamera }: { jo
   const flown = journey.share === null ? "" : `${Math.round(Math.max(0, Math.min(1, journey.share)) * 100)}% flown`;
   // Tucked, the title row leads with what the aircraft is.
   const tucked = height === "tucked" && !docked;
-  const sub = [tucked ? journey.aircraft : null, journey.from && journey.to ? `${journey.from} to ${journey.to}` : tucked ? null : journey.airline, flown].filter(Boolean).join(", ");
+  const way = journey.from && journey.to ? `${journey.from} to ${journey.to}` : null;
+  const sub = [tucked ? journey.aircraft : null, way, flown].filter(Boolean).join(", ");
   return (
     <section aria-label={`Followed flight ${journey.callsign}`} className={PANE}>
       <SheetHead title={journey.callsign} sub={sub}>
-        {cameras && height === "tucked" && !docked && <CamerasButton onPress={() => settle("half")} />}
+        {cameras && tucked && <CamerasButton onPress={() => settle("half")} />}
         <FollowButton following onFollow={onStop} />
       </SheetHead>
       <SheetBody>
         <CardPhoto key={journey.hex} hex={journey.hex} />
-        <AircraftLines aircraft={journey.aircraft} airline={journey.airline} registration={null} />
+        <AircraftLines aircraft={journey.aircraft} airline={journey.airline} registration={journey.registration} />
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className={`${BADGE} ${STATE_BADGE[PHASE_STATE[journey.phase]]}`}>{journey.phase}</span>
         </p>

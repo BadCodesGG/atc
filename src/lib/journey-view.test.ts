@@ -23,9 +23,9 @@ describe("journeyView", () => {
     expect(journeyView(cruise)).toEqual({
       callsign: "DAL1947",
       hex: cruise.hex,
-      operator: "Delta · Airbus A321",
       aircraft: "Airbus A321",
       airline: "Delta",
+      registration: null,
       from: "ATL",
       to: "CLT",
       share: 0.5706,
@@ -44,6 +44,10 @@ describe("journeyView", () => {
   it("names the aircraft on its own and the airline apart, with the hex its photo is asked by", () => {
     expect(journeyView(cruise)).toMatchObject({ aircraft: "Airbus A321", airline: "Delta", hex: cruise.hex });
     expect(journeyView({ ...cruise, fix: { ...cruise.fix!, typeCode: null } })!.aircraft).toBe("Type unknown");
+  });
+
+  it("carries the tail number when the feed sends one, for the airline's line", () => {
+    expect(journeyView({ ...cruise, fix: { ...cruise.fix!, registration: "N301DV" } })!.registration).toBe("N301DV");
   });
 
   it("says when the map draws a dashed estimate of the way left", () => {

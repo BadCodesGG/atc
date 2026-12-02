@@ -1,5 +1,5 @@
 import type { FlightState } from "./aircraft-state";
-import { aircraftLabel, airlineName, typeName } from "./flight-names";
+import { aircraftNames } from "./flight-names";
 import type { JourneyArrival, JourneyFix, JourneyStatus } from "./journey-follow";
 
 /** The journey as the panel prints it. */
@@ -7,12 +7,12 @@ export interface JourneyView {
   callsign: string;
   /** The followed aircraft's hex, which its photo is asked by. */
   hex: string;
-  /** "Delta · Airbus A321", or whichever half is known. */
-  operator: string;
   /** What the aircraft is: "Airbus A321", the code when unnamed, "Type unknown" with none. */
   aircraft: string;
-  /** The operator alone, when the callsign names one. */
+  /** The operator, when the callsign names one. */
   airline: string | null;
+  /** The tail number, when the feed sends one. */
+  registration: string | null;
   /** Where it set out, as the route names it; null with no route to name it. */
   from: string | null;
   /** The destination's code; null with no route known. */
@@ -81,9 +81,8 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
   return {
     callsign: status.callsign,
     hex: status.hex,
-    operator: [airlineName(fix.callsign ?? status.callsign), typeName(fix.typeCode)].filter(Boolean).join(" · "),
-    aircraft: aircraftLabel(fix.typeCode),
-    airline: airlineName(fix.callsign ?? status.callsign),
+    ...aircraftNames(fix.callsign ?? status.callsign, fix.typeCode),
+    registration: fix.registration ?? null,
     from: status.from,
     to: status.to,
     share: done ? 1 : progress.share,

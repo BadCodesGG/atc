@@ -339,10 +339,10 @@ export function SheetHead({ title, sub, onClose, children, titleRef }: { title: 
 /** The title row's main button. */
 export const MAIN = "flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent disabled:opacity-45 max-[340px]:px-3";
 
-/** The card's camera switches: the Diorama's and the En-route view's. */
-const CAMERA_GROUPS = "[role='group'][aria-label='Camera'], [role='group'][aria-label='En-route camera']";
-/** How many frames the Cameras button waits for the Sheet to stand at Half before it shows the cameras anyway. */
-const REVEAL_FRAMES = 90;
+/** The card's camera switches, the Diorama's and the En-route view's, as cards.tsx marks them. */
+const CAMERA_SWITCHES = "[data-camera-switch]";
+/** The most frames (about a second and a half) the Cameras button waits for the Sheet to stand at Half before it shows the cameras anyway. */
+const REVEAL_MAX_FRAMES = 90;
 
 /**
  * The title row's way to the cameras, at Tucked: up to Half, and the card scrolled so its cameras are in view (the
@@ -357,9 +357,9 @@ export function CamerasButton({ onPress }: { onPress: () => void }) {
     const reveal = () => {
       // Not until the Sheet stands at Half: before then the card's body is not the size it will be.
       const standing = sheet?.dataset.height === "half" && sheet.dataset.moving === undefined;
-      if (!standing && ++frames < REVEAL_FRAMES) return void requestAnimationFrame(reveal);
+      if (!standing && ++frames < REVEAL_MAX_FRAMES) return void requestAnimationFrame(reveal);
       // Following in the Diorama, the card has both switches: the last brought up, then the first kept in view.
-      const groups = [...(card?.querySelectorAll(CAMERA_GROUPS) ?? [])];
+      const groups = [...(card?.querySelectorAll(CAMERA_SWITCHES) ?? [])];
       groups.at(-1)?.scrollIntoView({ block: "nearest" });
       groups[0]?.scrollIntoView({ block: "nearest" });
     };

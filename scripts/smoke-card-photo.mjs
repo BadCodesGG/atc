@@ -57,7 +57,7 @@ async function aircraftAt(page) {
 }
 
 /** A page whose photo API answers `photos`, and whose picture answers after `delay` ms (or fails with `broken`). */
-async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false, setup = async () => {} } = {}) {
+async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false, setup = async () => {}, ready = "main[data-on-map]" } = {}) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
   const asked = [];
   page.on("request", (r) => {
@@ -71,7 +71,7 @@ async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken 
     return route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } });
   });
   await page.goto(url);
-  await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
+  await page.locator(ready).first().waitFor({ state: "attached", timeout: 60_000 });
   return { page, asked };
 }
 
@@ -104,11 +104,11 @@ const controlsOf = (card) =>
   });
 
 /** The photo shows late without moving a control, credited and linked as given, on top of the type's bold line. */
-async function photoChecks(page, card, label, asked) {
+async function photoChecks(page, card, label, { asked, late = true }) {
   // Measured once the Sheet stands still, and while the photo is still on its way (it comes LATE_MS after the pick).
   await atRest(page).catch(() => {});
   // A followed flight's card may have its photo from the page's cache already, so only a first pick proves "late".
-  if (asked) check(`${label}: the controls are measured before the photo shows`, !(await card.locator("[data-photo]").isVisible().catch(() => false)));
+  if (late) check(`${label}: the controls are measured before the photo shows`, !(await card.locator("[data-photo]").isVisible().catch(() => false)));
   const before = await controlsOf(card);
   const sheetTop = (await page.locator("[data-sheet]").boundingBox())?.y;
   await card.locator("[data-photo]").waitFor({ state: "visible", timeout: LATE_MS + 15_000 }).catch(() => {});
@@ -122,7 +122,7 @@ async function photoChecks(page, card, label, asked) {
   check(`${label}: the photo is at the top of the card, the type under it`, photoBox !== null && typeBox !== null && photoBox.y < typeBox.y);
   const weight = await typeLine.evaluate((el) => Number(getComputedStyle(el).fontWeight)).catch(() => 0);
   check(`${label}: the type is on its own bold line`, weight >= 600 && (await typeLine.innerText()).trim().length > 0, `${weight} ${await typeLine.innerText().catch(() => "")}`);
-  if (asked) check(`${label}: one request to the API for the pick, by hex`, asked.length === 1 && asked[0].endsWith(`/${HEX}`), asked.join(" "));
+  check(`${label}: one request to the API for the aircraft, by hex`, asked.length === 1 && /\/hex\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
 }
 
 let check = () => {};
@@ -138,13 +138,23 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
       check(`${at}: a pick on the World map opens the card`, card !== null && (await card.count()) === 1);
       if (card) {
         if ((await heightOf(page)) !== null) check(`${at}: a pick raises the Sheet to Half`, (await heightOf(page)) === "half", await heightOf(page));
-        await photoChecks(page, card, `${at} World map`, asked);
+        await photoChecks(page, card, `${at} World map`, { asked });
         if ((await heightOf(page)) !== null) {
           await sheetTo(page, "tucked");
           const sub = await card.locator("[data-sheet-head] [data-aircraft-sub]").innerText().catch(() => "");
           check(`${at}: Tucked, the type is in the title row`, sub.trim().length > 0 && sub === (await card.locator("[data-aircraft] p").first().textContent()), sub);
         }
       }
+      await page.close();
+    }
+    // On the airport's screen: a pick of a movement's row, its photo late too.
+    {
+      const { page, asked } = await opened(browser, `${base}/?fixture=1&photos=1`, size, { delay: LATE_MS, ready: "#movements-rows button" });
+      await page.locator("#movements-rows button").first().evaluate((el) => el.click()).catch(() => {});
+      const card = page.locator(SELECTED).locator("visible=true");
+      await card.waitFor({ timeout: 30_000 }).catch(() => {});
+      check(`${at}: a pick on the airport's screen opens the card`, (await card.count()) === 1);
+      if ((await card.count()) === 1) await photoChecks(page, card, `${at} airport`, { asked });
       await page.close();
     }
     // No photo, and a photo that will not load: no box, and the type first in the card.
@@ -167,7 +177,7 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
   for (const size of SIZES) {
     const at = `card photo ${size[0]}x${size[1]} followed`;
     const t0 = Date.now() / 1000;
-    const { page } = await opened(browser, `${base}/?fixture=1&photos=1&flight=${CALLSIGN}${VIEW}`, size, {
+    const { page, asked } = await opened(browser, `${base}/?fixture=1&photos=1&flight=${CALLSIGN}${VIEW}`, size, {
       delay: LATE_MS,
       // The flight lookup answered by a stub flying south out of Dallas-Fort Worth, as smoke-map-select.mjs does.
       setup: (p) =>
@@ -186,8 +196,8 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     check(`${at}: Follow starts the journey, the card stays`, following, `${await page.locator(SELECTED).count()} cards`);
     if ((await heightOf(page)) !== null) await sheetTo(page, "half");
     const followed = page.locator(SELECTED).locator("visible=true").first();
-    // The Diorama's card is a new one for the followed flight: its photo is asked for again, late again.
-    await photoChecks(page, followed, at, null);
+    // The Diorama's card is a new one for the followed flight; its photo comes from the page's cache: still one request in all.
+    await photoChecks(page, followed, at, { asked, late: false });
     // On a phone, the title row's Cameras button at Tucked raises the card to Half with its cameras in view, the photo above them or not.
     if ((await heightOf(page)) !== null) {
       await sheetTo(page, "tucked");
