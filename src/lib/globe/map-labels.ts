@@ -29,8 +29,10 @@ export const LABEL_ZOOM = {
   everyAirfield: 11,
   roadNames: 12,
   mainShields: 12,
+  /** A city quarter (OpenMapTiles class "quarter"), bigger than a neighbourhood. */
   quarters: 12,
   everyPark: 12,
+  /** A neighbourhood (class "neighbourhood"), the smallest part of a city named. */
   neighborhoods: 13,
   hamlets: 13,
   cityParks: 13,
@@ -43,6 +45,8 @@ type Expr = ExpressionSpecification;
 const all = (...conditions: Expr[]) => ["all", ...conditions] as FilterSpecification;
 const oneOf = (field: string, values: readonly string[]): Expr => ["in", ["get", field], ["literal", [...values]]];
 const geometry = (type: "Point" | "LineString"): Expr => ["==", ["geometry-type"], type];
+/** An aircraft the filters leave out (map-traffic.ts marks it `muted`). */
+const MUTED: Expr = ["has", "muted"];
 /** The first of what the data lists with semicolons between. */
 const first = (value: Expr): Expr => ["let", "list", ["to-string", value], ["case", ["in", ";", ["var", "list"]], ["slice", ["var", "list"], 0, ["index-of", ";", ["var", "list"]]], ["var", "list"]]];
 
@@ -80,7 +84,7 @@ export const STREETS = "streets";
  */
 export function labelOpacities(shown: number): [LabelLayer, "text-opacity", number | Expr][] {
   return LABEL_LAYERS.map((id) => {
-    if (id === "aircraft-labels") return [id, "text-opacity", ["*", shown, ["case", ["has", "muted"], ["get", "fade"], ["sqrt", ["coalesce", ["get", "fade"], 1]]]]];
+    if (id === "aircraft-labels") return [id, "text-opacity", ["*", shown, ["case", MUTED, ["get", "fade"], ["sqrt", ["coalesce", ["get", "fade"], 1]]]]];
     if (id === "selected-label") return [id, "text-opacity", ["*", shown, ["case", ["to-boolean", ["get", "lost"]], 0.7, 1]]];
     return [id, "text-opacity", shown];
   });
@@ -123,7 +127,7 @@ export function streetsLayer(p: MapPalette): LayerSpecification {
     "source-layer": "transportation",
     minzoom: LABEL_ZOOM.streets,
     filter: all(["any", ["==", ["get", "class"], "secondary"], ["all", [">=", ["zoom"], LABEL_ZOOM.minorStreets], oneOf("class", ["tertiary", "minor"])]]),
-    paint: { "line-color": p.road, "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 13, 0.8, 16, 4] },
+    paint: { "line-color": p.road, "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], LABEL_ZOOM.streets, 0.8, 16, 4] },
   };
 }
 
@@ -309,7 +313,7 @@ export function aircraftLabelsLayer(p: MapPalette): LayerSpecification {
         "text-max-width": 40,
         "text-padding": 3,
         // Those coming and going first, then those passing over, then the ground's, and last those the filters leave out.
-        "symbol-sort-key": ["case", ["has", "muted"], 3, ["match", ["get", "kind"], "ground", 2, "cruise", 1, 0]],
+        "symbol-sort-key": ["case", MUTED, 3, ["match", ["get", "kind"], "ground", 2, "cruise", 1, 0]],
       },
       ink: p.callsign,
     },
