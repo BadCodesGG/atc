@@ -34,8 +34,9 @@ export function CardPhoto({ hex }: { hex: string }) {
   if (!photo) return null;
   return (
     // Not displayed until the picture has loaded, so a broken one never leaves a box.
-    <figure data-photo hidden={!shown} className="flex items-center gap-3">
-      <a href={photo.link} target="_blank" rel="noopener" className="shrink-0 overflow-hidden rounded-[10px] bg-well outline-offset-2">
+    // At the top of the card, the full width of it, the credit under the picture.
+    <figure data-photo hidden={!shown} className="flex flex-col gap-1">
+      <a href={photo.link} target="_blank" rel="noopener" className="block overflow-hidden rounded-[10px] bg-well outline-offset-2">
         {/* The CDN's own URL, as given: the terms allow no proxy, rewrite or copy. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -46,12 +47,12 @@ export function CardPhoto({ hex }: { hex: string }) {
           decoding="async"
           onLoad={() => setShown(true)}
           onError={() => setShown(false)}
-          className="block h-[75px] w-[112px] object-cover"
+          className="block aspect-[3/2] max-h-[180px] w-full object-cover"
         />
       </a>
-      <figcaption className="min-w-0 text-xs text-muted">
-        <span className="block truncate">Photo: {photo.photographer}</span>
-        <a href={photo.link} target="_blank" rel="noopener" className="underline underline-offset-2">
+      <figcaption className="flex min-w-0 items-baseline gap-2 text-xs text-muted">
+        <span className="min-w-0 truncate">Photo: {photo.photographer}</span>
+        <a href={photo.link} target="_blank" rel="noopener" className="shrink-0 underline underline-offset-2">
           Planespotters.net
         </a>
       </figcaption>

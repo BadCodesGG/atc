@@ -3,7 +3,7 @@ import type { AirportMap } from "./airport-map";
 import type { Airport } from "./airports";
 import { FEET, KNOTS } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
-import { airlineName, typeName } from "./flight-names";
+import { aircraftLabel, airlineName, typeName } from "./flight-names";
 import { Pavement } from "./pavement";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
@@ -21,6 +21,10 @@ export interface FlightCard {
   callsign: string;
   /** "Delta · Boeing 717-200", or whichever half is known. */
   operator: string;
+  /** What the aircraft is, for its own line: "Airbus A321", the code when unnamed, "Type unknown" with none. */
+  aircraft: string;
+  /** The operator alone, when the callsign names one. */
+  airline: string | null;
   state: FlightState;
   /** "Takeoff roll, runway 9R". */
   headline: string;
@@ -117,6 +121,8 @@ function card(a: TrackedAircraft, s: Situation, route: FlightRoute | null, here:
     id: a.id,
     callsign: a.callsign ?? a.id.toUpperCase(),
     operator,
+    aircraft: aircraftLabel(a.typeCode),
+    airline: airlineName(a.callsign),
     registration: a.registration ?? null,
     climb: climbOf(a, s.vehicle),
     state: s.state,
