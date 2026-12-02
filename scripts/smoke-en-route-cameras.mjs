@@ -21,6 +21,7 @@
 import { launchChrome } from "./lib/chrome.mjs";
 import { CALLSIGN, flatTerrain, HEX, STATE } from "./lib/en-route.mjs";
 import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { press, SEARCH } from "./lib/sheet.mjs";
 
 const TRACK = 270;
 /** What each camera's map camera should be for the westbound flight: bearing, pitch, each to within `tol` degrees. */
@@ -138,14 +139,20 @@ export async function enRouteCameraChecks({ browser, base, check }) {
   // A digit typed in the search box is the reader's, not a shortcut.
   await page.keyboard.press("4");
   await framed("side", "key 4");
-  const search = page.getByRole("combobox").locator("visible=true").first();
+  // Search opens from the top bar, over the Sheet.
+  await press(page, SEARCH);
+  const search = page.locator("#atc-search");
   await search.click();
   await search.press("3");
   await sleep(500);
   const typed = await page.evaluate(CAMERA);
-  check("cameras: a 3 typed in the search box leaves the camera in Side", typed.camera === "side" && typed.pressed === "Side", JSON.stringify({ camera: typed.camera, pressed: typed.pressed }));
   await search.press("Backspace");
   await search.press("Escape");
+  // Search stands over the card, so its camera buttons are read once it has closed.
+  await page.locator("#atc-search").waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+  await sleep(300);
+  const after = await page.evaluate(CAMERA);
+  check("cameras: a 3 typed in the search box leaves the camera in Side", typed.camera === "side" && after.camera === "side" && after.pressed === "Side", JSON.stringify({ camera: typed.camera, after: after.camera, pressed: after.pressed }));
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
 
   // The camera holds across feed reads.

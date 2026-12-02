@@ -80,7 +80,8 @@ async function picks({ browser, base, check, viewport }) {
     page.on("pageerror", (e) => problems.push(String(e)));
     page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
     await page.goto(`${base}/?airport=atl&fixture=1`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 60_000 });
+    // Atlanta's traffic in its Sheet: with nothing picked, the airport's own pane.
+    await page.locator("#movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
     await sleep(3_000);
     const picker = page.getByRole("button", { name: /change airport/ });
     if (how === "mouse") {

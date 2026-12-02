@@ -12,6 +12,7 @@
 
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { pressInMenu } from "./lib/sheet.mjs";
 
 /** The journey, or null with none. */
 const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`);
@@ -107,7 +108,7 @@ async function aTransponderThatGoesQuiet({ browser, base, check }) {
     if (s.stage === "destination" && (s.lostMs ?? 0) > 5_000) {
       if (!themed) {
         themed = true;
-        await page.getByRole("group", { name: "Map style" }).locator("visible=true").getByRole("button", { name: "Dark", exact: true }).click();
+        await pressInMenu(page, "Map style", "Dark");
       }
       cleared += await page.evaluate(`(() => { const r = ${FOLLOW_REF}; if (!r || !r.current) return 0; r.current = null; return 1; })()`);
     }
@@ -157,8 +158,8 @@ async function aTransponderQuietAtTheOrigin({ browser, base, check }) {
 }
 
 /**
- * A journey ends when the reader lets go of it (Follow toggled off, another flight or empty ground picked,
- * the view slid) or the flight arrives, never because the diorama's follow stopped matching it. The
+ * A journey ends when the reader lets go of it (Follow toggled off, another flight picked, the view slid;
+ * a tap on empty ground only tucks the Sheet) or the flight arrives, never because the diorama's follow stopped matching it. The
  * follow is cleared by things that are not the reader (a scene rebuilt for a theme, a Viewer remounted by
  * a hand, a frame with no fix), and a journey that ended at each of those ended on its own while the
  * flight was still in the feed. Followed out of Atlanta on the ground, with no transponder gap:
@@ -172,7 +173,8 @@ async function aJourneyIsLetGoOnlyByTheReader({ browser, base, check }) {
   // Played slowly (pace): on the ground the recording runs at 15 times real time, which would have the flight airborne before the checks are done.
   await page.goto(`${base}/?fixture=journey&flight=DAL1947&fixtureFrom=76&pace=0.05`);
   await page.waitForFunction(() => document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent === "DAL1947", null, { timeout: 120_000 });
-  const card = page.locator("section[aria-label^='Selected flight']").getByRole("button", { name: "Follow this flight" }).last();
+  // The card's Follow toggle, in both its states: "Follow this flight", then "Stop following this flight".
+  const card = page.locator("section[aria-label^='Selected flight'] [data-follow]").last();
   await card.click();
   await waitForTruthy(page, `!!(${JOURNEY}) && !!(${FOLLOW})`, 60_000);
   /** Samples the journey for `ms`; it is kept when every sample has it, on the ground at Atlanta, with the flight's own card. */
@@ -196,7 +198,7 @@ async function aJourneyIsLetGoOnlyByTheReader({ browser, base, check }) {
   check("journey let go: ... and the follow goes back on the journey's flight", await followed());
 
   // 2. A theme switch rebuilds the scene under the journey.
-  await page.getByRole("group", { name: "Map style" }).locator("visible=true").getByRole("button", { name: "Dark", exact: true }).click();
+  await pressInMenu(page, "Map style", "Dark");
   await page.waitForFunction(() => document.querySelector("main")?.dataset.theme === "dark", null, { timeout: 10_000 });
   const themed = await kept(4_000);
   check("journey let go: a theme switch, which rebuilds the scene, leaves the journey running and followed", themed.ok && (await followed()), themed.detail);
@@ -215,7 +217,7 @@ async function aJourneyIsLetGoOnlyByTheReader({ browser, base, check }) {
   const unfollowed = await waitForTruthy(page, `!(${JOURNEY}) && !(${FOLLOW})`, 8_000).then(() => true, () => false);
   check("journey let go: Follow toggled off by the reader ends the journey", unfollowed);
 
-  // 5. The reader lets go: a click on empty ground. Followed again first.
+  // 5. A click on empty ground, which is not letting go. Followed again first.
   await card.click();
   await waitForTruthy(page, `!!(${JOURNEY}) && !!(${FOLLOW})`, 30_000);
   const ground = await page.evaluate(() => {
@@ -229,9 +231,19 @@ async function aJourneyIsLetGoOnlyByTheReader({ browser, base, check }) {
     }
     return null;
   });
+  // A tap on empty ground tucks the Sheet and never drops a followed flight (the Sheet's ticket, a).
   if (ground) await page.mouse.click(ground.x, ground.y);
-  const emptied = ground !== null && (await waitForTruthy(page, `!(${JOURNEY})`, 8_000).then(() => true, () => false));
-  check("journey let go: a click on empty ground by the reader ends the journey", emptied, ground ? "" : "no clear ground on the model to click");
+  const tapped = await kept(3_000);
+  check("journey let go: a click on empty ground keeps the followed flight's journey", ground !== null && tapped.ok, ground ? tapped.detail : "no clear ground on the model to click");
+  // 6. The reader lets go: the view slid (a drag on the ground).
+  if (ground) {
+    await page.mouse.move(ground.x, ground.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(ground.x + i * 10, ground.y - i * 4);
+    await page.mouse.up();
+  }
+  const slid = ground !== null && (await waitForTruthy(page, `!(${JOURNEY})`, 8_000).then(() => true, () => false));
+  check("journey let go: the view slid by the reader ends the journey", slid, ground ? "" : "no clear ground on the model to drag");
   check("journey let go: console stays clean", problems.length === 0, problems.slice(0, 3).join(" | "));
   await page.close();
 }

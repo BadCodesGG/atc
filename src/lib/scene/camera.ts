@@ -48,6 +48,18 @@ export function placeCamera(camera: PerspectiveCamera, spec: ViewSpec, target: P
   camera.updateMatrixWorld(true);
 }
 
+/**
+ * A ground point in normalised device coordinates, or null when it is behind the camera. Behind is told by
+ * the point's depth in the camera's own space, not by the projected depth: that passes 1 at the far plane as
+ * well, and a fit that must stand further back than the far plane (a whole field in the narrow strip beside a
+ * docked Sheet in a tall window) would then back off for ever, to a camera at NaN.
+ * The result is `v` itself, the caller's scratch vector: read it before the next call overwrites it.
+ */
+function onScreen(camera: PerspectiveCamera, v: Vector3, x: number, y: number): Vector3 | null {
+  if (v.set(x, 0, -y).applyMatrix4(camera.matrixWorldInverse).z >= 0) return null;
+  return v.set(x, 0, -y).project(camera);
+}
+
 /** The centre of the points' bounding box: the point both fits look at. */
 export function centreOf(points: readonly Point[]): Point {
   let minX = Infinity;
@@ -74,9 +86,9 @@ export function fitView(camera: PerspectiveCamera, spec: ViewSpec, points: Point
     placeCamera(camera, spec, target, distance);
     let e = 0;
     for (const [x, y] of points) {
-      v.set(x, 0, -y).project(camera);
       // Behind the camera counts as out of frame.
-      e = Math.max(e, v.z > 1 ? Infinity : Math.abs(v.x), Math.abs(v.y));
+      const p = onScreen(camera, v, x, y);
+      e = Math.max(e, p ? Math.max(Math.abs(p.x), Math.abs(p.y)) : Infinity);
     }
     return e;
   };
@@ -105,6 +117,16 @@ export interface Area {
   top: number;
   right: number;
   bottom: number;
+}
+
+/**
+ * Whether an area beside a docked Sheet is wide enough for the whole field (fitViewToArea's fieldPoints); one
+ * taller than it is wide (a tall window, or a short landscape one, with the panel docked) frames the
+ * concourses instead, as a phone does: fitted into that narrow strip, the whole field would put the camera
+ * tens of kilometres back.
+ */
+export function framesField(area: Area): boolean {
+  return area.right - area.left >= area.bottom - area.top;
 }
 
 /**
@@ -137,12 +159,15 @@ export function fitViewToArea(camera: PerspectiveCamera, spec: ViewSpec, points:
     placeCamera(camera, spec, target, distance);
     const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, behind: false };
     for (const [x, y] of points) {
-      v.set(x, 0, -y).project(camera);
-      if (v.z > 1) b.behind = true;
-      b.x0 = Math.min(b.x0, v.x);
-      b.x1 = Math.max(b.x1, v.x);
-      b.y0 = Math.min(b.y0, v.y);
-      b.y1 = Math.max(b.y1, v.y);
+      const p = onScreen(camera, v, x, y);
+      if (!p) {
+        b.behind = true;
+        continue;
+      }
+      b.x0 = Math.min(b.x0, p.x);
+      b.x1 = Math.max(b.x1, p.x);
+      b.y0 = Math.min(b.y0, p.y);
+      b.y1 = Math.max(b.y1, p.y);
     }
     return b;
   };

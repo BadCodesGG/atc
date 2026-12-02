@@ -83,8 +83,13 @@ describe("parseRegion", () => {
     expect(snapshot.cell).toEqual(ATL_CELL);
     expect(snapshot.time).toBeCloseTo(1_790_794_144.001, 3);
     expect(snapshot.aircraft).toEqual([
-      { id: "ab313c", callsign: "DAL1099", typeCode: "B752", military: false, latitude: 35.9, longitude: -80.1, altitudeFt: 35000, onGround: false, groundSpeedKt: 450, trackDeg: 90, verticalRateFpm: null, positionAgeS: 1 },
+      { id: "ab313c", callsign: "DAL1099", typeCode: "B752", military: false, category: null, latitude: 35.9, longitude: -80.1, altitudeFt: 35000, onGround: false, groundSpeedKt: 450, trackDeg: 90, verticalRateFpm: null, positionAgeS: 1 },
     ]);
+  });
+
+  it("carries the emitter category it broadcasts, which Overhead groups by", () => {
+    const [heli] = parseRegion(response({ hex: "A1B2C3", flight: "N407MH", category: "A7", lat: 33.7, lon: -84.4 }), ATL_CELL).aircraft;
+    expect(heli.category).toBe("A7");
   });
 
   it("carries the aircraft database's military flag (the first bit of dbFlags, whatever else is set)", () => {

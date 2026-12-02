@@ -8,6 +8,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { closeMenu, MENU, openMenu, searchFor } from "./lib/sheet.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, GLOBE, sleep, waitForTruthy } from "./lib/page.mjs";
 import { setSize, SIZES, sweep, THEMES } from "./smoke-phone.mjs";
@@ -16,8 +17,6 @@ const SCENE = fiber("c.composer && c.renderer", { from: "[role='application']" }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 /** A calm report: the windsocks hang still, and nothing else on a frozen airfield moves. */
 const CALM = "&sun=12:00&metar=KATL%20010052Z%2000000KT%2010SM%20CLR%2020/10%20A3000";
-const MENU = "button[aria-label^='Camera and map style'], button[aria-label^='Map style'], button[aria-label^='Graphics: ']";
-
 const menu = (page) => page.locator(MENU).locator("visible=true");
 const choiceOf = (page, name) => page.getByRole("group", { name: "Graphics", exact: true }).getByRole("button", { name: name === "Auto" ? /^Auto/ : name, exact: name !== "Auto" });
 
@@ -31,11 +30,11 @@ async function open(browser, base, path, options, init) {
 
 const drawn = (page) => waitForTruthy(page, `!!${SCENE}`, 60_000);
 
-/** Picks a choice from the menu, and waits for it to fold. */
+/** Picks a choice from the menu, which closes after it. */
 async function choose(page, name) {
-  await menu(page).click();
+  await openMenu(page);
   await choiceOf(page, name).click();
-  await page.getByRole("group", { name: "Graphics", exact: true }).waitFor({ state: "detached" });
+  await closeMenu(page);
 }
 
 /** What the Diorama spends, and where its camera is. */
@@ -53,12 +52,12 @@ const SPENT = `(() => {
 })()`;
 
 /**
- * The surface behind an open menu's choices, as it was opened (before anything scrolls it): that it is the element
- * the menu's button names (`id` where it has one of its own), and is not faded. The menu's foot fades its rows, not
- * the surface behind them: what the menu covers would show through. `more` says whether the menu holds more than
- * it shows, with the fade on: nothing is proved of the fade where it does not.
+ * The surface behind the open menu's choices, as it was opened (before anything scrolls it): that it is the Sheet,
+ * and is not faded. The menu's foot fades its rows, not the surface behind them: what the menu covers would show
+ * through. `more` says whether the menu holds more than it shows, with the fade on: nothing is proved of the fade
+ * where it does not.
  */
-const menuSurface = (id) => {
+const menuSurface = () => {
   const firstPainted = (el) => {
     while (el && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") el = el.parentElement;
     return el;
@@ -70,10 +69,8 @@ const menuSurface = (id) => {
   const off = [];
   const group = document.querySelector("[role='group'][aria-label='Graphics']");
   const surface = firstPainted(group);
-  const opener = [...document.querySelectorAll("button[aria-expanded='true'][aria-controls]")].find((b) => group && document.getElementById(b.getAttribute("aria-controls"))?.contains(group));
-  const named = opener?.getAttribute("aria-controls");
   if (!surface) off.push("the menu has no surface behind its choices");
-  else if (!named || surface.id !== named || (id && named !== id)) off.push(`the surface is ${surface.tagName.toLowerCase()} "${surface.id}", not the menu "${id ?? named}"`);
+  else if (!surface.matches("[data-sheet]")) off.push(`the surface is ${surface.tagName.toLowerCase()} "${surface.id}", not the Sheet`);
   if (surface && masked(surface)) off.push("the menu's own surface is faded");
   const list = group?.closest("[data-more-below]");
   return { off, more: !!list && list.scrollHeight > list.clientHeight + 2 && masked(list) };
@@ -107,12 +104,11 @@ async function layoutChecks({ browser, base, check }) {
       let overflowed = 0;
       for (const size of SIZES) {
         await setSize(page, size);
-        await menu(page).evaluate((el) => el.click());
-        await sleep(80);
-        const surface = await page.evaluate(menuSurface, "atc-map-style");
+        await openMenu(page);
+        const surface = await page.evaluate(menuSurface);
         if (surface.more) overflowed++;
         for (const off of [...surface.off, ...(await page.evaluate(sweep, false)), ...(await page.evaluate(choicesOff))]) found.push(`${size.width} at ${size.percent}%: ${off}`);
-        await menu(page).evaluate((el) => el.click());
+        await closeMenu(page);
       }
       check(`phone ${where}, ${theme}: the graphics choices fit at ${SIZES.length} widths and text sizes, 44 px each`, found.length === 0, found.slice(0, 4).join("; "));
       check(`phone ${where}, ${theme}: the menu held more than it showed, its rows fading, at one of those sizes or more`, overflowed > 0, `${overflowed} of ${SIZES.length}`);
@@ -121,11 +117,11 @@ async function layoutChecks({ browser, base, check }) {
     for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 844, height: 390 }]) {
       for (const [where, hash] of [["Diorama", ""], ["World map", "#map=5/39/-95"]]) {
         const { context, page } = await open(browser, base, `/?fixture=1${q}${hash}`, { viewport });
-        const button = page.locator("button[aria-label='Graphics: Auto']").locator("visible=true");
+        const button = menu(page);
         await button.waitFor();
         await sleep(500);
         const found = await page.evaluate(() => {
-          const b = [...document.querySelectorAll("button[aria-label='Graphics: Auto']")].find((el) => el.checkVisibility({ visibilityProperty: true }));
+          const b = document.querySelector("[data-open-menu]");
           const r = b.getBoundingClientRect();
           const off = r.width < 43.5 || r.height < 43.5 ? [`button only ${r.width}x${r.height}`] : [];
           // Nothing of the chrome under it or on it (the wide column's own rows run on below its foot, cut there).
@@ -137,8 +133,8 @@ async function layoutChecks({ browser, base, check }) {
           return off;
         });
         await button.click();
-        found.push(...(await page.evaluate(menuSurface, null)).off, ...(await page.evaluate(choicesOff)));
-        check(`${viewport.width}x${viewport.height} ${where}, ${theme}: the graphics button stands clear, 44 px, and its four choices fit`, found.length === 0, found.slice(0, 4).join("; "));
+        found.push(...(await page.evaluate(menuSurface)).off, ...(await page.evaluate(choicesOff)));
+        check(`${viewport.width}x${viewport.height} ${where}, ${theme}: the menu's button stands clear, 44 px, and its four choices fit`, found.length === 0, found.slice(0, 4).join("; "));
         await context.close();
       }
     }
@@ -160,7 +156,8 @@ async function choiceChecks({ browser, base, check }) {
   };
   for (const [name, want] of Object.entries(WANT)) {
     await choose(page, name);
-    await sleep(300);
+    // The model is framed again for the Sheet the menu raised, and back, within a second.
+    await sleep(1500);
     const { camera, ...now } = await look();
     check(`${name} is applied to the Diorama at once`, JSON.stringify(now) === JSON.stringify(want), JSON.stringify(now));
     check("... with the camera where it was, and no reload", camera === auto.camera && (await page.evaluate(() => window.sameLoad === true)));
@@ -172,7 +169,7 @@ async function choiceChecks({ browser, base, check }) {
   let steps = 0;
   while (steps++ < 20 && !(await page.evaluate(() => document.activeElement?.textContent === "Low" && !!document.activeElement.closest("[aria-label='Graphics']")))) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  check("the keyboard picks a choice, and has the focus back on the menu's button", (await page.evaluate(() => localStorage.getItem("atc-graphics"))) === "low" && (await page.evaluate(() => /map style/i.test(document.activeElement?.getAttribute("aria-label") ?? ""))));
+  check("the keyboard picks a choice, and keeps the focus on it", (await page.evaluate(() => localStorage.getItem("atc-graphics"))) === "low" && (await page.evaluate(() => document.activeElement?.textContent === "Low")));
   await page.reload();
   await drawn(page);
   const again = await look();
@@ -239,7 +236,10 @@ async function live(browser, base, options, init) {
   return { context, page };
 }
 
-const heading = (page) => page.getByRole("group", { name: "Graphics", exact: true }).locator("p").textContent();
+const heading = async (page) => {
+  await openMenu(page);
+  return page.getByRole("group", { name: "Graphics", exact: true }).locator("p").textContent();
+};
 
 async function autoChecks({ browser, base, check }) {
   for (const [what, options, want] of [["a phone", PHONE, "Medium"], ["a strong wide screen", { viewport: { width: 1440, height: 900 } }, "High"]]) {
@@ -265,7 +265,7 @@ async function autoChecks({ browser, base, check }) {
   const hand = await live(browser, base, PHONE, slow);
   await choiceOf(hand.page, "High").click();
   await sleep(15_000);
-  await menu(hand.page).click();
+  await openMenu(hand.page);
   check("a choice made by hand is not stepped down by the same frames", (await choiceOf(hand.page, "High").getAttribute("aria-pressed")) === "true" && (await heading(hand.page)) === "Graphics");
   await hand.context.close();
 }
@@ -325,8 +325,8 @@ async function countChecks({ browser, base, check }) {
     // MeshNormalMaterial is the occlusion pass's own override, shared by meshes and instances: three's, two a frame.
     const { MeshNormalMaterial: own = 0, ...ours } = n.lookups;
     check("... and look up no program of ours", Object.keys(ours).length === 0 && own <= 3 * n.frames, JSON.stringify(n.lookups));
-    await page.evaluate(`${SCENE}.setRise(0.5)`);
-    const moved = await count(page, 3);
+    // In one task with the count: the frame after it casts the shadow, and one drawn before the count began would take it.
+    const moved = await page.evaluate(`(([scene, frames]) => { scene.setRise(0.5); return (${countFrames})([scene, frames]); })([${SCENE}, 3])`);
     check("... until something that casts moves", moved.shadow > 0, `${moved.shadow}`);
     await context.close();
   }
@@ -376,7 +376,8 @@ const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a
 async function startChecks({ browser, base, check }) {
   const held = async (path, options = WIDE) => {
     const opened = await open(browser, base, path, options, HOLD_MAP);
-    await opened.page.locator("section[aria-label^='Selected flight']").waitFor({ state: "attached", timeout: 60_000 });
+    // A hash that names a view opens the World map, whose Sheet has no movements; a flight in the address opens its card in their place.
+    await opened.page.locator("#movements-rows li, main[data-on-map], section[aria-label^='Selected flight']").first().waitFor({ state: "attached", timeout: 60_000 });
     await drawn(opened.page);
     return opened;
   };
@@ -437,7 +438,7 @@ async function startChecks({ browser, base, check }) {
   const found = await open(browser, base, "/?fixture=1", WIDE, HOLD_MAP);
   await found.page.route("**/api/flight/**", (route) => route.fulfill({ json: FAR }));
   await drawn(found.page);
-  await found.page.locator("#atc-search").fill(FAR.callsign);
+  await searchFor(found.page, FAR.callsign);
   const offered = await found.page.locator("[role='option']", { hasText: "Follow on map" }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
   if (offered) await found.page.locator("#atc-search").press("Enter");
   check("before the map is made, the search offers to follow a flight on it, and does", offered && (await shownSoon(found.page)));

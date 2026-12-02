@@ -12,6 +12,7 @@
  */
 
 import { launchChrome } from "./lib/chrome.mjs";
+import { searchFor } from "./lib/sheet.mjs";
 
 export async function remoteFlightChecks({ browser, base, check }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -23,7 +24,8 @@ export async function remoteFlightChecks({ browser, base, check }) {
   await page.goto(`${base}/?fixture=1&airport=pit`);
   await page.locator(".atc-title", { hasText: "PIT" }).waitFor({ timeout: 30_000 });
   await page.locator("#movements-list").waitFor({ timeout: 30_000 }).catch(() => {});
-  await box.fill("RPA4349");
+  // The search's field is in the Sheet, opened from the top bar's search.
+  await searchFor(page, "RPA4349");
   const shown = await page.locator("[role='option']", { hasText: "Open ATL" }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
   if (shown) await box.press("Enter");
   await page.locator(".atc-title", { hasText: "ATL" }).waitFor({ timeout: 30_000 }).catch(() => {});

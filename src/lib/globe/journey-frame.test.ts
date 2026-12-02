@@ -1,32 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { freeBand, frameShift } from "./journey-frame";
 
-const phone = { width: 390, height: 844 };
-const card = { left: 16, right: 374, top: 133, bottom: 335 };
-// The map style switch, the view buttons and the time bar, as a phone stacks them at the foot.
-const foot = [
-  { left: 166, right: 374, top: 660, bottom: 708 },
-  { left: 16, right: 148, top: 720, bottom: 768 },
-  { left: 16, right: 208, top: 780, bottom: 828 },
-];
-
 describe("freeBand", () => {
-  it("is the strip between the card's foot and the highest control, with air at each", () => {
-    expect(freeBand(phone, card, foot)).toEqual({ left: 16, right: 374, top: 347, bottom: 648 });
+  it("is the strip of map the Sheet leaves on a phone, between the top bar and the Sheet, with air at each edge", () => {
+    expect(freeBand({ left: 0, top: 68, right: 390, bottom: 472 })).toEqual({ left: 16, right: 374, top: 80, bottom: 460 });
   });
 
-  it("runs from the edge of the screen with no card, and to the foot with no controls", () => {
-    expect(freeBand(phone, null, foot).top).toBe(16);
-    expect(freeBand(phone, card, []).bottom).toBe(828);
+  it("stops short of the docked panel beside it, at every height of the window", () => {
+    expect(freeBand({ left: 0, top: 68, right: 880, bottom: 800 })).toEqual({ left: 16, right: 864, top: 80, bottom: 788 });
+    expect(freeBand({ left: 0, top: 68, right: 420, bottom: 1180 }).right).toBe(404);
   });
 
-  it("ignores a control above the card's foot, such as the header's", () => {
-    expect(freeBand(phone, card, [{ left: 16, right: 100, top: 20, bottom: 60 }, ...foot]).bottom).toBe(648);
-  });
-
-  it("keeps a usable height when the controls come close to the card", () => {
-    const squeezed = freeBand(phone, card, [{ left: 16, right: 374, top: 360, bottom: 400 }]);
+  it("keeps a usable height and width when the strip is thin", () => {
+    const squeezed = freeBand({ left: 0, top: 68, right: 390, bottom: 100 });
     expect(squeezed.bottom - squeezed.top).toBe(120);
+    const narrow = freeBand({ left: 0, top: 68, right: 60, bottom: 800 });
+    expect(narrow.right - narrow.left).toBe(120);
   });
 });
 

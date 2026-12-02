@@ -20,13 +20,17 @@ describe("mapFlightCard", () => {
     expect(mapFlightCard(flight)).toMatchObject({
       id: "a0540a",
       callsign: "DAL1601",
-      operator: "Delta · Airbus A321",
       speed: "485 kt",
       heading: "257°",
       altitude: "FL300",
       direction: "outbound",
       state: "parked",
     });
+  });
+
+  it("names the aircraft on its own line's terms, and the airline apart", () => {
+    expect(mapFlightCard(flight)).toMatchObject({ aircraft: "Airbus A321", airline: "Delta" });
+    expect(mapFlightCard({ ...flight, typeCode: null }).aircraft).toBe("Type unknown");
   });
 
   it("colours the badge by the phase, as the journey's card does", () => {
@@ -41,7 +45,7 @@ describe("mapFlightCard", () => {
 
   it("falls back on the hex for a callsign, and says nothing of what it does not know", () => {
     const card = mapFlightCard({ ...flight, callsign: null, typeCode: null, speedKt: null, headingDeg: null, route: null, altitudeFt: 4_300 });
-    expect(card).toMatchObject({ callsign: "A0540A", operator: "", speed: "—", heading: "—", altitude: "4,300 ft", route: null, direction: null });
+    expect(card).toMatchObject({ callsign: "A0540A", aircraft: "Type unknown", airline: null, speed: "—", heading: "—", altitude: "4,300 ft", route: null, direction: null });
   });
 });
 

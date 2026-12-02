@@ -57,7 +57,7 @@ import type { AirportMap, Point } from "../airport-map";
 import { type AirfieldLight, airfieldLights, type AirfieldLightKind } from "./airfield-lights";
 import { type AircraftModel, MODEL_LENGTH } from "../aircraft-class";
 import { type JetLightKind, MODELS, modelGeometry, modelLights } from "./aircraft-model";
-import { type Area, bandOffsetY, centreOf, fitView, fitViewToArea, NEAR_RUNWAY_M, pixelsPerMetre, placeCamera, runwayClearance, type ViewSpec } from "./camera";
+import { type Area, bandOffsetY, centreOf, fitView, fitViewToArea, framesField, NEAR_RUNWAY_M, pixelsPerMetre, placeCamera, runwayClearance, type ViewSpec } from "./camera";
 import { drawnScale, fogRange, nearPlane } from "./cameras";
 import { ORBIT_FOV, type OrbitBounds, type OrbitView } from "./orbit";
 import { extrude, fill, type MeshData, ribbons, runwayMarkings, taxiwayRuns } from "./ground";
@@ -660,6 +660,8 @@ export class AirportScene {
   private closeHeight = 1;
   private width = 1;
   private height = 1;
+  /** Framed in a band between the top bar and the Sheet (a phone held upright), not fitted into an area beside it. */
+  private banded = false;
   /** The framed view for the current shape of the frame, and where the reader has moved to from it (null: still home). */
   private home: OrbitView = { azimuthDeg: DEFAULT_VIEW.azimuthDeg, elevationDeg: DEFAULT_VIEW.elevationDeg, target: [0, 0], height: 0, distance: 1 };
   private view: OrbitView | null = null;
@@ -1196,28 +1198,31 @@ export class AirportScene {
   }
 
   /**
-   * Sizes the drawing buffer to the container and re-frames the model for the new shape. On a wide
-   * screen the whole field is fitted into `area` (CSS pixels from the frame's top left: what the
-   * interface leaves free, default the whole frame); a phone shows the concourses, centred in the band
-   * `area` leaves between its controls and the flight card (setFreeArea). The framing depends on the
-   * shape and the area only, never on the theme.
+   * Sizes the drawing buffer to the container and re-frames the model for the new shape. Where the Sheet is
+   * docked the whole field is fitted into `area` (CSS pixels from the frame's top left: what the interface
+   * leaves free, default the whole frame), or the concourses where that area is taller than it is wide
+   * (framesField: the whole field would stand the camera tens of kilometres back, past the far plane and the
+   * Handover's reach); a phone held upright (`banded`, a portrait frame unless told)
+   * shows the concourses, centred in the band `area` leaves between its top bar and the Sheet
+   * (setFreeArea). The framing depends on the shape and the area only, never on the theme.
    */
-  resize(width: number, height: number, pixelRatio: number, area?: Area): void {
+  resize(width: number, height: number, pixelRatio: number, area?: Area, banded = width < height): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.deviceRatio = pixelRatio;
     this.applyPixelRatio();
     this.camera.aspect = this.width / this.height;
     this.camera.clearViewOffset();
-    const portrait = this.width < this.height;
+    this.banded = banded;
     let distance: number;
     let framed: Point[];
-    if (portrait) {
+    if (banded) {
       framed = this.framePoints;
       distance = fitView(this.camera, DEFAULT_VIEW, framed, { zoom: 0.95 });
     } else {
-      framed = this.fieldPoints;
-      distance = fitViewToArea(this.camera, DEFAULT_VIEW, framed, area ?? { left: 0, top: 0, right: this.width, bottom: this.height }, { width: this.width, height: this.height });
+      const box = area ?? { left: 0, top: 0, right: this.width, bottom: this.height };
+      framed = framesField(box) ? this.fieldPoints : this.framePoints;
+      distance = fitViewToArea(this.camera, DEFAULT_VIEW, framed, box, { width: this.width, height: this.height });
     }
     // The view offset stays as the fit set it, so a moved view keeps its target centred in the free area.
     // At eye level it centres what the camera looks at in the free area instead: the fit's offset
@@ -1225,21 +1230,21 @@ export class AirportScene {
     const view = this.camera.view;
     this.offsets.orbit = view?.enabled ? { x: view.offsetX, y: view.offsetY } : null;
     const free = area ?? { left: 0, top: 0, right: this.width, bottom: this.height };
-    this.offsets.eye = this.offsets.orbit && !portrait ? { x: this.width / 2 - (free.left + free.right) / 2, y: this.height / 2 - (free.top + free.bottom) / 2 } : this.offsets.orbit;
+    this.offsets.eye = this.offsets.orbit && !banded ? { x: this.width / 2 - (free.left + free.right) / 2, y: this.height / 2 - (free.top + free.bottom) / 2 } : this.offsets.orbit;
     this.home = { azimuthDeg: DEFAULT_VIEW.azimuthDeg, elevationDeg: DEFAULT_VIEW.elevationDeg, target: centreOf(framed), height: 0, distance };
-    if (portrait) this.setFreeArea(free);
+    if (banded) this.setFreeArea(free);
     else this.applyView(this.view ?? this.home);
   }
 
   /**
-   * On a portrait frame, where the controls stand in rows above the model and the flight card below it:
+   * On a phone held upright, where the top bar stands above the model and the Sheet below it:
    * what they leave free, so what the camera looks at (the framed field, a followed aircraft) is drawn
    * in the middle of that band rather than of the whole frame, behind the rows. The page measures the
    * band as the chrome changes (a card opening, the tabs folding) and calls this again; it moves the
    * picture without refitting it. A landscape frame is framed into its area by `resize`.
    */
   setFreeArea(area: Area): void {
-    if (this.width >= this.height) return;
+    if (!this.banded) return;
     const offset = { x: 0, y: bandOffsetY(this.height, area) };
     this.offsets = { orbit: offset, eye: offset };
     this.applyView(this.view ?? this.home);

@@ -51,6 +51,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#f4f3ef",
+  // To the screen's own edges: the Sheet keeps its controls above a phone's home bar.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

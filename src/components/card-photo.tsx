@@ -4,15 +4,19 @@ import { type AircraftPhoto, photos, photosEnabled } from "@/lib/aircraft-photo"
 /** A reader sweeping through the flights does not ask Planespotters about each: only the one they stop on. */
 const SETTLE_MS = 400;
 
-/** The aircraft's photo, or null while there is none to show (not asked yet, none exists, the API refused). */
-function usePhoto(hex: string): AircraftPhoto | null {
-  const [photo, setPhoto] = useState<AircraftPhoto | null>(null);
+/** "asking" until Planespotters has answered; then the photo, or null when there is none or the API refused. */
+type Answer = "asking" | AircraftPhoto | null;
+
+/** The aircraft's photo as far as it is known; null at once on a page that asks for none (a fixture). */
+function usePhoto(hex: string): Answer {
+  // A card is only drawn in the browser (it needs a pick), but the guard keeps a server render from throwing.
+  const [answer, setAnswer] = useState<Answer>(() => (typeof window !== "undefined" && photosEnabled(window.location.search) ? "asking" : null));
   useEffect(() => {
     if (!photosEnabled(window.location.search)) return;
     let current = true;
     const timer = window.setTimeout(() => {
       void photos.get(hex).then((found) => {
-        if (current) setPhoto(found);
+        if (current) setAnswer(found);
       });
     }, SETTLE_MS);
     return () => {
@@ -20,42 +24,52 @@ function usePhoto(hex: string): AircraftPhoto | null {
       window.clearTimeout(timer);
     };
   }, [hex]);
-  return photo;
+  return answer;
 }
 
 /**
- * The flight card's photo, from Planespotters.net, on terms that fix its shape: the photographer's name
- * is text beside the picture, and the picture is a plain link to the photo's page. With no photo, or one
- * that will not load, nothing is drawn: no empty box. Keyed by the aircraft, so a new flight starts clean.
+ * The flight card's photo, from Planespotters.net, at the top of the card, on terms that fix its shape: the
+ * photographer's name is text with the picture, and the picture is a plain link to the photo's page.
+ *
+ * Its room is kept from the pick, at a fixed height and counted in what Half needs (it is part of the card's
+ * content, which the Sheet measures), so a photo that arrives
+ * late moves nothing, neither the card's controls nor the Sheet. With no photo, a refusal, or a picture that
+ * will not load, the room goes (once, when that is known): no box and no gap. Keyed by the aircraft, so a new
+ * flight starts clean.
  */
 export function CardPhoto({ hex }: { hex: string }) {
-  const photo = usePhoto(hex);
+  const answer = usePhoto(hex);
   const [shown, setShown] = useState(false);
-  if (!photo) return null;
+  const [broken, setBroken] = useState(false);
+  if (answer === null || broken) return null;
+  const photo = answer === "asking" ? null : answer;
   return (
-    // Not displayed until the picture has loaded, so a broken one never leaves a box. Short of height it
-    // shrinks and moves into the heading row, which has room beside the name, rather than going.
-    <figure data-photo hidden={!shown} className="flex items-center gap-3 max-xl:short:absolute max-xl:short:right-[200px] max-xl:short:top-3.5 max-xl:short:max-w-[200px] max-xl:short:max-sm:hidden">
-      <a href={photo.link} target="_blank" rel="noopener" className="shrink-0 overflow-hidden rounded-[10px] bg-well outline-offset-2">
-        {/* The CDN's own URL, as given: the terms allow no proxy, rewrite or copy. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={photo.src}
-          alt={`Photo of aircraft ${hex.toUpperCase()}`}
-          width={photo.width}
-          height={photo.height}
-          decoding="async"
-          onLoad={() => setShown(true)}
-          onError={() => setShown(false)}
-          className="block h-14 w-[84px] object-cover max-xl:short:h-10 max-xl:short:w-[60px] roomy:h-[75px] roomy:w-[112px]"
-        />
-      </a>
-      <figcaption className="min-w-0 text-xs text-muted max-xl:short:text-[11px] max-xl:short:leading-tight">
-        <span className="block truncate">Photo: {photo.photographer}</span>
-        <a href={photo.link} target="_blank" rel="noopener" className="underline underline-offset-2">
-          Planespotters.net
-        </a>
-      </figcaption>
-    </figure>
+    <div data-photo-room className="h-[140px] shrink-0">
+      {photo && (
+        // Not displayed until the picture has loaded, so a broken one never shows a box.
+        <figure data-photo hidden={!shown} className="flex h-full flex-col gap-1">
+          <a href={photo.link} target="_blank" rel="noopener" className="block min-h-0 flex-1 overflow-hidden rounded-[10px] bg-well outline-offset-2">
+            {/* The CDN's own URL, as given: the terms allow no proxy, rewrite or copy. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photo.src}
+              alt={`Photo of aircraft ${hex.toUpperCase()}`}
+              width={photo.width}
+              height={photo.height}
+              decoding="async"
+              onLoad={() => setShown(true)}
+              onError={() => setBroken(true)}
+              className="block h-full w-full object-cover"
+            />
+          </a>
+          <figcaption className="flex h-4 min-w-0 items-baseline gap-2 text-xs leading-4 text-muted">
+            <span className="min-w-0 truncate">Photo: {photo.photographer}</span>
+            <a href={photo.link} target="_blank" rel="noopener" className="shrink-0 underline underline-offset-2">
+              Planespotters.net
+            </a>
+          </figcaption>
+        </figure>
+      )}
+    </div>
   );
 }
