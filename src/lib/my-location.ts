@@ -152,6 +152,14 @@ export function hintsAtArea(o: { distanceM: number; item: { altitudeFt: number |
   return o.distanceM <= DEFAULT_RADIUS_MI * MILE_M && o.item.altitudeFt !== null && o.item.altitudeFt < LOW_FT;
 }
 
+/**
+ * Whether a map view may be written to the address: never one centred within Overhead's widest circle of the last
+ * position read, which would put the reader's area in the address and its history (even after the freeze lifts).
+ */
+export function writableView(center: Position, lastHere: Position | null): boolean {
+  return !lastHere || distanceM(center, lastHere) > RADII_MI[RADII_MI.length - 1] * MILE_M;
+}
+
 /** The keys a position could be written under in an address or a share link; none may be written. */
 const POSITION_KEYS = ["lat", "lon", "lng", "latitude", "longitude", "me", "here", "loc", "location", "pos", "position", "geo"];
 

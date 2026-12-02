@@ -22,6 +22,7 @@ import {
   stripPosition,
   widerRadius,
   widerThanCircle,
+  writableView,
 } from "./my-location";
 import { cellsCovering } from "./region";
 import { type MapHash, shareLink, type ShareView } from "./share-link";
@@ -158,6 +159,15 @@ describe("nearestAirport and the area a low flight hints at", () => {
     expect(hintsAtArea({ distanceM: 3 * MILE_M, item: { altitudeFt: 3500 } })).toBe(true);
     expect(hintsAtArea({ distanceM: 3 * MILE_M, item: { altitudeFt: 31000 } })).toBe(false);
     expect(hintsAtArea({ distanceM: 30 * MILE_M, item: { altitudeFt: 3500 } })).toBe(false);
+  });
+});
+
+describe("writableView", () => {
+  it("never lets the address carry a view over the reader's area, before or after the freeze lifts", () => {
+    expect(writableView(HERE, HERE)).toBe(false);
+    expect(writableView({ latitude: 34.2, longitude: -84.4 }, HERE)).toBe(false);
+    expect(writableView({ latitude: 40.64, longitude: -73.78 }, HERE)).toBe(true);
+    expect(writableView(HERE, null)).toBe(true);
   });
 });
 
