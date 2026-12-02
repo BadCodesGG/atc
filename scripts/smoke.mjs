@@ -588,7 +588,6 @@ try {
       if (isConsoleProblem(m)) problems.push(m.text());
     });
     await page.goto(`${BASE}/?fixture=1&airline=DAL&state=taxiing&theme=dark`);
-    const card = page.locator("section[aria-label^='Selected flight']");
     await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     const row = page.locator("#movements-list li button").nth(1);
     const callsign = (await row.innerText()).trim().split(" ")[0].split(String.fromCharCode(10))[0];
