@@ -12,6 +12,7 @@
 
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { pressInMenu } from "./lib/sheet.mjs";
 
 /** The journey, or null with none. */
 const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`);
@@ -107,7 +108,7 @@ async function aTransponderThatGoesQuiet({ browser, base, check }) {
     if (s.stage === "destination" && (s.lostMs ?? 0) > 5_000) {
       if (!themed) {
         themed = true;
-        await page.getByRole("group", { name: "Map style" }).locator("visible=true").getByRole("button", { name: "Dark", exact: true }).click();
+        await pressInMenu(page, "Map style", "Dark");
       }
       cleared += await page.evaluate(`(() => { const r = ${FOLLOW_REF}; if (!r || !r.current) return 0; r.current = null; return 1; })()`);
     }
@@ -196,7 +197,7 @@ async function aJourneyIsLetGoOnlyByTheReader({ browser, base, check }) {
   check("journey let go: ... and the follow goes back on the journey's flight", await followed());
 
   // 2. A theme switch rebuilds the scene under the journey.
-  await page.getByRole("group", { name: "Map style" }).locator("visible=true").getByRole("button", { name: "Dark", exact: true }).click();
+  await pressInMenu(page, "Map style", "Dark");
   await page.waitForFunction(() => document.querySelector("main")?.dataset.theme === "dark", null, { timeout: 10_000 });
   const themed = await kept(4_000);
   check("journey let go: a theme switch, which rebuilds the scene, leaves the journey running and followed", themed.ok && (await followed()), themed.detail);

@@ -16,6 +16,7 @@
 import { launchChrome } from "./lib/chrome.mjs";
 import { CALLSIGN, flatTerrain, HEX, STATE } from "./lib/en-route.mjs";
 import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { pressInMenu } from "./lib/sheet.mjs";
 
 export async function enRouteChaseChecks({ browser, base, check, shots = null }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -50,7 +51,8 @@ export async function enRouteChaseChecks({ browser, base, check, shots = null })
   check("en-route: no terrain tile is asked for in Map", terrainAsked.length === 0, `${terrainAsked.length} asked`);
 
   await group.getByRole("button", { name: "Chase", exact: true }).click();
-  const chased = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.source === "raster-dem" && s.terrain && s.layer === "custom" && s.drawn > 30; })()`, 30_000).then(() => true, () => false);
+  // Software GL draws Chase at about a frame a second here: 30 draws can take longer than 30 s (27 in 34 s once).
+  const chased = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.source === "raster-dem" && s.terrain && s.layer === "custom" && s.drawn > 30; })()`, 60_000).then(() => true, () => false);
   // The camera eases in from the flat map's shot: give it time to settle behind the aircraft.
   await sleep(4_000);
   const inChase = await page.evaluate(STATE);
@@ -90,7 +92,8 @@ export async function enRouteChaseChecks({ browser, base, check, shots = null })
   check("en-route: the aircraft's model is drawn where the Chase camera looks (pixels round the centre change with the layer on and off)", changed > 800, `${changed} of ${clip.width * clip.height} pixels differ`);
 
   // A theme switch restyles the map in place: the terrain, its source and the aircraft's layer come through it.
-  await page.getByRole("group", { name: "Map style" }).locator("visible=true").getByRole("button", { name: "Dark", exact: true }).click();
+  // The map style is a group of the menu.
+  await pressInMenu(page, "Map style", "Dark");
   await page.waitForFunction(() => document.querySelector("main")?.dataset.theme === "dark", null, { timeout: 10_000 });
   const drawnBefore = (await page.evaluate(STATE)).drawn;
   const themed = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.source === "raster-dem" && s.terrain && s.layer === "custom" && s.drawn > ${drawnBefore} + 5; })()`, 15_000).then(() => true, () => false);

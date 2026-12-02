@@ -192,6 +192,14 @@ async function gateToGate({ browser, base, check }) {
   }
 }
 
+/** A 3D camera tucks a phone's Sheet to its title row: its Cameras button raises it to the switch again, so `camera` can be pressed. */
+async function raiseSwitch(page, group, camera) {
+  const raise = page.locator("[data-sheet-head] button[aria-label='Cameras']");
+  if (!(await raise.isVisible())) return;
+  await raise.click();
+  await group.getByRole("button", { name: camera, exact: true }).waitFor({ timeout: 10_000 });
+}
+
 /**
  * A flight followed on the map (JBU1897, no route), at `viewport`; returns the page and the switch. It flies at
  * `altitudeFt` on `trackDeg` (westbound at 11,000 ft, as the fixture has it, unless asked), 420 kt over the ground.
@@ -339,6 +347,7 @@ async function cruise({ browser, base, check }) {
     const { page, group, problems } = await followOnMap(browser, base, viewport, { altitudeFt: 39000, trackDeg: 20 });
     try {
       for (const camera of cameras) {
+        await raiseSwitch(page, group, camera);
         await group.getByRole("button", { name: camera, exact: true }).click();
         const on = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.camera === "${camera.toLowerCase()}" && s.pressed === "${camera}" && s.terrain && s.layer === "custom" && s.drawn > 5 && (s.camera !== "chase" || s.pitch > 60); })()`, 60_000).then(() => true, () => false);
         // Within a few pixels of the framing point (the old maths put it 116 px off on a wide screen at FL390).
@@ -384,6 +393,7 @@ async function smallScreens({ browser, base, check }) {
 
       // Chase, Side and Top: the aircraft framed in the band between the card and the controls at the foot, the whole model clear of the card.
       for (const camera of ["Chase", "Side", "Top"]) {
+        await raiseSwitch(page, group, camera);
         await group.getByRole("button", { name: camera, exact: true }).click();
         const on = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.camera === "${camera.toLowerCase()}" && s.pressed === "${camera}" && s.terrain && s.layer === "custom" && s.drawn > 5; })()`, 60_000).then(() => true, () => false);
         if (camera === "Chase") {
@@ -402,6 +412,8 @@ async function smallScreens({ browser, base, check }) {
       }
 
       // Back to Map: the map eases back out, and shows the map all the way (no blank frame as it lands on Map).
+      // Read once the switch is up again: the strip is the one the Map press leaves.
+      await raiseSwitch(page, group, "Map");
       const strip = await freeStripOf(page);
       const band = { left: Math.round(strip.left + 8), top: Math.round(strip.top + 8), right: Math.round(strip.right - 8), bottom: Math.round(strip.bottom - 8) };
       await group.getByRole("button", { name: "Map", exact: true }).click();
@@ -465,8 +477,8 @@ async function fallbacks({ browser, base, check }) {
       const flat = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.terrain === null && s.layer === null; })()`, 15_000).then(() => true, () => false);
       const fps = await page.evaluate(`new Promise((res) => { const t = []; const f = (n) => { t.push(n); if (n - t[0] < 1000) requestAnimationFrame(f); else res(Math.round(t.length / ((n - t[0]) / 1000))); }; requestAnimationFrame(f); })`);
       check("en-route fallback: a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's notice", !!on && !!back && flat && back - on >= 2_500, on && back ? `back after ${((back - on) / 1000).toFixed(1)} s in Chase; ${fps} fps on Map` : `on ${on}, back ${back}`);
-      // The notice goes after a while.
-      const gone = await waitForTruthy(page, `(() => { const n = document.querySelector("[data-en-route-notice]"); return n && !n.textContent.trim(); })()`, 15_000).then(() => true, () => false);
+      // The notice goes after a while: the strip under the top bar takes it away (or shows the next notice in its place).
+      const gone = await waitForTruthy(page, `(() => { const n = document.querySelector("[data-en-route-notice]"); return !n || !n.textContent.trim(); })()`, 15_000).then(() => true, () => false);
       check("en-route fallback: the notice is short-lived", gone);
     } finally {
       await page.close();
