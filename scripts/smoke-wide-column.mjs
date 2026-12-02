@@ -25,7 +25,8 @@ const measure = (page) =>
     ([scroller, panel]) => {
       const s = document.querySelector(scroller);
       const r = s.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, scrollTop: s.scrollTop, scrollHeight: s.scrollHeight, clientHeight: s.clientHeight, panel: document.querySelector(panel).getBoundingClientRect().height };
+      // A picked flight's card that is not followed has no traffic under it in the Diorama: no panel then.
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, scrollTop: s.scrollTop, scrollHeight: s.scrollHeight, clientHeight: s.clientHeight, panel: document.querySelector(panel)?.getBoundingClientRect().height ?? null };
     },
     [SCROLLER, PANEL],
   );
@@ -49,8 +50,8 @@ async function wheelColumn(page, dy) {
   }
 }
 
-/** Whether `selector`'s element is wholly inside the scroller's visible box, and is what is under its own centre. */
-const inView = (page, selector) =>
+/** Whether `selector`'s element is wholly inside `scroller`'s visible box (the Sheet's body unless told), and is what is under its own centre. */
+const inView = (page, selector, scroller = SCROLLER) =>
   page.evaluate(
     ([sel, scroller]) => {
       const el = document.querySelector(sel);
@@ -61,7 +62,7 @@ const inView = (page, selector) =>
       const ok = r.height > 0 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 && r.bottom <= window.innerHeight && !!hit && el.contains(hit);
       return { ok, row: [Math.round(r.top), Math.round(r.bottom)], column: [Math.round(s.top), Math.round(s.bottom)] };
     },
-    [selector, SCROLLER],
+    [selector, scroller],
   );
 
 export async function wideColumnChecks({ browser, base, check }) {
@@ -86,9 +87,13 @@ export async function wideColumnChecks({ browser, base, check }) {
   await page.locator(PANEL).waitFor({ timeout: 10_000 });
   await page.waitForTimeout(1000);
 
-  // The card is tall enough to push the panel past the Sheet's foot: what the rest of the checks are about.
+  // The card and the panel are tall enough to run past the Sheet's foot: what the rest of the checks are about. The
+  // Sheet's card is short (its title row is the Sheet's head, outside the body), so this is the Board, the longest tab.
+  await page.locator("#column-tab-board").click();
+  await page.waitForTimeout(300);
   const open = await measure(page);
   check("1440x880: with the followed flight's card over the traffic, the Sheet holds more than it shows, so it scrolls", open.scrollHeight > open.clientHeight + 40, JSON.stringify(open));
+  await page.locator("#column-tab-movements").click();
 
   // The Sheet takes no clicks beside itself: left of the docked panel it is the map's.
   const through = await page.evaluate((scroller) => {
@@ -124,14 +129,15 @@ export async function wideColumnChecks({ browser, base, check }) {
     const last = await inView(page, LAST.movements);
     check("1440x880: every moving aircraft listed, the Sheet scrolls to the last of them", last.ok, JSON.stringify(last));
 
-    // A flight picked from down the list brings its card back into view at the head of the Sheet.
+    // A flight picked from down the list brings its card back into view: the body back at its top, the flight's
+    // title in the Sheet's head (which never scrolls) and shown whole in the Sheet.
     const row = page.locator(LAST.movements).locator("button");
     const callsign = (await row.locator("span.truncate").first().innerText()).split(" ")[0];
     await row.click();
     await page.waitForFunction(([sel, c]) => document.querySelector(sel)?.querySelector("h2")?.textContent === c, [CARD, callsign], { timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(300);
     const after = await measure(page).catch(() => null);
-    const card = await inView(page, `${CARD} h2`);
+    const card = await inView(page, `${CARD} h2`, "[data-sheet='docked']");
     check("1440x880: a flight picked from the foot of the list scrolls the Sheet back to its card", !!after && after.scrollTop === 0 && card.ok, JSON.stringify({ scrollTop: after?.scrollTop, callsign, ...card }));
   }
 
