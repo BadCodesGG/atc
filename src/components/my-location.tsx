@@ -1,65 +1,118 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { classify } from "@/lib/aircraft-class";
+import type { Airport } from "@/lib/airports";
 import { typeName } from "@/lib/flight-names";
 import { formatAltitude } from "@/lib/journey-view";
-import { type DistanceUnit, DEFAULT_RADIUS_MI, formatDistance, formatRadius, isRoughFix, type Overhead, overhead, type Position, RADII_MI, type RadiusMi } from "@/lib/my-location";
+import {
+  accuracyMiles,
+  fixAge,
+  formatMiles,
+  groupOf,
+  isRoughFix,
+  type Overhead,
+  type Position,
+  RADII_MI,
+  type RadiusMi,
+  widerRadius,
+  widerThanCircle,
+} from "@/lib/my-location";
 import type { TrackedAircraft } from "@/lib/tracker";
-import { PANE, SheetBody, SheetHead } from "./sheet";
+import { MAIN, PANE, SheetBody, SheetHead } from "./sheet";
 
 /**
- * My location (CONTEXT.md): the button above the Sheet that asks the browser for the viewer's position (only when
- * tapped, one read, no watch), and the Overhead list of the aircraft around it. The position is held in this
- * component's memory and the map's, never written to storage, the address, the map hash or a share link.
+ * My location (CONTEXT.md): the button on the map that asks the browser for the reader's position (only when
+ * pressed), the dot that follows the reader from then until Overhead closes (one-sheet grill, 7), and Overhead, the
+ * airborne aircraft around it. The position is held in memory only: never in storage, the address or a share link.
  */
 
 export type Fix = Position & { accuracyM: number };
-export type LocationState = { kind: "off" } | { kind: "asking" } | { kind: "denied" } | { kind: "failed"; timedOut: boolean } | { kind: "on"; fix: Fix };
+export type LocationState =
+  | { kind: "off" }
+  | { kind: "asking" }
+  | { kind: "denied" }
+  | { kind: "failed"; timedOut: boolean }
+  /** A fix, when it came (ms), and whether the signal has since been lost (the last fix is kept). */
+  | { kind: "on"; fix: Fix; at: number; lost: boolean };
 
-const TIMEOUT_MS = 15_000;
+/** How long the first fix may take before Overhead says the device did not answer. */
+const FIRST_FIX_MS = 15_000;
 
-/** One read of the position, on request; nothing is stored. */
-export function useMyLocation(onFix: (fix: Fix) => void) {
+/**
+ * The reader's position, from the press until stop(): watched, so the dot follows them, and nothing stored. The
+ * first fix calls onFirst (the map flies there); later ones only move the dot.
+ */
+export function useMyLocation(onFirst: (fix: Fix) => void) {
   const [state, setState] = useState<LocationState>({ kind: "off" });
-  const latest = useRef(onFix);
+  const latest = useRef(onFirst);
   useEffect(() => {
-    latest.current = onFix;
+    latest.current = onFirst;
   });
+  const watchRef = useRef<number | null>(null);
+  const timerRef = useRef(0);
+  const haveFix = useRef(false);
+  const stop = useCallback(() => {
+    if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+    watchRef.current = null;
+    window.clearTimeout(timerRef.current);
+    haveFix.current = false;
+    setState({ kind: "off" });
+  }, []);
   const ask = useCallback(() => {
-    if (!("geolocation" in navigator)) {
+    if (watchRef.current !== null) return;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       setState({ kind: "failed", timedOut: false });
       return;
     }
+    haveFix.current = false;
     setState({ kind: "asking" });
-    navigator.geolocation.getCurrentPosition(
+    const end = (next: LocationState) => {
+      if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+      window.clearTimeout(timerRef.current);
+      setState(next);
+    };
+    timerRef.current = window.setTimeout(() => {
+      if (!haveFix.current) end({ kind: "failed", timedOut: true });
+    }, FIRST_FIX_MS);
+    watchRef.current = navigator.geolocation.watchPosition(
       (p) => {
-        const fix = {
-          latitude: p.coords.latitude,
-          longitude: p.coords.longitude,
-          accuracyM: p.coords.accuracy,
-        };
-        setState({ kind: "on", fix });
-        latest.current(fix);
+        const fix = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracyM: p.coords.accuracy };
+        const first = !haveFix.current;
+        haveFix.current = true;
+        window.clearTimeout(timerRef.current);
+        setState({ kind: "on", fix, at: Date.now(), lost: false });
+        if (first) latest.current(fix);
       },
-      (e) => setState(e.code === e.PERMISSION_DENIED ? { kind: "denied" } : { kind: "failed", timedOut: e.code === e.TIMEOUT }),
-      { enableHighAccuracy: false, timeout: TIMEOUT_MS, maximumAge: 60_000 },
+      (e) => {
+        // After a fix, a failure is a lost signal: the last fix stays, greyed, with its age.
+        if (haveFix.current) setState((s) => (s.kind === "on" ? { ...s, lost: true } : s));
+        else end(e.code === e.PERMISSION_DENIED ? { kind: "denied" } : { kind: "failed", timedOut: e.code === e.TIMEOUT });
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000 },
     );
   }, []);
-  const stop = useCallback(() => setState({ kind: "off" }), []);
+  useEffect(
+    () => () => {
+      if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+      window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
   return { state, ask, stop };
 }
 
 const RAISED = "shadow-[0_2px_8px_rgba(20,20,20,0.12),0_0_0_1px_var(--color-hairline)]";
 
-/** The 44px button above the Sheet. */
-export function MyLocationButton({ state, hidden, onTap }: { state: LocationState; /** The panel is hidden: the button moves to the edge. */ hidden: boolean; onTap: () => void }) {
+/** The 44px button on the map, above the Sheet; pressed again, it brings the map back over the reader. */
+export function MyLocationButton({ state, hidden, height, onTap }: { state: LocationState; /** The docked panel is hidden: the button moves to the edge. */ hidden: boolean; /** Where the phone's Sheet stands: the button stands above it. */ height: string; onTap: () => void }) {
   const on = state.kind === "on";
   return (
     <button
       type="button"
       data-my-location
       data-panel-hidden={hidden || undefined}
+      data-height={height}
       aria-label="My location"
       title="My location"
       aria-pressed={on}
@@ -67,170 +120,211 @@ export function MyLocationButton({ state, hidden, onTap }: { state: LocationStat
       onClick={onTap}
       className={`my-location flex size-[44px] items-center justify-center rounded-full bg-surface ${on ? "text-here" : "text-ink-2"} ${RAISED}`}
     >
-      <svg aria-hidden viewBox="0 0 16 16" className={`size-4 ${state.kind === "asking" ? "animate-pulse" : ""}`}>
-        <path d="M14 2 2 7l5 2 2 5z" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <svg aria-hidden viewBox="0 0 24 24" className={`size-[22px] ${state.kind === "asking" ? "animate-pulse motion-reduce:animate-none" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8">
+        <circle cx="12" cy="12" r="6" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
       </svg>
     </button>
   );
 }
 
-export type Aircraft = TrackedAircraft & Position;
-
-const ROW = "flex min-h-[56px] w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left hover:bg-selected focus-visible:outline-2 focus-visible:outline-offset-2";
-
-/** What the aircraft is, as the app already marks it: helicopters and military said so. */
-function kindOf(a: Aircraft): string {
-  const type = typeName(a.typeCode) ?? a.typeCode ?? "Unknown type";
-  const marks = [classify(a.typeCode, a.category, a.military).model === "heli" ? "Helicopter" : null, a.military ? "Military" : null].filter(Boolean);
-  return marks.length ? `${type} · ${marks.join(" · ")}` : type;
+/** "Back to <airport>", "Back to <flight>": where the reader was before My location, on the map beside the button. */
+export function BackFromHere({ label, height, onBack }: { label: string; height: string; onBack: () => void }) {
+  return (
+    <button type="button" data-back-from-here data-height={height} onClick={onBack} className={`back-from-here min-h-[52px] rounded-full bg-surface px-5 text-base font-semibold text-ink ${RAISED}`}>
+      {label}
+    </button>
+  );
 }
 
-/** The Overhead list: the aircraft within the radius, nearest first, and its states. */
-export function OverheadPane({
-  state,
-  aircraft,
-  unit = "mi",
-  inView,
-  onRetry,
-  onBack,
-  onPick,
-  onClose,
-}: {
+export type Aircraft = TrackedAircraft & Position & { shown?: boolean };
+
+const ROW = "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[14px] bg-well px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2";
+const SECOND = "flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-well px-4 text-base font-semibold text-ink";
+
+/** What the aircraft is: its group, then its plain type where known ("Helicopter, Bell 407"; "Aircraft" alone with neither). */
+export function kindOf(a: Pick<Aircraft, "typeCode" | "category" | "military" | "callsign">): string {
+  const group = groupOf(a);
+  const type = typeName(a.typeCode);
+  return type && group !== "Aircraft" ? `${group}, ${type}` : group;
+}
+
+/** The Sheet's title row for Overhead: what it is, and how many are in the air within the circle or what stops it. */
+export function overheadHeading(state: LocationState, count: number, radius: RadiusMi, now: number): { title: string; sub: string } {
+  switch (state.kind) {
+    case "off":
+    case "asking":
+      return { title: "My location", sub: "Asking for your location" };
+    case "denied":
+      return { title: "Location is off", sub: "This site may not read it" };
+    case "failed":
+      return { title: "No location yet", sub: state.timedOut ? "Your device did not answer in time" : "Your device could not find it" };
+    case "on":
+      if (state.lost) return { title: "Overhead", sub: `Location from ${fixAge(now - state.at)}` };
+      if (isRoughFix(state.fix.accuracyM)) return { title: "Overhead", sub: `Rough location, within about ${accuracyMiles(state.fix.accuracyM)} miles` };
+      return { title: "Overhead", sub: count ? `${count} in the air, nearest first` : `Nothing within ${radius} miles` };
+  }
+}
+
+/** The one line under the list: what the distances are, by state (one-sheet grill, 15). */
+export function overheadNote(state: LocationState, count: number, delayS: number): string | null {
+  if (state.kind !== "on") return null;
+  if (state.lost) return "Signal lost. The list still updates around your last position.";
+  if (isRoughFix(state.fix.accuracyM)) return "Distances are approximate. Turn on precise location for this site to see exact ones.";
+  if (!count) return "Only aircraft broadcasting a position show.";
+  return `Distances are for right now; the map runs ${delayS} seconds behind. Only aircraft broadcasting a position show.`;
+}
+
+export interface OverheadProps {
   state: LocationState;
-  aircraft: readonly Aircraft[];
-  unit?: DistanceUnit;
-  /** Whether the dot is on screen; when it is not, a button brings it back. */
-  inView: boolean;
+  /** The airborne aircraft within the circle, nearest first, the filters' hidden ones left out. */
+  list: readonly Overhead<Aircraft>[];
+  /** The nearest airborne aircraft known, for the empty state. */
+  nearest: Overhead<Aircraft> | null;
+  /** How many in the circle the filters hide. */
+  hidden: number;
+  /** The airport nearest the reader within the circle, to open. */
+  airport: Overhead<Airport> | null;
+  radius: RadiusMi;
+  /** The map's playback delay, seconds. */
+  delayS: number;
+  now: number;
+  onRadius: (r: RadiusMi) => void;
   onRetry: () => void;
-  onBack: () => void;
-  onPick: (id: string) => void;
+  onSearch: () => void;
+  onShowAll: () => void;
+  onAirport: (code: Airport["code"]) => void;
+  onPick: (a: Aircraft) => void;
   onClose: () => void;
-}) {
-  const [radius, setRadius] = useState<RadiusMi>(DEFAULT_RADIUS_MI);
-  const fix = state.kind === "on" ? state.fix : null;
-  const list = fix ? overhead(fix, aircraft, radius) : [];
-  const { title, sub } = overheadHeading(state, list.length, radius, unit);
+}
+
+/** Overhead in the Sheet: its title row (the circle's radius, Close) and what is under it. */
+export function OverheadPane(props: OverheadProps) {
+  const { state, list, radius, now, onRadius, onClose } = props;
+  const { title, sub } = overheadHeading(state, list.length, radius, now);
   return (
-    <section aria-label="Overhead" data-overhead={state.kind} className={PANE}>
-      <SheetHead title={title} sub={sub} onClose={onClose} />
+    <section aria-label="Overhead" data-overhead={state.kind === "on" ? (state.lost ? "lost" : "on") : state.kind} className={PANE}>
+      <SheetHead title={title} sub={sub} onClose={onClose}>
+        {state.kind === "on" && (
+          <select aria-label="Within" data-radius-select value={radius} onChange={(e) => onRadius(Number(e.target.value) as RadiusMi)} className="h-[44px] rounded-[14px] bg-well px-2.5 text-base text-ink">
+            {RADII_MI.map((r) => (
+              <option key={r} value={r}>
+                {r} mi
+              </option>
+            ))}
+          </select>
+        )}
+      </SheetHead>
       <SheetBody>
-        <OverheadContent state={state} list={list} radius={radius} onRadius={setRadius} unit={unit} inView={inView} onRetry={onRetry} onBack={onBack} onPick={onPick} />
+        <OverheadContent {...props} />
       </SheetBody>
     </section>
   );
 }
 
-/** The Sheet's title row for Overhead: what it is, and how many are within the radius or what stops it. */
-export function overheadHeading(state: LocationState, count: number, radius: RadiusMi, unit: DistanceUnit): { title: string; sub: string } {
-  const title = state.kind === "on" ? "Overhead" : "My location";
-  const sub =
-    state.kind === "asking"
-      ? "Asking for your location"
-      : state.kind === "denied"
-        ? "Location is off for this site"
-        : state.kind === "failed"
-          ? state.timedOut
-            ? "Your location took too long"
-            : "Your location is not available"
-          : `${count} within ${formatRadius(radius, unit)}`;
-  return { title, sub };
+function Row({ o, nearest, approx, onPick }: { o: Overhead<Aircraft>; nearest?: boolean; approx: boolean; onPick: (a: Aircraft) => void }) {
+  const a = o.item;
+  return (
+    <button type="button" data-row={a.id} onClick={() => onPick(a)} className={ROW}>
+      <span className="min-w-0">
+        <span className="block truncate text-base font-bold text-ink">{a.callsign ?? a.id.toUpperCase()}</span>
+        <span className="block truncate text-sm text-muted">{nearest ? `Nearest known, ${groupOf(a)}` : kindOf(a)}</span>
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        <span data-distance={o.distanceM} className="block text-base font-semibold text-ink">
+          {approx ? "about " : ""}
+          {formatMiles(o.distanceM)} {o.point}
+        </span>
+        <span className="block text-sm text-muted">{formatAltitude({ onGround: a.onGround, altitudeFt: a.altitudeFt })}</span>
+      </span>
+    </button>
+  );
 }
 
-/** Under the title row: the state's words, or the radius, the rough-fix and lost notes and the list. */
-export function OverheadContent({
-  state,
-  list,
-  radius,
-  onRadius,
-  unit,
-  inView,
-  onRetry,
-  onBack,
-  onPick,
-}: {
-  state: LocationState;
-  list: readonly Overhead<Aircraft>[];
-  radius: RadiusMi;
-  onRadius: (r: RadiusMi) => void;
-  unit: DistanceUnit;
-  inView: boolean;
-  onRetry: () => void;
-  onBack: () => void;
-  onPick: (id: string) => void;
-}) {
-  const fix = state.kind === "on" ? state.fix : null;
+/** Under the title row: the state's words and actions, or the list with its notes. */
+export function OverheadContent({ state, list, nearest, hidden, airport, radius, delayS, onRadius, onRetry, onSearch, onShowAll, onAirport, onPick }: OverheadProps) {
+  const MSG = "text-[15px] leading-[22px] text-muted";
+  if (state.kind === "off" || state.kind === "asking") return <p className={MSG}>Waiting for your browser to share where you are. ATC never saves or shares it.</p>;
+  if (state.kind === "denied")
+    return (
+      <>
+        <p data-location-denied className={MSG}>
+          Allow location for this site in your browser settings, or search for an airport near you. ATC never saves or shares where you are.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={onSearch} className={`${MAIN} min-h-[48px] flex-1`}>
+            Search instead
+          </button>
+        </div>
+      </>
+    );
+  if (state.kind === "failed")
+    return (
+      <>
+        <p data-location-failed className={MSG}>
+          Location may be turned off on this device, or the signal is weak. The map has not moved.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={onRetry} className={`${MAIN} min-h-[48px] flex-1`}>
+            Try again
+          </button>
+          <button type="button" onClick={onSearch} className={SECOND}>
+            Search
+          </button>
+        </div>
+      </>
+    );
+  const approx = isRoughFix(state.fix.accuracyM);
+  const wider = widerRadius(radius);
+  const note = overheadNote(state, list.length, delayS);
   return (
     <>
-      {state.kind === "asking" && <p className="px-3 py-2 text-[15px] text-note">Waiting for your browser to share where you are. It is used here only and never saved.</p>}
-      {state.kind === "denied" && (
-        <div data-location-denied className="flex flex-col gap-2 px-3 py-2 text-[15px] text-note">
-          <p>To see what is overhead, allow location for this site: tap the icon beside the address, choose Location, then Allow, and try again.</p>
-          <button type="button" onClick={onRetry} className="min-h-[44px] self-start rounded-full bg-accent px-4 font-semibold text-on-accent">
-            Try again
+      {hidden > 0 && (
+        <div data-filters-hide className="flex items-center justify-between text-[15px] text-muted">
+          <span>Filters hide {hidden} aircraft</span>
+          <button type="button" onClick={onShowAll} className="min-h-[44px] font-semibold underline underline-offset-2">
+            Show all
           </button>
         </div>
       )}
-      {state.kind === "failed" && (
-        <div data-location-failed className="flex flex-col gap-2 px-3 py-2 text-[15px] text-note">
-          <p>{state.timedOut ? "Your browser did not find your location in time." : "Your browser could not find your location."} Check location is on for this device.</p>
-          <button type="button" onClick={onRetry} className="min-h-[44px] self-start rounded-full bg-accent px-4 font-semibold text-on-accent">
-            Try again
-          </button>
+      {approx && widerThanCircle(state.fix.accuracyM, radius) && (
+        <p data-rough-wide className={MSG}>
+          Your location is rougher than the circle, so this list may be wrong.
+        </p>
+      )}
+      {list.length ? (
+        <ul data-overhead-list aria-label="Aircraft overhead" className="flex flex-col gap-2">
+          {list.map((o) => (
+            <li key={o.item.id}>
+              <Row o={o} approx={approx} onPick={onPick} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div data-overhead-empty className="flex flex-col gap-2">
+          {nearest && <Row o={nearest} nearest approx={approx} onPick={onPick} />}
         </div>
       )}
-      {fix && (
-        <>
-          <div role="radiogroup" aria-label="Radius" className="flex gap-1.5 px-1 pb-2">
-            {RADII_MI.map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="radio"
-                aria-checked={r === radius}
-                data-radius={r}
-                onClick={() => onRadius(r)}
-                className={`min-h-[44px] flex-1 rounded-full px-2 text-[14px] font-semibold ${r === radius ? "bg-accent text-on-accent" : "bg-chip text-chip-ink"}`}
-              >
-                {formatRadius(r, unit)}
-              </button>
-            ))}
-          </div>
-          {isRoughFix(fix.accuracyM) && (
-            <p data-rough-fix className="px-3 pb-2 text-[14px] text-note">
-              Rough location: accurate to about {formatDistance(fix.accuracyM, unit)}, so distances are rough too.
-            </p>
-          )}
-          {!inView && (
-            <button type="button" data-back-to-me onClick={onBack} className="mx-1 mb-2 min-h-[44px] rounded-full bg-chip px-4 text-[15px] font-semibold text-chip-ink">
-              Back to my location
+      {note && (
+        <p data-overhead-note className="text-[13px] leading-[18px] text-muted">
+          {note}
+        </p>
+      )}
+      {(!list.length && wider) || airport ? (
+        <div className="flex flex-wrap gap-2">
+          {!list.length && wider && (
+            <button type="button" data-widen onClick={() => onRadius(wider)} className={`${MAIN} min-h-[48px] flex-1`}>
+              Widen to {wider} miles
             </button>
           )}
-          {list.length ? (
-            <ul data-overhead-list aria-label="Aircraft overhead" className="flex flex-col gap-1.5">
-              {list.map(({ item: a, distanceM, point }) => (
-                <li key={a.id}>
-                  <button type="button" data-row={a.id} onClick={() => onPick(a.id)} className={ROW}>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px] font-semibold text-ink">{a.callsign ?? a.id.toUpperCase()}</span>
-                      <span className="truncate text-[13px] text-label">{kindOf(a)}</span>
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end tabular-nums">
-                      <span className="text-[15px] font-semibold text-ink">
-                        {formatDistance(distanceM, unit)} {point}
-                      </span>
-                      <span className="text-[13px] text-label">{formatAltitude(a)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p data-overhead-empty className="px-3 py-2 text-[15px] text-note">
-              Nothing overhead within {formatRadius(radius, unit)} right now. Try a wider radius.
-            </p>
+          {airport && (
+            <button type="button" data-open-airport onClick={() => onAirport(airport.item.code)} className={SECOND}>
+              Open {airport.item.code.toUpperCase()}, {formatMiles(airport.distanceM)} {airport.point}
+            </button>
           )}
-        </>
-      )}
+        </div>
+      ) : null}
     </>
   );
 }
