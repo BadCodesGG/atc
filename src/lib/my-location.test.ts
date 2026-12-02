@@ -199,8 +199,16 @@ describe("privacy: the written address and share link never hold the coordinates
     expect(stripPosition(url, HERE)).toBe(url);
   });
 
-  const view = (extra: Partial<ShareView>): ShareView => ({ airport: "jfk", theme: "light", flight: null, camera: "orbit", filters: NO_FILTERS, map: null, ...extra });
+  const view = (extra: Partial<ShareView>): ShareView => ({ airport: "jfk", theme: "light", flight: null, camera: "orbit", filters: NO_FILTERS, map: null, follow: null, ...extra });
   const near: MapHash = { zoom: 9, lat: HERE.latitude, lng: HERE.longitude, bearing: 0, pitch: 0 };
+  it("a share link made while following a flight over the position holds the flight and its camera, never the position", () => {
+    const link = stripPosition(shareLink("https://atc.example/?fixture=1", view({ flight: "JBU1897", follow: "chase", map: shareableMap(near, HERE) })).href, HERE);
+    expect(leaks(link)).toEqual([]);
+    const url = new URL(link);
+    expect(url.hash).toBe("");
+    expect(url.searchParams.get("flight")).toBe("JBU1897");
+    expect(url.searchParams.get("follow")).toBe("chase");
+  });
   it("a share link made with the map over the position never holds it", () => {
     const link = stripPosition(shareLink("https://atc.example/?lat=33.6407&lon=-84.4277", view({ map: near })).href, HERE);
     expect(leaks(link)).toEqual([]);
