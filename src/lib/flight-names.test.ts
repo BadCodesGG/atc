@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airlineCode, airlineName, airlineNameOf, typeFamily, typeName } from "./flight-names";
+import { aircraftLabel, airlineCode, airlineName, airlineNameOf, typeFamily, typeName } from "./flight-names";
 
 describe("airlineName", () => {
   it("names the operator from the callsign's ICAO prefix", () => {
@@ -23,6 +23,34 @@ describe("typeName", () => {
   it("falls back to the designator itself", () => {
     expect(typeName("ZZ99")).toBe("ZZ99");
     expect(typeName(null)).toBeNull();
+  });
+
+  it("names common private aircraft, helicopters, business jets and military types by their ICAO designator", () => {
+    expect(typeName("C172")).toBe("Cessna 172");
+    expect(typeName("P28A")).toBe("Piper PA-28");
+    expect(typeName("SR22")).toBe("Cirrus SR22");
+    expect(typeName("EC35")).toBe("Airbus H135");
+    expect(typeName("R66")).toBe("Robinson R66");
+    expect(typeName("C68A")).toBe("Cessna Citation Latitude");
+    expect(typeName("GLF6")).toBe("Gulfstream G650");
+    expect(typeName("C17")).toBe("Boeing C-17 Globemaster III");
+    expect(typeName("K35R")).toBe("Boeing KC-135 Stratotanker");
+  });
+});
+
+describe("aircraftLabel", () => {
+  it("is the type's plain name, the code when unknown, and \"Type unknown\" with no type", () => {
+    expect(aircraftLabel("C172")).toBe("Cessna 172");
+    expect(aircraftLabel("ZZ99")).toBe("ZZ99");
+    expect(aircraftLabel(null)).toBe("Type unknown");
+  });
+});
+
+describe("the new names leave the filter alone", () => {
+  it("keeps a type outside the families keyed by its own code", () => {
+    expect(typeFamily("C172")).toEqual({ key: "C172", name: "C172" });
+    expect(typeFamily("R44")).toEqual({ key: "R44", name: "Robinson R44" });
+    expect(typeFamily("B738")).toEqual({ key: "B737", name: "Boeing 737" });
   });
 });
 
