@@ -28,10 +28,11 @@ describe("the airport list", () => {
     expect(airportByCode("xyz")).toBeUndefined();
   });
 
+  // Reads every airport's two files in turn: about 2 s alone, past 5 s while the rest of the suite reads its own.
   it("has a ground plan and a procedures file for every airport", async () => {
     for (const airport of AIRPORTS) {
       expect((await loadAirportMap(airport.code)).code, airport.code).toBe(airport.code);
       expect((await loadProcedures(airport)).cycle, airport.code).toMatch(/^\d{4}$/);
     }
-  });
+  }, 30_000);
 });
