@@ -39,7 +39,60 @@ async function across(page, closed) {
   return found;
 }
 
+/** Counts what the page throws, so a fault thrown every frame (a camera at NaN) fails the run rather than passing unseen. */
+function errorsOf(page) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).split("\n")[0]));
+  return errors;
+}
+
+/** The map's flight fixture: HEX flying west at 420 kt, out of the fixture's sky, with no route. */
+async function flyingWest(page) {
+  await flatTerrain(page);
+  const t0 = Date.now() / 1000;
+  await page.route(`**/api/hex/${HEX}`, (r) => {
+    const now = Date.now() / 1000;
+    return r.fulfill({ json: { hex: HEX, time: now, aircraft: { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: 33.7, longitude: -85.4 - (now - t0) * 0.0021, altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 } } });
+  });
+  await page.route(`**/api/flight/${CALLSIGN}`, (r) => r.fulfill({ json: { callsign: CALLSIGN, route: null } }));
+}
+
+/**
+ * A tall window with the Sheet docked leaves a narrow strip beside it. The Diorama once fitted the whole field
+ * into that strip, which stood its camera past the far plane, at NaN: every frame threw on the map's padding,
+ * and Follow on the World map never started there (820x1180). The pick and Follow are made at that size.
+ */
+export async function tallDockedChecks({ browser, base, check }) {
+  for (const size of [SIZES.find((s) => s.width === 820), SIZES.find((s) => s.width === 768)]) {
+    const page = await browser.newPage({ viewport: size });
+    const errors = errorsOf(page);
+    const at = `${size.width}x${size.height}`;
+    try {
+      await page.route(/rainviewer\.com/, (route) => route.abort());
+      await flyingWest(page);
+      await page.goto(`${base}/?fixture=1&fps=hold#map=7/33.6/-84.4`);
+      await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
+      await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+      await page.locator(CARD).waitFor({ timeout: 15_000 });
+      await press(page, `${FOLLOW}[data-follow='off']`);
+      const started = await page.getByRole("group", { name: "En-route camera" }).waitFor({ state: "attached", timeout: 30_000 }).then(() => true, () => false);
+      check(`fit ${at}: Follow on the World map starts with the Sheet docked beside a narrow strip (the En-route cameras show)`, started, await page.evaluate(() => [...document.querySelectorAll("[data-follow]")].map((b) => b.dataset.follow).join()));
+    } catch (error) {
+      check(`fit ${at}: the tall docked window's run completed`, false, String(error).split("\n")[0]);
+    } finally {
+      check(`fit ${at}: the page threw nothing (a Diorama camera at NaN throws every frame)`, errors.length === 0, `${errors.length}: ${errors[0] ?? ""}`);
+      await page.close();
+    }
+  }
+}
+
 export async function fitChecks({ browser, base, check, themes = THEMES }) {
+  /** What each page threw, judged as it closes. */
+  const thrown = new Map();
+  const threwNothing = (page, what) => {
+    const errors = thrown.get(page) ?? [];
+    check(`fit ${what}: the page threw nothing at any size`, errors.length === 0, `${errors.length}: ${errors[0] ?? ""}`);
+  };
   for (const theme of themes) {
     const themed = theme === "light" ? "" : `&theme=${theme}`;
     const judge = async (page, state, closed = true) => {
@@ -48,6 +101,7 @@ export async function fitChecks({ browser, base, check, themes = THEMES }) {
     };
     const fresh = async (path) => {
       const page = await browser.newPage({ viewport: SIZES[3] });
+      thrown.set(page, errorsOf(page));
       // The radar's frames come from a third party; this is only about where things stand.
       await page.route(/rainviewer\.com/, (route) => route.abort());
       await page.goto(`${base}${path}`);
@@ -85,20 +139,16 @@ export async function fitChecks({ browser, base, check, themes = THEMES }) {
     } catch (error) {
       check(`fit ${theme}: the airport's states ran`, false, String(error).split("\n")[0]);
     } finally {
+      threwNothing(airport, `${theme}, the airport`);
       await airport.close();
     }
 
     // The World map with nothing picked, a flight picked on it, followed flat and in Chase.
     const page = await browser.newPage({ viewport: SIZES[3] });
+    thrown.set(page, errorsOf(page));
     try {
       await page.route(/rainviewer\.com/, (route) => route.abort());
-      await flatTerrain(page);
-      const t0 = Date.now() / 1000;
-      await page.route(`**/api/hex/${HEX}`, (r) => {
-        const now = Date.now() / 1000;
-        return r.fulfill({ json: { hex: HEX, time: now, aircraft: { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: 33.7, longitude: -85.4 - (now - t0) * 0.0021, altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 } } });
-      });
-      await page.route(`**/api/flight/${CALLSIGN}`, (r) => r.fulfill({ json: { callsign: CALLSIGN, route: null } }));
+      await flyingWest(page);
       await page.goto(`${base}/?fixture=1&fps=hold${themed}#map=7/33.6/-84.4`);
       await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
       await waitForTruthy(page, `!!${GLOBE} && ${GLOBE}.drawn.length > 0`, 60_000);
@@ -121,6 +171,7 @@ export async function fitChecks({ browser, base, check, themes = THEMES }) {
     } catch (error) {
       check(`fit ${theme}: the World map's states ran`, false, String(error).split("\n")[0]);
     } finally {
+      threwNothing(page, `${theme}, the World map`);
       await page.close();
     }
   }
@@ -137,7 +188,9 @@ if (process.argv[1] && process.argv[1].endsWith("smoke-fit.mjs")) {
   };
   const browser = await launchChrome({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   try {
-    await fitChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3133", check, themes: process.argv[2] ? [process.argv[2]] : undefined });
+    const base = process.env.SMOKE_URL ?? "http://localhost:3133";
+    await tallDockedChecks({ browser, base, check });
+    await fitChecks({ browser, base, check, themes: process.argv[2] ? [process.argv[2]] : undefined });
   } catch (error) {
     check("fit run completed", false, String(error));
   } finally {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Point } from "../airport-map";
 import atl from "../../data/airports/atl.json";
 import type { AirportMap } from "../airport-map";
-import { type Area, bandOffsetY, fitView, fitViewToArea, NEAR_RUNWAY_M, pixelsPerMetre, runwayClearance, type ViewSpec } from "./camera";
+import { type Area, bandOffsetY, fitView, fitViewToArea, framesField, NEAR_RUNWAY_M, pixelsPerMetre, runwayClearance, type ViewSpec } from "./camera";
 
 const spec: ViewSpec = { azimuthDeg: 28, elevationDeg: 38, fovDeg: 24 };
 const square: Point[] = [
@@ -88,6 +88,50 @@ describe("fitViewToArea", () => {
     const wide = fitViewToArea(frame(), spec, square, area, size);
     const narrow = fitViewToArea(frame(), spec, square, { ...area, right: 700 }, size);
     expect(narrow).toBeGreaterThan(wide);
+  });
+
+  // A tall window with the Sheet docked leaves a narrow strip: the fit stands further back than the Diorama's
+  // far plane (60 km). Past it is not behind the camera, so the fit is still found, and the same as with no
+  // far plane to speak of: before, the search ran to Infinity and the camera stood at NaN.
+  it.each([
+    { name: "820x1180", width: 820, height: 1180, right: 380 },
+    { name: "768x1024", width: 768, height: 1024, right: 328 },
+    { name: "390x844", width: 390, height: 844, right: 350 },
+  ])("finds the fit in a narrow tall strip past the far plane ($name)", ({ width, height, right }) => {
+    const field: Point[] = square.map(([x, y]) => [x * 1.75, y * 1.25]);
+    const strip: Area = { left: 40, top: 88, right, bottom: height - 88 };
+    const near = new PerspectiveCamera(spec.fovDeg, width / height, 50, 60_000);
+    const distance = fitViewToArea(near, spec, field, strip, { width, height });
+    const roomy = fitViewToArea(new PerspectiveCamera(spec.fovDeg, width / height, 50, 1e9), spec, field, strip, { width, height });
+    expect(Number.isFinite(distance)).toBe(true);
+    expect(distance).toBeGreaterThan(30_000);
+    expect(distance).toBeCloseTo(roomy, 3);
+    const xs = field.map((p) => ((ndc(near, p).x + 1) / 2) * width);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(strip.left - 0.5);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(strip.right + 0.5);
+  });
+
+  it("finds fitView's fit past the far plane too", () => {
+    const field: Point[] = square.map(([x, y]) => [x * 6, y * 6]);
+    const distance = fitView(new PerspectiveCamera(spec.fovDeg, 390 / 844, 50, 60_000), spec, field);
+    expect(distance).toBeCloseTo(fitView(new PerspectiveCamera(spec.fovDeg, 390 / 844, 50, 1e9), spec, field), 3);
+  });
+});
+
+describe("framesField", () => {
+  // The strip left of a 400 px docked panel, less the field's margins (atc-app FIELD_MARGIN).
+  const strip = (width: number, height: number): Area => ({ left: 40, top: 88, right: width - 400 - 40, bottom: height - 88 });
+
+  it("frames the whole field beside the panel where the strip is wider than it is tall", () => {
+    expect(framesField(strip(1280, 800))).toBe(true);
+    expect(framesField(strip(1920, 1080))).toBe(true);
+    expect(framesField(strip(956, 440))).toBe(true);
+  });
+
+  it("frames the concourses in a strip taller than it is wide: 820x1180, 768x1024, 667x375", () => {
+    expect(framesField(strip(820, 1180))).toBe(false);
+    expect(framesField(strip(768, 1024))).toBe(false);
+    expect(framesField(strip(667, 375))).toBe(false);
   });
 });
 

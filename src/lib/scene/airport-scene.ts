@@ -57,7 +57,7 @@ import type { AirportMap, Point } from "../airport-map";
 import { type AirfieldLight, airfieldLights, type AirfieldLightKind } from "./airfield-lights";
 import { type AircraftModel, MODEL_LENGTH } from "../aircraft-class";
 import { type JetLightKind, MODELS, modelGeometry, modelLights } from "./aircraft-model";
-import { type Area, bandOffsetY, centreOf, fitView, fitViewToArea, NEAR_RUNWAY_M, pixelsPerMetre, placeCamera, runwayClearance, type ViewSpec } from "./camera";
+import { type Area, bandOffsetY, centreOf, fitView, fitViewToArea, framesField, NEAR_RUNWAY_M, pixelsPerMetre, placeCamera, runwayClearance, type ViewSpec } from "./camera";
 import { drawnScale, fogRange, nearPlane } from "./cameras";
 import { ORBIT_FOV, type OrbitBounds, type OrbitView } from "./orbit";
 import { extrude, fill, type MeshData, ribbons, runwayMarkings, taxiwayRuns } from "./ground";
@@ -1200,7 +1200,9 @@ export class AirportScene {
   /**
    * Sizes the drawing buffer to the container and re-frames the model for the new shape. Where the Sheet is
    * docked the whole field is fitted into `area` (CSS pixels from the frame's top left: what the interface
-   * leaves free, default the whole frame); a phone held upright (`banded`, a portrait frame unless told)
+   * leaves free, default the whole frame), or the concourses where that area is taller than it is wide
+   * (framesField: the whole field would stand the camera tens of kilometres back, past the far plane and the
+   * Handover's reach); a phone held upright (`banded`, a portrait frame unless told)
    * shows the concourses, centred in the band `area` leaves between its top bar and the Sheet
    * (setFreeArea). The framing depends on the shape and the area only, never on the theme.
    */
@@ -1219,8 +1221,9 @@ export class AirportScene {
       framed = this.framePoints;
       distance = fitView(this.camera, DEFAULT_VIEW, framed, { zoom: 0.95 });
     } else {
-      framed = this.fieldPoints;
-      distance = fitViewToArea(this.camera, DEFAULT_VIEW, framed, area ?? { left: 0, top: 0, right: this.width, bottom: this.height }, { width: this.width, height: this.height });
+      const box = area ?? { left: 0, top: 0, right: this.width, bottom: this.height };
+      framed = framesField(box) ? this.fieldPoints : this.framePoints;
+      distance = fitViewToArea(this.camera, DEFAULT_VIEW, framed, box, { width: this.width, height: this.height });
     }
     // The view offset stays as the fit set it, so a moved view keeps its target centred in the free area.
     // At eye level it centres what the camera looks at in the free area instead: the fit's offset
