@@ -1,12 +1,5 @@
 @import "tailwindcss";
 
-/* A short window (a phone held sideways, a small laptop): the stacked layout drops what will not fit. */
-@custom-variant short (@media (max-height: 40rem));
-/* The stacked layout too short to show the open movements list and the flight card together. */
-@custom-variant cramped (@media (width < 80rem) and (height < 50rem));
-/* The wide layout with the height for the full flight card; a shorter wide window gets a compact one. */
-@custom-variant roomy (@media (width >= 80rem) and (height > 47.5rem));
-
 @theme inline {
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
 }
@@ -33,6 +26,8 @@
   --color-accent: #1d1f24;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  /* My location: the dot, its ring and the button while it is on. */
+  --color-here: #1a73e8;
   --color-departing: #d6336c;
   --color-taxiing: #e8762c;
   --color-parked: #a2a6ad;
@@ -70,6 +65,7 @@
   --color-accent: #2f6aa8;
   --color-on-accent: #e8f1fc;
   --color-arriving: #5cb8ff;
+  --color-here: #4c9bff;
   --color-departing: #ff5c8a;
   --color-taxiing: #ffb347;
   --color-parked: #5f7390;
@@ -118,6 +114,7 @@
   --color-accent: #16181c;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  --color-here: #3d8bff;
   --color-departing: #d6336c;
   --color-taxiing: #f08a2c;
   --color-parked: #a2a6ad;
@@ -146,8 +143,7 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
 }
 
-/* A panel that opens over the page (the share panel out of the time bar, the airport list, the alerts, the filters) is opaque: frosted at 0.86 it lets
-   the text under it (the title, the search box, the map's labels) show through the words on it, and one inside a frosted bar cannot see what is behind it. */
+/* A panel that opens over the page (the airport list) is opaque: frosted at 0.86 it lets the text under it show through the words on it. */
 [data-theme="satellite"] .popover-panel {
   background: #ffffff;
 }
@@ -160,94 +156,6 @@
   background: rgba(10, 14, 20, 0.66);
   padding: 1px 6px;
   border-radius: 999px;
-}
-
-/* The title sits on its own panel, as the map under it is a photograph rather than paper. */
-[data-theme="satellite"] .atc-title {
-  padding: 6px 6px 6px 14px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-}
-
-/* Phones: the airport switch is the panel's right end, so the panel is no taller than it and keeps 8px above the search. */
-@media (width < 80rem) {
-  [data-theme="satellite"] .atc-title {
-    padding: 0 0 0 14px;
-    border-radius: 26px;
-  }
-}
-
-@media (width >= 80rem) {
-  [data-theme="satellite"] .atc-title {
-    padding: 10px 12px 10px 18px;
-  }
-}
-
-/* A short landscape window (a phone on its side, a small laptop's browser): the stacked layout spends its rows on chrome (title, search,
-   counts, wind and map style, tabs, the flight card, the time bar) and leaves the model a strip. The diorama takes the wide layout's
-   column at the right for the card and the tabs, the counts join the title row (where the radar toggle sits on the map), and the wind and
-   map style take the row under the search, so the model has the left of the window from there down to the view controls. Unlayered, so these
-   win over the utilities they replace; the map's own layout keeps the stacked one. chrome.tsx COLUMN_BESIDE tells the scene where its edge is. */
-@media (48rem <= width < 80rem) and (max-height: 40rem) {
-  /* Over the title row, which satellite gives a panel of its own (z-index 40). The wind is not on this row here (it is under the search),
-     so the counts drop the right edge the stacked layout holds them to, left of the wind, while a note or a reason shows (chrome.tsx Counts):
-     as wide as their text, they end well before the airport picker (140px or more before it at 768px, the narrowest this layout gets). */
-  main:not([data-on-map]) .counts {
-    left: 260px;
-    right: auto;
-    top: 16px;
-    z-index: 45;
-  }
-  /* The title's text gives way to the counts, which start at 260px: a long airport name (BWI's, MSP's) wraps in its 220px, to two lines, with its
-     tooltip (the title attribute) carrying the rest, rather than running on beneath them. */
-  main:not([data-on-map]) .atc-title > div:first-child {
-    max-width: 220px;
-  }
-  main:not([data-on-map]) [data-weather] {
-    top: 132px;
-    left: 16px;
-    right: auto;
-  }
-  main:not([data-on-map]) .theme-switch {
-    right: 332px;
-    top: 132px;
-  }
-  main:not([data-on-map]) .view-controls {
-    top: auto;
-    bottom: 76px;
-    left: 16px;
-    right: auto;
-  }
-  /* A row here, the camera picker first, as on the map's foot: the stacked layout's column would run down into the model. */
-  main:not([data-on-map]) .view-controls > div,
-  main:not([data-on-map]) .view-controls [role="group"][aria-label="View"] {
-    flex-direction: row;
-    align-items: center;
-  }
-  main:not([data-on-map]) .side-column {
-    top: 132px;
-    bottom: 76px;
-    left: auto;
-    right: 16px;
-    width: 300px;
-  }
-}
-
-/* A phone in a diorama: the view buttons' column (chrome.tsx ViewControls) stands at the right of the band the open sheet fills edge to edge,
-   so it steps aside while a sheet is open; and on a short phone, while the flight card is open to its details, which reach up past its foot.
-   On the map the controls are a row at the foot, clear of the band, and the diorama's hidden column says nothing about them. */
-@media (width < 48rem) {
-  main:not([data-on-map]):has(.side-column [data-open="true"]) .view-controls {
-    display: none;
-  }
-}
-@media (width < 48rem) and (height < 50rem) {
-  main:not([data-on-map]):has(.side-column section[aria-label^="Selected flight"] button[aria-expanded="true"]) .view-controls {
-    display: none;
-  }
 }
 
 /* The colour the frame clears to, behind the chrome's scrims: the page colour until the diorama's frame
@@ -274,20 +182,168 @@ main .maplibregl-ctrl-attrib a {
   color: inherit;
 }
 
-/* Kept where the map shows it whichever view leads, so it is never at the page's own corner: while the diorama leads (and fades in over the map
-   on a handover) the map is under it, and its credit line there would overprint the flight data credit along the foot (chrome.tsx DataCredit).
-   The stacked layout on the map has the time bar and a row of controls along its foot (chrome.tsx MAP_FOOT): the credit sits above them. */
-@media (width < 80rem) {
-  main .maplibregl-ctrl-bottom-right {
-    bottom: 8.25rem;
+/* Above the Sheet where it is Tucked (a raised one covers it), and at the foot where the panel is docked. */
+main .maplibregl-ctrl-bottom-right {
+  bottom: calc(var(--sheet-tucked, 100px) + 0.75rem);
+}
+
+/* The Sheet (components/sheet.tsx), the top bar and what else stands on the map. A phone held upright has the Sheet at
+   its foot, at one of three heights; every other screen has it docked at the right (use-sheet.ts DOCKED is the same). */
+main {
+  --inset-top: max(1rem, env(safe-area-inset-top));
+  --inset-left: max(1rem, env(safe-area-inset-left));
+  --inset-right: max(1rem, env(safe-area-inset-right));
+  --inset-bottom: max(1rem, env(safe-area-inset-bottom));
+  --panel: min(400px, calc(100vw - 240px));
+}
+
+.top-chrome {
+  position: absolute;
+  z-index: 30;
+  top: var(--inset-top);
+  left: var(--inset-left);
+  right: var(--inset-right);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.top-chrome > * > *,
+.top-chrome > :not([role="status"]) {
+  pointer-events: auto;
+}
+
+.sheet {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100px;
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 24px rgba(20, 20, 20, 0.08), 0 0 0 1px var(--color-hairline);
+  touch-action: none;
+}
+.sheet[data-moving] {
+  will-change: transform;
+}
+.sheet[hidden] {
+  display: none;
+}
+/* Opaque in every theme: nothing behind it is drawn again as it moves. */
+[data-theme="satellite"] .sheet {
+  --sheet: #fbfbf9;
+  background: var(--sheet);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sheet-handle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 44px;
+  /* Over the title row's edge, and short of its buttons: all of it takes a press. */
+  position: relative;
+  z-index: 1;
+  margin: 0 auto -8px;
+  border-radius: 999px;
+  outline-offset: -8px;
+}
+.sheet-handle > span {
+  width: 40px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-label);
+  opacity: 0.6;
+}
+.sheet-body {
+  touch-action: none;
+}
+[data-height="full"] > * > .sheet-body {
+  touch-action: pan-y;
+}
+/* Tucked, only the title row is there to see, to press and to read. */
+.sheet[data-height="tucked"]:not([data-moving]) .sheet-rest {
+  visibility: hidden;
+}
+
+.credits {
+  position: absolute;
+  z-index: 10;
+  left: var(--inset-left);
+  bottom: calc(var(--sheet-tucked, 100px) + 4px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* Beside the docked panel on a small screen there is room for the magnifier alone. */
+@media (640px <= width < 800px), (width < 800px) and (orientation: landscape) {
+  .top-chrome:not([data-panel-hidden]) .search-words {
+    display: none;
   }
 }
 
-/* Wide, it sits above the map style at the bottom right. */
-@media (width >= 80rem) {
+@media (width >= 640px), (orientation: landscape) {
+  .top-chrome {
+    right: auto;
+    width: min(400px, calc(100vw - var(--panel) - 1rem - var(--inset-left) - var(--inset-right)));
+  }
+  .top-chrome[data-panel-hidden] {
+    width: min(400px, calc(100vw - 160px - 1rem - var(--inset-left) - var(--inset-right)));
+  }
+  .sheet {
+    left: auto;
+    right: var(--inset-right);
+    top: var(--inset-top);
+    bottom: auto;
+    width: var(--panel);
+    height: auto;
+    max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
+    padding: 0;
+    border-radius: 24px;
+    box-shadow: 0 8px 24px rgba(20, 20, 20, 0.08), 0 0 0 1px var(--color-hairline);
+    touch-action: auto;
+  }
+  .sheet-handle {
+    display: none;
+  }
+  .sheet-body {
+    touch-action: auto;
+  }
+  .map-buttons,
+  .show-panel {
+    position: absolute;
+    z-index: 20;
+  }
+  /* The place under them is My location's. */
+  .map-buttons {
+    right: calc(var(--panel) + var(--inset-right) + 1rem);
+    bottom: calc(var(--inset-bottom) + 52px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .map-buttons[data-panel-hidden] {
+    right: var(--inset-right);
+  }
+  .show-panel {
+    top: var(--inset-top);
+    right: var(--inset-right);
+  }
+  .credits {
+    bottom: calc(env(safe-area-inset-bottom) + 4px);
+  }
   main .maplibregl-ctrl-bottom-right {
-    bottom: 88px;
-    right: 24px;
+    left: calc(var(--inset-left) - 10px);
+    right: auto;
+    bottom: calc(env(safe-area-inset-bottom) + 20px);
   }
 }
 
@@ -333,4 +389,90 @@ body {
   .live-dot {
     animation: none !important;
   }
+}
+
+
+/* My location (components/my-location.tsx). On a phone the button stands above the Sheet at Tucked (clear of the
+   map's attribution) and at Half, and goes at Full; "Back to" stands level with it at the left. Docked, the button
+   is under the zoom buttons and "Back to" at the foot of the map. */
+.my-location,
+.back-from-here {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(var(--sheet-tucked, 100px) + 0.75rem + 32px);
+}
+.my-location {
+  right: var(--inset-right, 12px);
+}
+.back-from-here {
+  left: var(--inset-left, 12px);
+}
+.my-location[data-height="half"],
+.back-from-here[data-height="half"] {
+  bottom: calc(var(--sheet-half, 300px) + 1rem);
+}
+.my-location[data-height="full"],
+.back-from-here[data-height="full"] {
+  display: none;
+}
+@media (width >= 640px), (orientation: landscape) {
+  .my-location,
+  .my-location[data-height],
+  .back-from-here,
+  .back-from-here[data-height] {
+    display: flex;
+    bottom: var(--inset-bottom);
+  }
+  .my-location {
+    right: calc(var(--panel) + var(--inset-right) + 1rem);
+  }
+  .my-location[data-panel-hidden] {
+    right: var(--inset-right);
+  }
+  /* Clear of the data credits at the map's foot. */
+  .back-from-here,
+  .back-from-here[data-height] {
+    bottom: calc(var(--inset-bottom) + 2.75rem);
+  }
+}
+
+/* The dot (globe-map.ts setHere): Overhead's circle, the accuracy ring and the dot, in the theme's own blue;
+   a rough fix is a soft area with no dot, a lost signal is grey. */
+.here-dot {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.here-dot > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+}
+.here-circle {
+  border: 2px solid color-mix(in srgb, var(--color-here) 70%, transparent);
+  background: color-mix(in srgb, var(--color-here) 6%, transparent);
+}
+.here-ring {
+  background: color-mix(in srgb, var(--color-here) 16%, transparent);
+}
+.here-core {
+  width: 22px;
+  height: 22px;
+  border: 3px solid #ffffff;
+  background: var(--color-here);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+/* A rough fix: the accuracy ring is the soft area, with no dot claiming a point. */
+.here-dot[data-look="rough"] .here-core {
+  display: none;
+}
+.here-dot[data-look="rough"] .here-ring {
+  background: color-mix(in srgb, var(--color-here) 32%, transparent);
+  filter: blur(2px);
+}
+.here-dot[data-look="lost"] {
+  --color-here: #6b7280;
 }

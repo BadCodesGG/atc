@@ -324,9 +324,8 @@ export interface Insets {
 }
 
 /**
- * On a phone or tablet the Journey card covers the top of the map: a 3D camera frames the aircraft in the
- * free band between the card's foot and the controls at the map's (journey-frame.ts freeBand), as the flat
- * shot does. Every 3D camera looks at the aircraft (Cockpit at a point ahead of it), and MapLibre draws the
+ * The Sheet covers the foot of a phone's map, or its right side where it is docked: a 3D camera frames the
+ * aircraft in the free band of map it leaves (journey-frame.ts freeBand), as the flat shot does. Every 3D camera looks at the aircraft (Cockpit at a point ahead of it), and MapLibre draws the
  * point it looks at in the middle of its padded view: this is the padding that puts it in the band's middle.
  */
 export function bandPadding(screen: { width: number; height: number }, band: Rect): Insets {

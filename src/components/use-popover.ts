@@ -1,8 +1,9 @@
-import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FocusEvent, useEffect, useRef, useState } from "react";
+import { useMenuLayer } from "./use-layers";
 
 /**
  * What a small popover over the page needs: open or not, closed by a press outside it, by focus
- * leaving it, and by Escape (which hands the focus back to its button). The caller spreads `rootProps`
+ * leaving it, and by Back and Escape (which hand the focus back to its button). The caller spreads `rootProps`
  * on the element holding both the button and the panel.
  */
 export function usePopover() {
@@ -19,16 +20,12 @@ export function usePopover() {
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
+  useMenuLayer(open, setOpen, buttonRef);
+
   const rootProps = {
     ref: rootRef,
     onBlur: (e: FocusEvent<HTMLDivElement>) => {
       if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-    },
-    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-      if (e.key !== "Escape" || !open) return;
-      e.preventDefault();
-      setOpen(false);
-      buttonRef.current?.focus();
     },
   };
 

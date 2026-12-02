@@ -70,16 +70,12 @@ async function opened(browser, url, size, setup = async () => {}) {
   return page;
 }
 
-/** The map's chrome the card must clear. */
+/** The map's chrome the Sheet, with the card in it, must clear. */
 const CHROME = {
-  header: ".atc-title",
-  search: "#atc-search",
-  filter: "button[aria-label*='ilter']",
-  radar: "[data-radar]",
-  view: "[role='group'][aria-label='View']",
-  // A row of three wide, one button in the view row on phones and tablets.
-  themes: "[role='group'][aria-label='Map style'], button[aria-label^='Map style']",
-  time: "main > div:has(> time)",
+  bar: "[data-top-bar]",
+  search: "[data-open-search]",
+  menu: "[data-open-menu]",
+  zoom: "[role='group'][aria-label='Zoom']",
   credit: "p:has(> a[href='https://adsb.fi'])",
   attribution: ".maplibregl-ctrl-attrib",
 };
@@ -104,7 +100,7 @@ export async function mapSelectChecks({ browser, base, check }) {
 
     // Clear of the card: where it ends up after the map has eased.
     await sleep(2500);
-    const box = await card.boundingBox();
+    const box = await page.locator("[data-sheet]").boundingBox();
     const now = await where(page);
     check("map select: the aircraft stands clear of the card", box !== null && now !== null && !(now.x > box.x - 20 && now.x < box.x + box.width + 20 && now.y > box.y - 20 && now.y < box.y + box.height + 20), JSON.stringify({ now, box }));
 
@@ -152,13 +148,13 @@ export async function mapSelectChecks({ browser, base, check }) {
     await card.waitFor({ timeout: 60_000 }).catch(() => {});
     // The recorded routes load just after the map: Follow once the card shows this flight's.
     await card.locator("[data-route]").waitFor({ timeout: 30_000 }).catch(() => {});
-    const follow = page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first();
+    const follow = page.locator("[data-follow]");
     await follow.click();
     await page.waitForFunction(() => document.querySelector("[data-journey]") !== null && document.querySelector(".atc-title")?.textContent?.includes("DFW"), null, { timeout: 60_000 }).catch(() => {});
     check("map select: Follow on the map's card starts the journey, on the origin's diorama with the flight's journey panel", (await page.locator("[data-journey]").count()) === 1 && (await page.locator(".atc-title").innerText()).includes("DFW"));
-    const pressed = await follow.getAttribute("aria-pressed");
+    const pressed = await follow.getAttribute("data-follow");
     const panel = await page.locator("[data-journey]").innerText();
-    check("map select: the followed flight is pressed on its card, and its panel names both ends", pressed === "true" && panel.includes("DFW") && panel.includes("AUS"), `${pressed}; ${panel.split("\n").join(" ")}`);
+    check("map select: the followed flight is pressed on its card, and its panel names both ends", pressed === "on" && panel.includes("DFW") && panel.includes("AUS"), `${pressed}; ${panel.split("\n").join(" ")}`);
     await follow.click();
     await sleep(800);
     check("map select: pressing Follow again lets the flight go", (await page.locator("[data-journey]").count()) === 0);
@@ -175,7 +171,7 @@ export async function mapSelectChecks({ browser, base, check }) {
       check(`map select: ${label}: a link with ?flight= reopens with that flight selected`, (await card.count()) === 1 && (await card.locator("h2").innerText().catch(() => "")) === CALLSIGN);
       check(`map select: ${label}: the flight is taken out of the address once it is selected`, !page.url().includes("flight="));
       await sleep(2500);
-      const cb = await card.boundingBox();
+      const cb = await page.locator("[data-sheet]").boundingBox();
       const clashes = [];
       for (const [name, sel] of Object.entries(CHROME)) {
         const loc = page.locator(sel).locator("visible=true").first();

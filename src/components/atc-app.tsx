@@ -17,11 +17,13 @@ import { EN_ROUTE_OFFERED, type EnRouteCamera, enRouteKey } from "@/lib/globe/en
 import { arrivalCamera, enRouteOffered, enRouteShare, mapCamera, shareReach } from "@/lib/globe/en-route-journey";
 import { fogReach } from "@/lib/journey";
 import { type Band, landingAirport, overAirport, reveal, revealMask, switchesToLanding } from "@/lib/globe/handover";
-import { type Filters, filterOptions, type FilterOptions, filtersActive, Ghosts, GHOST_MS, matches, NO_OPTIONS, rememberSeen, snapshotSubject, type Subject, subjectOfEntry, withFilters } from "@/lib/filters";
+import { type Filters, filterOptions, NO_FILTERS, type FilterOptions, filtersActive, Ghosts, GHOST_MS, matches, NO_OPTIONS, rememberSeen, snapshotSubject, type Subject, subjectOfEntry, withFilters } from "@/lib/filters";
 import { toGeo, toLocal } from "@/lib/geo";
 import type { JourneyFix } from "@/lib/journey-follow";
 import { withAirport } from "@/lib/airport-url";
 import { mapHashOf, parseMapHash, shareLink } from "@/lib/share-link";
+import { DEFAULT_RADIUS_MI, isRoughFix, MILE_M, nearestAirport, nearestKnown, overhead, type RadiusMi, shareableMap, shareNoteFor, stripPosition } from "@/lib/my-location";
+import { BackFromHere, type Fix, MyLocationButton, OverheadPane, type OverheadProps, useMyLocation } from "./my-location";
 import type { FeedSource } from "@/lib/feed-source";
 import { Journey, type JourneyStatus } from "@/lib/journey-follow";
 import { feedSourceFor } from "@/lib/journey-source";
@@ -41,10 +43,20 @@ import { PLAYBACK_DELAY } from "@/lib/tracker";
 import type { TrafficSnapshot } from "@/lib/traffic";
 import type { FlightCard as FlightCardData, TrafficEntry, TrafficView } from "@/lib/traffic-view";
 import type { OpsView, PathPulse } from "@/lib/path-pulse";
-import { CameraMenu, CameraSwitch, COLUMN_BESIDE, ColumnPanel, Counts, DataCredit, ESTIMATES_NOTE, FLIGHT_CARD, FlightCard, Header, JourneyCard, Legend, MapStyleMenu, PHONE, RadarToggle, Search, SideColumn, STACKED, ThemeSwitch, TimeBar, type TimeBarReplay, useMedia, useTrafficReadout, ViewControls, WeatherReadout, WIDE } from "./chrome";
-import { FilterControl } from "./filter-control";
+import { airportsInView } from "@/lib/airports-in-view";
+import { covered, freeStrip, tapFlightOf } from "@/lib/sheet";
+import { COLUMN_START, TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
+import { CameraSwitch, ESTIMATES_NOTE, FlightCard, JourneyCard } from "./cards";
+import { AirportPane, type AirportRow, AirportTraffic, MapPane, MenuPane } from "./panes";
+import { NoticeStrip, useNotices } from "./notice-strip";
+import { Sheet } from "./sheet";
+import { Credits, MapButtons, ShowPanel, TopBar } from "./top-bar";
+import { type SheetControl, type Showing, useSheet } from "./use-sheet";
 import { graphics, useGraphics } from "./use-graphics";
-import { isTypingTarget } from "./search-box";
+import { useCameraLayer, useCardLayer, useOverheadLayer, usePageLayers } from "./use-layers";
+import { type CardLayer, cardOf } from "@/lib/layers";
+import { pageAddress } from "@/lib/page-address";
+import { isTypingTarget, SearchPane, useSearchKey } from "./search-box";
 import { ShareControl } from "./share-control";
 import { quietArrival } from "@/lib/journey-arrival";
 import { journeyFrame, type ReaderAction, releasesJourney } from "@/lib/journey-release";
@@ -68,7 +80,6 @@ import { type RadarControl, useRadar } from "./use-radar";
 // alerts
 import { inBounds } from "@/lib/alerts";
 import { MAX_RANGE_M } from "@/lib/traffic";
-import { AlertsMenu } from "./alerts-menu";
 import { type AlertsControl, useAlerts } from "./use-alerts";
 // /alerts
 // /search
@@ -78,10 +89,8 @@ const POLL_MS = 5_000;
 const CHROME_MS = 250;
 /** A click within this many pixels of an aircraft selects it. */
 const PICK_RADIUS = 28;
-/** Space the airport keeps from the frame's edges on a wide screen, CSS pixels: beside the column, and under the header and over the controls. */
+/** Space the airport keeps from the frame's edges where the Sheet is docked, CSS pixels: beside it, and under the top bar and over the foot. */
 const FIELD_MARGIN = { x: 40, top: 88, bottom: 88 };
-/** The same on a short landscape window (COLUMN_BESIDE without the wide layout), where the title, search, wind and map style rows run to 176 px (the model is framed a little under them, as the corners of its plan are empty) and the view controls start 124 px up from the foot. */
-const SHORT_FIELD_MARGIN = { top: 168, bottom: 124 };
 /** Faded out past this much by the filters, an aircraft counts as left out: it cannot be picked and has no path drawn. */
 const GHOSTED = 0.5;
 /** How long a link's camera waits for its flight to be selected, ms. */
@@ -190,12 +199,12 @@ interface World {
   alerts: AlertsControl;
   /** The flight selected on the map, which outlives each airport's diorama like the map does; null with none. */
   mapFlight: MapFlight | null;
+  /** mapFlight's id, when the page's link selected it. */
+  mapLinked: string | null;
   /** Whether the world map has been made (WebGL2, and its code loaded): a flight can be followed on it. */
   globeReady: boolean;
-  /** The map's flight card, which the selected aircraft is kept clear of. */
-  mapCardRef: RefObject<HTMLDivElement | null>;
-  /** The journey's card on the map. */
-  journeyCardRef: RefObject<HTMLDivElement | null>;
+  /** The Sheet, which outlives each airport's diorama. */
+  sheet: SheetControl;
   /** The En-route view's camera chosen on the journey (Map when Following starts), and the pick of another. */
   enRoute: EnRouteCamera;
   chooseEnRoute: (camera: EnRouteCamera) => void;
@@ -289,6 +298,8 @@ interface ChromeState {
   /** The airlines, types and routes the filters offer: those in the traffic drawn (the diorama's, or the map's in view). */
   options: FilterOptions;
   card: FlightCardData | null;
+  /** The flight picked while the card is its own (one gone from the traffic leaves the card to the featured flight), and which card it has as a layer (cardOf). */
+  pick: CardLayer & { id: string | null };
   /** "Approach: ILS RWY 8L, from FAA CIFP cycle 2610": what the selected flight's drawn path follows, when it is published. */
   procedure: string | null;
   movements: MovementsData | null;
@@ -306,6 +317,8 @@ interface ChromeState {
   // /replay
   /** On the map, the aircraft it draws in view and how many the filters leave (the header's count); null in the diorama or with none drawn. */
   inView: { shown: number; total: number } | null;
+  /** And the airports in view, the busiest first; none while the diorama leads. */
+  airports: AirportRow[];
 }
 
 /** The traffic side, which outlives any one scene: switching theme rebuilds the model, not the feed. */
@@ -350,6 +363,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const leadRef = useRef<Lead>({ by: "scene", armed: false, land: false });
   const [onMap, setOnMap] = useState(false);
   const [mapFlight, setMapFlight] = useState<MapFlight | null>(null);
+  /** The flight selected on the map, when the page's own link selected it. */
+  const [mapLinked, setMapLinked] = useState<string | null>(null);
   const [globeReady, setGlobeReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [mapStart] = useState(() => new MapStart());
@@ -365,8 +380,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     globeRef.current?.addRoutes(routes);
   }, []);
   const quality = useGraphics();
-  const mapCardRef = useRef<HTMLDivElement>(null);
-  const journeyCardRef = useRef<HTMLDivElement>(null);
+  const sheet = useSheet();
+  const { frameRef } = sheet;
   /** The theme and airport for the map, which is made once, outside React's render. */
   const themeRef = useRef(initialTheme);
   const airportRef = useRef(airport);
@@ -427,7 +442,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
    */
   const chooseEnRoute = (camera: EnRouteCamera) => {
     setChosen(camera);
-    globeRef.current?.setEnRouteCamera(mapCamera(journeyRef.current?.stage ?? "map", camera));
+    sheet.camera(camera);
+    if (!globeRef.current?.driverParked) globeRef.current?.setEnRouteCamera(mapCamera(journeyRef.current?.stage ?? "map", camera));
   };
   // The cameras' keys (1 to 5, enRouteKey) while the Journey card offers them, outside a field being typed in.
   const enRouteKeys = useRef({ offered: false, choose: chooseEnRoute });
@@ -467,6 +483,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   };
   const startJourney: World["startJourney"] = (flight, ready) => {
     stopJourney();
+    // An airport, a search pick or a followed flight takes the map away from My location: the address follows the map again (one-sheet grill, 17).
+    globeRef.current?.freezeAddress(false);
     journeyHexRef.current = flight.hex;
     const generation = journeyGeneration.current;
     void Promise.all([source(), sky()])
@@ -532,6 +550,18 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   );
   // /journey
 
+  /** A tap on the map, at an aircraft or at none: whether the map selects that (null lets go). Read by the map through a ref, as it is made once. */
+  const tapRef = useRef<(id: string | null) => boolean>(() => true);
+  useEffect(() => {
+    tapRef.current = (id) => {
+      // The map's own selection, not its card: a tap just after a pick comes before the map's next draw tells the page.
+      if (id === null) return sheet.mapTap(tapFlightOf(globeRef.current?.selected ?? null, journeyHexRef.current));
+      // Picked while another is followed, it has no card to raise the Sheet for.
+      if (journeyHexRef.current === null) sheet.picked();
+      return true;
+    };
+  });
+
   // The world map, made once: a theme switch restyles it in place, so its camera survives. An address
   // that names a map view (`#map=`) opens on the map; otherwise the page opens on the diorama.
   useEffect(() => {
@@ -543,13 +573,11 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     let stopped = false;
     // Before anything else, and whenever the address is edited until the map is made: a #map= with a part that is
     // not a finite number (a hidden tab once wrote NaN there) is dropped at once, not once the map is there, and one
-    // that names a view has the map made at once. With no state of the caller's own the router takes the new address
-    // as its own (and adds its state): passed its state, it would write the dropped hash back at its next refresh. It
-    // listens from an effect of its own, after this one: hence the microtask.
+    // that names a view has the map made at once.
     const readHash = () => {
       const { pathname, search, hash } = window.location;
       const opening = openingHash(hash);
-      if (opening.hash !== hash) window.history.replaceState(null, "", `${pathname}${search}${opening.hash}`);
+      if (opening.hash !== hash) pageAddress().write(`${pathname}${search}${opening.hash}`);
       if (opening.named) mapStart.makeDue();
       return opening.named;
     };
@@ -593,22 +621,30 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       }
       globe.addRoutes(mapRoutesRef.current);
       globe.setFilters(filtersRef.current);
-      globe.setSelectionListener(setMapFlight);
-      globe.setCardRect(() => mapCardRef.current?.querySelector(FLIGHT_CARD)?.getBoundingClientRect() ?? null);
-      // On a phone the followed flight and its approach are kept between the journey's card and the controls at the foot.
-      globe.setFrameBand(() =>
-        window.matchMedia(WIDE).matches
-          ? null
-          : { card: journeyCardRef.current?.firstElementChild?.getBoundingClientRect() ?? null, controls: [...document.querySelectorAll("[data-map-foot], .maplibregl-ctrl-attrib")].map((e) => e.getBoundingClientRect()) },
-      );
+      globe.setSelectionListener((flight) => {
+        setMapFlight(flight);
+        setMapLinked(globeRef.current?.linkedId ?? null);
+      });
+      globe.setTap((id) => tapRef.current(id));
+      // The selected aircraft is kept clear of the Sheet, as the followed one is on a phone, between it and the top bar.
+      // At Full, which covers the view, of what Half would cover.
+      const sheetRect = () => {
+        const box = covered({ ...frameRef.current, height: frameRef.current.height === "full" ? "half" : frameRef.current.height }, { width: container.clientWidth, height: container.clientHeight });
+        return box && new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+      };
+      globe.setCardRect(sheetRect);
+      // A followed one stays in the strip of map the Sheet leaves: under the top bar and above the Sheet, or beside the docked panel.
+      globe.setFrameBand(() => {
+        const free = freeStrip(frameRef.current, { width: container.clientWidth, height: container.clientHeight });
+        const box = container.getBoundingClientRect();
+        return new DOMRect(box.left + free.left, box.top + free.top, free.right - free.left, free.bottom - free.top);
+      });
       if (named) {
         // A link's flight is selected on the map once the traffic shows it, and taken out of the address so the diorama does not go looking for it too.
         const wanted = params.get("flight")?.trim();
         if (wanted) {
           globe.selectCallsign(wanted);
-          const url = new URL(window.location.href);
-          url.searchParams.delete("flight");
-          window.history.replaceState(window.history.state, "", url);
+          pageAddress().drop("flight");
         }
         leadRef.current = { by: "map", armed: true, land: false };
         setOnMap(true);
@@ -633,7 +669,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       graphics().setBusy("map", false);
       globe?.dispose();
     };
-  }, [hasWebGL2, sky, mapStart]);
+  }, [hasWebGL2, sky, mapStart, frameRef]);
 
   // The frames are judged afresh wherever what they draw changes: the map made, another theme, another camera.
   useEffect(() => {
@@ -655,6 +691,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const alerts = useAlerts(inArea);
   // /alerts
 
+  usePageLayers();
+
   const radar = useRadar();
   const radarFrame = radar.frame;
   useEffect(() => {
@@ -667,7 +705,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     const url = new URL(window.location.href);
     if (next === "light") url.searchParams.delete("theme");
     else url.searchParams.set("theme", next);
-    window.history.replaceState(window.history.state, "", url);
+    pageAddress().write(url);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEMES[next].background);
   };
 
@@ -676,7 +714,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     setFilters(next);
     globeRef.current?.setFilters(next);
     // Kept in the address, so a reload or a shared link carries the same view of the traffic.
-    window.history.replaceState(window.history.state, "", withFilters(window.location.href, next));
+    pageAddress().write(withFilters(window.location.href, next));
   };
 
   /**
@@ -689,8 +727,10 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     if (!next || next.code === airportRef.current.code) return;
     airportRef.current = next;
     const globe = globeRef.current;
+    globe?.freezeAddress(false);
     globe?.setAirport(next);
     globe?.setGuide(null);
+    if (how === "pick") sheet.tuck();
     if (globe && how === "pick") {
       leadRef.current = { by: "map", armed: false, land: true };
       setOnMap(true);
@@ -699,12 +739,12 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     const url = withAirport(window.location.href, code);
     if (flight) url.searchParams.set("flight", flight);
     else url.searchParams.delete("flight");
-    window.history.replaceState(window.history.state, "", url);
+    pageAddress().write(url);
     setAirport(next);
     setSwitched(true);
   };
 
-  const world: World = { mapStart, mapFailed, addMapRoutes, quality, globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, globeReady, mapCardRef, journeyCardRef, enRoute, chooseEnRoute, enRouteNotice };
+  const world: World = { mapStart, mapFailed, addMapRoutes, quality, globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, mapLinked, globeReady, sheet, enRoute, chooseEnRoute, enRouteNotice };
   return (
     <main data-theme={theme} data-on-map={onMap || undefined} className="@container/page relative h-dvh w-full overflow-clip bg-paper font-sans text-ink">
       {/* The world map, under the diorama; shown once the page knows which of the two leads. MapLibre's
@@ -731,6 +771,9 @@ const MAP_SETTLE_MS = 1000;
 /** A pick of another airport made before the map is there waits for it this long at the most, ms, then switches without the flight. */
 const PICK_WAIT_MS = 3000;
 
+/** The Diorama's pick before its first frame. */
+const NO_PICK: ChromeState["pick"] = { id: null, card: false, link: false };
+
 const chooseQuality = (choice: GraphicsChoice) => graphics().choose(choice);
 
 interface ViewerProps {
@@ -746,19 +789,21 @@ interface ViewerProps {
 }
 
 function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusPicker, world, hasWebGL2 }: ViewerProps) {
-  const { globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, radar, alerts, mapFlight, globeReady, mapCardRef, journeyCardRef } = world;
+  const { globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, radar, alerts, mapFlight, mapLinked, globeReady, sheet } = world;
   const feedAlerts = alerts.feed;
   const viewAlerts = alerts.view;
   /** The layer holding the diorama and everything pinned to it, faded in over the map as the camera closes on the airport. */
   const stageRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
-  const columnRef = useRef<HTMLDivElement>(null);
   const tagRef = useRef<HTMLDivElement>(null);
   const beaconRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<AirportScene | null>(null);
+  const sheetFrame = sheet.frameRef;
   const leaderRef = useRef<SVGLineElement>(null);
   const pickedRef = useRef<string | null>(null);
+  /** The flight the page's own link picked (useSearch): its card was open before the reader did anything. */
+  const linkedRef = useRef<string | null>(null);
   // A diorama made while a flight is followed on the map (one followed from the map, near its origin) opens on that flight, as the origin's does when it climbs out.
   useEffect(() => {
     const j = journeyRef.current;
@@ -795,7 +840,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const timer = window.setTimeout(mapStart.makeDue, MAP_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [status, mapStart]);
-  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null });
+  const [column, setColumn] = useState(COLUMN_START);
+  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null, airports: [] });
   /** The filters, read by the frame loop; a change of them has the chrome catch up on the next frame. */
   const filtersRef = useRef(filters);
   useEffect(() => {
@@ -861,6 +907,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     goalRef.current = null;
     refreshRef.current = true;
   };
+
   /** Reset view in a mode goes back to the orbit, and does nothing else. */
   const leaveCamera = (): boolean => {
     if (!rigRef.current.active) return false;
@@ -878,17 +925,15 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     refreshRef.current = true;
     return true;
   };
-  // Escape anywhere on the page goes back to the orbit, unless something (the airport picker) used it.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || rigRef.current.mode === "orbit") return;
+  // Escape anywhere on the page goes back to the orbit, once there is no layer for it to close.
+  useCameraLayer(
+    () => rigRef.current.mode !== "orbit",
+    () => {
       rigRef.current.set("orbit");
       goalRef.current = null;
       refreshRef.current = true;
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+    },
+  );
   // /cameras
 
   // A link's camera (`?camera=drone`) is taken up once the flight it follows is selected (`?flight=` is dropped when it is), if the mode is on offer by then.
@@ -902,33 +947,35 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     if (!want) return;
     if (want !== "orbit" && (params.has("flight") || !chrome.cameras.includes(want))) return;
     takeUpCamera.current(want);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("camera");
-    window.history.replaceState(window.history.state, "", url);
+    pageAddress().drop("camera");
   }, [chrome.cameras, chrome.card?.id]);
   // Not for ever: a camera that never became available is dropped from the address, so it does not surprise a later pick.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const url = new URL(window.location.href);
-      if (!url.searchParams.has("camera")) return;
-      url.searchParams.delete("camera");
-      window.history.replaceState(window.history.state, "", url);
+      pageAddress().drop("camera");
     }, CAMERA_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, []);
 
   // share
+  /** The flight a share link names, by its hex and the name the link carries: the map's selection where the map leads, else the Diorama's card. */
+  const sharedFlight = (): { id: string; name: string } | null => {
+    if (onMap) return mapFlight ? { id: mapFlight.id, name: mapFlight.callsign ?? mapFlight.id.toUpperCase() } : null;
+    return chrome.card?.callsign ? { id: chrome.card.id, name: chrome.card.callsign } : null;
+  };
   /** A link to the view as it is: the map's position when the map leads, else the airport with the selected flight and camera. */
-  const shareThisView = () =>
-    shareLink(window.location.href, {
-      airport: airport.code,
-      theme,
-      flight: onMap ? (mapFlight ? (mapFlight.callsign ?? mapFlight.id.toUpperCase()) : null) : (chrome.card?.callsign ?? null),
-      camera: chrome.camera,
-      filters,
-      // The camera the address carries (from an En-route 3D camera the journey's flat shot), now rather than as last written.
-      map: onMap ? (globeRef.current ? mapHashOf(globeRef.current.addressCamera) : parseMapHash(window.location.hash)) : null,
-    }).href;
+  const shareThisView = () => {
+    const globe = globeRef.current;
+    const flight = sharedFlight()?.name ?? null;
+    // After My location the address is frozen on the place before it: a flight is shared with no map position, else that earlier place (one-sheet grill, 18).
+    // Otherwise the camera the address carries (from an En-route 3D camera the journey's flat shot), now rather than as last written.
+    const frozen = !!globe?.addressFrozen;
+    const view = !onMap ? null : frozen ? (flight ? null : parseMapHash(window.location.hash)) : globe ? mapHashOf(globe.addressCamera) : parseMapHash(window.location.hash);
+    // Whichever it is, none within Overhead's widest circle of a position read: the rule the address is written by (shareableMap).
+    const map = shareableMap(view, lastFixRef.current);
+    const link = shareLink(window.location.href, { airport: airport.code, theme, flight, camera: chrome.camera, filters, map }).href;
+    return stripPosition(link, lastFixRef.current);
+  };
   // /share
 
   // map-select
@@ -970,6 +1017,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const soughtTimerRef = useRef(0);
   const followOnMap = (flight: FlightAnswer, summary: RemoteSummary) => mapStart.whenSettled(() => {
     const globe = globeRef.current;
+    globe?.freezeAddress(false);
     // As toMap needs: with the diorama leading, its scene to hand the camera over from.
     if (!globe || !mapFollows || (leadRef.current.by === "scene" && !sceneRef.current)) return;
     world.stopJourney();
@@ -1027,11 +1075,42 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   };
   // /journey
 
+  /** A search pick made on the map, run once the diorama has taken the lead (the map's frames would undo it before then). */
+  const pendingRef = useRef<(() => void) | null>(null);
+  // my-location
+  /** Where My location's "Back to" goes: the airport whose Diorama it left, or the followed flight whose camera it set aside. */
+  const [backTo, setBackTo] = useState<{ kind: "airport"; label: string } | { kind: "flight"; label: string; /** The flight's id, and whether its journey was on the map. */ id: string; onMap: boolean } | null>(null);
+  /** "Back to" a flight only while it is the one followed: a journey since ended, or another started, has no way back to it. */
+  const stillFollowed = (id: string, onMap: boolean, hex: string | null) => (onMap ? hex === id : hex === null || hex === id);
+  const backToNow = backTo?.kind === "flight" && !stillFollowed(backTo.id, backTo.onMap, journey?.hex ?? null) ? null : backTo;
+  /** A flight followed in a Diorama, set aside by My location: where, its follow and the camera mode, for "Back to" it. */
+  const parkedFollowRef = useRef<{ airport: string; follow: NonNullable<typeof followRef.current>; mode: CameraMode } | null>(null);
+  // /my-location
+
+  // Back and Escape let go of a picked flight, on the map or in the Diorama; a followed one's card is no layer, so neither ends a Journey.
+  // Another flight picked on the map while one is followed has no card: the Journey's stands. While My location has set it aside, Overhead's picks have theirs.
+  const mapPick = journey && backToNow?.kind !== "flight" ? null : (mapFlight?.id ?? null);
+  const letGoOfPick = () => {
+    if (onMap) {
+      if (mapPick !== journeyHexRef.current) globeRef.current?.select(null);
+    }
+    // Followed since the card was last told of (a frame ago): not let go of.
+    else if (pickedRef.current !== (followRef.current?.id ?? journeyHexRef.current)) {
+      pickedRef.current = null;
+      refreshRef.current = true;
+    }
+  };
+  useCardLayer(
+    onMap ? { id: mapPick, ...cardOf({ pick: mapPick, linked: mapLinked, followed: journey?.hex ?? null }) } : chrome.pick,
+    letGoOfPick,
+  );
+
   /** A row of the movements list picks its aircraft, as a click on it in the scene does. */
-  const selectFlight = (id: string) => {
+  const selectFlight = (id: string, raise = true) => {
     pickedRef.current = id;
     clearFollow({ kind: "pick", id }, id); // journey
     refreshRef.current = true;
+    if (raise) sheet.picked();
   };
 
   /**
@@ -1084,21 +1163,184 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // globe
   /**
    * Hands the camera back to the map, where the diorama lets go: the map carries on from the same view.
-   * Camera modes and the replay are the diorama's, so the orbit and the live picture come back first.
+   * Camera modes and the replay are the diorama's, so the orbit and the live picture come back first. `keepFollow`: My location sets a
+   * followed flight aside rather than letting go of it (one-sheet grill, 3).
    */
-  const toMap = () => {
+  const toMap = (keepFollow = false) => {
     const globe = globeRef.current;
     const scene = sceneRef.current;
     if (!globe || !scene) return;
     leaveCamera();
     traffic?.replay.goLive();
     // Asked for only by the reader's zoom out (outToMap), which a followed flight refuses: a journey still here has no follow left to keep, and the reader is leaving the diorama.
-    clearFollow({ kind: "slide" }); // journey
+    if (!keepFollow) clearFollow({ kind: "slide" }); // journey
     setLead("map");
     goalRef.current = null;
     globe.handBack(scene.currentView);
     refreshRef.current = true;
   };
+  // my-location
+  /**
+   * My location and Overhead (one-sheet grill, PR 2). The position is in memory only, here and in the map. The tap
+   * freezes the address on the place before it (GlobeMap.freezeAddress) until an airport, a search pick or a followed
+   * flight takes the map away; a share link leaves the position out (shareThisView). From a Diorama the map goes out
+   * over the reader with "Back to <airport>"; a followed flight on the map stays followed, its camera set aside until
+   * "Back to <flight>".
+   */
+  const [overheadOpen, setOverheadOpen] = useState(false);
+  const overheadRef = useRef(false);
+  useEffect(() => {
+    overheadRef.current = overheadOpen;
+  }, [overheadOpen]);
+  const [radius, setRadius] = useState<RadiusMi>(DEFAULT_RADIUS_MI);
+  const [overheadSky, setOverheadSky] = useState<{ aircraft: ReturnType<GlobeMap["aircraftNow"]>; inView: boolean; at: number }>({ aircraft: [], inView: true, at: 0 });
+  /** The name "Back to" gives a followed flight: its callsign as the card or the journey has it. */
+  const flightLabel = (id: string) => (journey?.hex === id ? journey.callsign : chrome.card?.id === id ? chrome.card.callsign : null) ?? id.toUpperCase();
+  /**
+   * Out to the map over the reader. A flight followed on the map keeps its journey, its camera (Map or a 3D one) set aside; one followed in a
+   * Diorama keeps its follow and camera mode, set aside, while the map goes out (one-sheet grill, 3). "Back to" is offered only for what moved.
+   */
+  const goHere = (fix: Fix) =>
+    mapStart.whenSettled(() => {
+      const globe = globeRef.current;
+      const scene = sceneRef.current;
+      if (!globe || (leadRef.current.by === "scene" && !scene)) return;
+      // My location goes live (one-sheet grill, 22).
+      traffic?.replay.goLive();
+      globe.freezeAddress(true);
+      const j = journeyRef.current;
+      if (j?.stage === "map" && !globe.driverParked) {
+        globe.parkDriver(true);
+        globe.setUserMove(null);
+        // A 3D camera gives way to the flat map over the reader; the one chosen stays chosen (world.enRoute) for "Back to".
+        globe.setEnRouteCamera("map", true);
+        setBackTo({ kind: "flight", label: flightLabel(j.hex), id: j.hex, onMap: true });
+      } else if (leadRef.current.by === "scene" && scene) {
+        const followed = followRef.current;
+        if (followed) {
+          parkedFollowRef.current = { airport: airport.code, follow: { ...followed }, mode: rigRef.current.mode };
+          setBackTo({ kind: "flight", label: flightLabel(followed.id), id: followed.id, onMap: false });
+          // The follow, and a journey with it, are set aside, not ended.
+          toMap(true);
+        } else {
+          setBackTo({ kind: "airport", label: airport.code.toUpperCase() });
+          toMap();
+        }
+      }
+      globe.setHere(fix, radius * MILE_M, isRoughFix(fix.accuracyM) ? "rough" : "fix");
+      globe.flyToHere();
+    });
+  const location = useMyLocation(goHere);
+  const hereFix = location.state.kind === "on" ? location.state.fix : null;
+  const hereLook = location.state.kind === "on" ? (location.state.lost ? "lost" : isRoughFix(location.state.fix.accuracyM) ? "rough" : "fix") : "fix";
+  /** The last position read, kept in memory after Overhead closes, so a share link still leaves it out. */
+  const lastFixRef = useRef<Fix | null>(null);
+  useEffect(() => {
+    if (hereFix) lastFixRef.current = hereFix;
+    globeRef.current?.setHere(overheadOpen ? hereFix : null, radius * MILE_M, hereLook);
+  }, [hereFix, overheadOpen, radius, hereLook, globeRef]);
+  const tapMyLocation = () => {
+    setOverheadOpen(true);
+    sheet.setHidden(false);
+    // On a phone, opening Overhead raises the Sheet to Half (one-sheet grill, 11).
+    if (!sheet.docked && sheet.height === "tucked") sheet.settle("half");
+    // A second press recenters (one-sheet grill, 24).
+    if (hereFix) goHere(hereFix);
+    else location.ask();
+  };
+  /** Closes Overhead. A followed flight set aside gets its camera back, as its "Back to" gives it: Overhead closed never stops a follow. */
+  const closeOverhead = () => {
+    setOverheadOpen(false);
+    setBackTo(null);
+    location.stop();
+    const globe = globeRef.current;
+    globe?.setHere(null);
+    // A journey's camera on the map comes back, in the camera chosen for it.
+    if (globe?.driverParked) {
+      globe.parkDriver(false);
+      globe.setUserMove(world.stopJourney);
+      const j = journeyRef.current;
+      if (j) globe.setEnRouteCamera(mapCamera(j.stage, world.enRoute));
+    }
+    // A Diorama's follow: the map comes back down onto its airport, and the follow and camera mode come back once it has landed.
+    const parked = parkedFollowRef.current;
+    parkedFollowRef.current = null;
+    if (parked && parked.airport === airport.code && leadRef.current.by === "map" && stillFollowed(parked.follow.id, false, journeyRef.current?.hex ?? null)) {
+      leadRef.current = { by: "map", armed: false, land: true };
+      pendingRef.current = () => {
+        pickedRef.current = parked.follow.id;
+        followRef.current = { ...parked.follow };
+        goalRef.current = null;
+        if (parked.mode !== "orbit") chooseCamera(parked.mode);
+        refreshRef.current = true;
+        setChrome((prev) => ({ ...prev, following: true }));
+      };
+    }
+  };
+  const backFromHere = () => {
+    const to = backToNow;
+    closeOverhead();
+    // The Diorama left: the map comes back down onto it, and hands over.
+    if (to?.kind === "airport") leadRef.current = { by: "map", armed: false, land: true };
+  };
+  useOverheadLayer(overheadOpen, closeOverhead);
+  useEffect(() => {
+    if (!hereFix || !overheadOpen) return;
+    const read = () => {
+      const globe = globeRef.current;
+      if (globe) setOverheadSky({ aircraft: globe.aircraftNow(), inView: globe.hereInView(), at: Date.now() });
+    };
+    read();
+    const timer = window.setInterval(read, 2000);
+    return () => window.clearInterval(timer);
+  }, [hereFix, overheadOpen, globeRef]);
+  const overheadProps = (): OverheadProps => {
+    const all = hereFix ? overhead(hereFix, overheadSky.aircraft, radius) : [];
+    const list = all.filter((o) => o.item.shown);
+    const known = overheadSky.aircraft.filter((a) => a.shown);
+    return {
+      state: location.state,
+      list,
+      nearest: hereFix && !list.length ? nearestKnown(hereFix, known) : null,
+      hidden: all.length - list.length,
+      airport: hereFix ? nearestAirport(hereFix, AIRPORTS, radius) : null,
+      radius,
+      delayS: PLAYBACK_DELAY,
+      inView: overheadSky.inView,
+      onRecenter: () => globeRef.current?.flyToHere(),
+      now: overheadSky.at,
+      onRadius: setRadius,
+      onRetry: location.ask,
+      onSearch: () => sheet.open("search"),
+      onShowAll: () => onFilters(NO_FILTERS),
+      onAirport: (code) => {
+        // Another airport: a flight set aside in this one's Diorama is not come back to.
+        parkedFollowRef.current = null;
+        closeOverhead();
+        pickAirport(code);
+      },
+      onPick: (a) => {
+        const globe = globeRef.current;
+        globe?.select(a.id);
+        globe?.frameWithHere(a);
+      },
+      onClose: closeOverhead,
+    };
+  };
+  /** What the share panel says after My location (one-sheet grill, 18). */
+  const shareNote = () => shareNoteFor(lastFixRef.current, sharedFlightNow());
+  /** Where the flight the link names is as the panel opens: the journey's own fix when it is followed, else the map's traffic or the Diorama's drawn aircraft. */
+  const sharedFlightNow = () => {
+    const shared = sharedFlight();
+    if (!shared) return null;
+    const j = journeyRef.current;
+    const followed = j?.hex === shared.id ? j.fix() : null;
+    if (followed) return followed;
+    if (onMap) return globeRef.current?.aircraftNow().find((a) => a.id === shared.id) ?? null;
+    const drawn = entriesRef.current.find((e) => e.aircraft.id === shared.id);
+    return drawn ? journeyFix(drawn, airport) : null;
+  };
+  // /my-location
   /**
    * The map, while it leads the camera; null while the diorama does. Asked for by the reader's own
    * controls, so a journey on the map lets go of the camera to them, as a drag on the map does.
@@ -1128,8 +1370,6 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     globe.flyTo({ ...scene.homeView, distance: scene.bounds.maxDistance * 0.98 });
     return true;
   };
-  /** A search pick made on the map, run once the diorama has taken the lead (the map's frames would undo it before then). */
-  const pendingRef = useRef<(() => void) | null>(null);
   const afterLanding = (pick: () => void) => {
     if (leadRef.current.by === "map" && landHere()) pendingRef.current = pick;
     else pick();
@@ -1139,6 +1379,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
    * flies there; a pick of this one, made on the map, lands on its diorama.
    */
   const pickAirport = (code: Airport["code"], flight?: string) => {
+    // An airport, a search pick or a followed flight takes the map away from My location: the address follows the map again (one-sheet grill, 17).
+    globeRef.current?.freezeAddress(false);
     // A pick that goes somewhere else lets the journey go; this airport again only lands the map on it (landHere lets go of a journey the map is leading).
     letGo({ kind: "airport", to: code, here: airport.code });
     if (code === airport.code) {
@@ -1217,9 +1459,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     refreshRef.current = true;
   };
   // /journey
-  const actionsRef = useRef({ mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera });
+  const actionsRef = useRef({ mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera, sheet });
   useEffect(() => {
-    actionsRef.current = { mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera };
+    actionsRef.current = { mapLeading, outToMap, zoomOut, onAirport, landed, journeyOut, journeyLanded: world.journeyLanded, stopJourney: world.stopJourney, clearFollow, showMap: world.showMap, setLead, chooseCamera, sheet };
   });
   // /globe
 
@@ -1233,14 +1475,19 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     viewRef,
     followRef,
     refreshRef,
-    onFlight: (id, on) => {
-      selectFlight(id);
+    onFlight: (id, on, named) => {
+      // The card of the flight the page's own link names leaves the Sheet as it is.
+      selectFlight(id, !named || focusPicker);
       if (!on) return;
       // Following is the orbit's: out of a mode first, as the card's Follow does from the orbit.
       leaveCamera();
       followRef.current = { id, distance: Math.min(sceneRef.current?.currentView.distance ?? Infinity, FOLLOW_DISTANCE), angle: null };
       goalRef.current = null;
       setChrome((prev) => ({ ...prev, following: true }));
+    },
+    // Named by the link the page opened on, not by a search's pick at another airport.
+    onNamed: (id) => {
+      if (!focusPicker) linkedRef.current = id;
     },
     leaveCamera,
     onAirport: pickAirport,
@@ -1259,10 +1506,15 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     onRemote: (flight, summary) => {
       if (summary.opens === "airport" && summary.selectBy) pickAirport(summary.nearest, summary.selectBy);
       else if (summary.opens === "here" && flight.hex && entriesRef.current.some((e) => e.aircraft.id === flight.hex)) onSearchFlight(flight.hex, true);
-      else followOnMap(flight, summary);
+      else {
+        sheet.picked();
+        followOnMap(flight, summary);
+      }
     },
     mapFollows,
   };
+  const { open: openOver } = sheet;
+  useSearchKey(useCallback(() => openOver("search"), [openOver]));
   // /search
 
   // replay
@@ -1559,46 +1811,17 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       let controls: Rect[] = [];
       let bounds: Rect = { left: 0, top: 0, right: 0, bottom: 0 };
 
-      /**
-       * On a phone or a tall tablet, the band the stacked chrome leaves the model, host-relative: from the
-       * foot of the traffic tabs to the top of the flight card (or the column's foot, with no card shown).
-       * Null while a traffic panel is open over it: the band it leaves is the list's, and a card stepping
-       * aside for the list must not move the picture under it.
-       */
-      const band = (width: number, height: number): Area | null => {
-        const origin = host.getBoundingClientRect();
-        const column = columnRef.current;
-        if (column?.querySelector("[data-open=true]")) return null;
-        const tabs = column?.querySelector("[role=tablist]")?.getBoundingClientRect();
-        const card = column?.querySelector(FLIGHT_CARD)?.getBoundingClientRect();
-        const foot = column?.getBoundingClientRect();
-        if (!tabs || !foot || tabs.height === 0) return { left: 0, top: 0, right: width, bottom: height };
-        const bottom = card && card.height > 0 ? card.top : foot.bottom;
-        return { left: 0, top: tabs.bottom - origin.top, right: width, bottom: bottom - origin.top };
-      };
-      let lastBand: Area | null = null;
+      /** The strip of map the Sheet leaves, as it last settled, on a phone held upright; where it is docked the field is framed beside it with room to spare. */
+      const strip = () => freeStrip(sheetFrame.current, { width: host.clientWidth, height: host.clientHeight });
+      let free: Area;
 
       const resize = () => {
         const width = host.clientWidth;
         const height = host.clientHeight;
-        // The side column's actual left edge on a wide screen: the airport is framed, and the selected
-        // flight's tag kept, left of it. On phones and tablets it is a band across the screen, not a column.
-        const column = window.matchMedia(COLUMN_BESIDE).matches ? columnRef.current?.getBoundingClientRect() : undefined;
-        const free = column && column.width > 0 ? column.left - host.getBoundingClientRect().left : width;
-        const margin = column && !window.matchMedia(WIDE).matches ? SHORT_FIELD_MARGIN : FIELD_MARGIN;
-        lastBand = width < height && window.matchMedia(STACKED).matches ? (band(width, height) ?? lastBand ?? { left: 0, top: 0, right: width, bottom: height }) : null;
-        scene.resize(
-          width,
-          height,
-          window.devicePixelRatio,
-          lastBand ?? {
-            left: FIELD_MARGIN.x,
-            top: margin.top,
-            right: free - FIELD_MARGIN.x,
-            bottom: height - margin.bottom,
-          },
-        );
-        bounds = { left: 8, top: 8, right: free - 8, bottom: height - 8 };
+        free = strip();
+        const docked = sheetFrame.current.docked;
+        scene.resize(width, height, window.devicePixelRatio, !docked ? free : { left: FIELD_MARGIN.x, top: FIELD_MARGIN.top, right: free.right - FIELD_MARGIN.x, bottom: height - FIELD_MARGIN.bottom }, !docked);
+        bounds = { left: 8, top: 8, right: free.right - 8, bottom: height - 8 };
       };
       resize();
       scene.setView(viewRef.current);
@@ -1679,7 +1902,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           // Coming down on another built airport: switch to it, so its diorama is ready by the time the
           // camera reaches it. This one is not drawn again.
           const centre = journeying ? globe.journeyCamera : globe.camera;
-          const below = landingAirport({ lat: centre.lat, lng: centre.lng }, v.distance, AIRPORTS);
+          // No Handover while Overhead is open: the reader is looking at their own area (one-sheet grill, 21).
+          const holding = overheadRef.current && !journeying;
+          const below = holding ? null : landingAirport({ lat: centre.lat, lng: centre.lng }, v.distance, AIRPORTS);
           // Not the airport just left while a pick flies on, and a followed flight's map only on its destination.
           if (below && switchesToLanding(below, { here: airport.code, flyingTo: globe.flyingTo, journey: journeying ? { destination: j.destination?.code ?? null } : null })) {
             actionsRef.current.onAirport(below.code, undefined, "landing");
@@ -1688,9 +1913,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             return false;
           }
           // Zoomed in somewhere other than this airport, the diorama stays hidden: it would otherwise take the lead far from its field.
-          let shown = journeying || overAirport(v, scene.homeView, band) ? reveal(v.distance, band) : 0;
+          let shown = !holding && (journeying || overAirport(v, scene.homeView, band)) ? reveal(v.distance, band) : 0;
           if (shown < 0.98) lead.armed = true;
-          globe.setGuide({ home: scene.homeView, band });
+          globe.setGuide(holding ? null : { home: scene.homeView, band });
           // journey
           if (journeying) {
             // The 3D view keeps the diorama out of the way as far as it has the camera: it has eased into the
@@ -1795,7 +2020,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         // /replay
         entries = frame.entries;
         // journey: on a phone the shot keeps the aircraft clear of the card at the foot.
-        if (journeyRef.current) journeyRef.current.compact = !window.matchMedia(COLUMN_BESIDE).matches;
+        if (journeyRef.current) journeyRef.current.compact = !sheetFrame.current.docked;
         // journey: the flight as this diorama draws it is the journey's sighting while it is in this feed.
         const sighted = journeyRef.current && entries.find((e) => e.aircraft.id === journeyRef.current!.hex);
         journeyRef.current?.sight(sighted ? journeyFix(sighted, airport) : null, now);
@@ -1863,6 +2088,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         // journey: a journey's flight is the card's from the journey's first frame, in whichever diorama shows it (see selectedOf).
         const owner = journeyRef.current;
         if (owner) pickedRef.current = owner.hex;
+        // Picked by the link no longer, once another has been.
+        if (pickedRef.current !== linkedRef.current) linkedRef.current = null;
         const drawnNow = owner && entries.find((e) => e.aircraft.id === owner.hex);
         if (drawnNow) lastFollowed = drawnNow;
         else if (!owner || lastFollowed?.aircraft.id !== owner.hex) lastFollowed = null;
@@ -2073,26 +2300,34 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           tagSize = { width: tag.offsetWidth, height: tag.offsetHeight };
           // The page's controls and panels, which the tag keeps clear of as it does the labels.
           const origin = host.getBoundingClientRect();
-          controls = [...(host.closest("main")?.querySelectorAll("button, select, input, section, [data-weather]") ?? [])]
+          const screen = { width: host.clientWidth, height: host.clientHeight };
+          const over = covered(sheetFrame.current, screen);
+          controls = [...(host.closest("main")?.querySelectorAll("[data-top-chrome] > *, .map-buttons, .show-panel") ?? [])]
             .map((el) => el.getBoundingClientRect())
             .filter((r) => r.width > 0 && r.height > 0)
             .map((r) => ({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top }));
-          // A portrait frame keeps what it looks at in the middle of the band the chrome leaves, as a card opens or folds.
-          if (lastBand) {
-            const now = band(host.clientWidth, host.clientHeight);
-            if (now && (Math.abs(now.top - lastBand.top) > 4 || Math.abs(now.bottom - lastBand.bottom) > 4)) {
-              lastBand = now;
-              scene.setFreeArea(now);
+          if (over) controls.push(over);
+          // The frame follows the strip of map as the Sheet settles: on a phone it keeps what it looks at in the middle of it.
+          const left = strip();
+          if (Math.abs(left.top - free.top) > 4 || Math.abs(left.bottom - free.bottom) > 4 || Math.abs(left.right - free.right) > 4) {
+            if (sheetFrame.current.docked) {
+              if (Math.abs(left.right - free.right) > 4) resize();
+            } else {
+              free = left;
+              bounds = { ...bounds, right: left.right - 8 };
+              scene.setFreeArea(left);
             }
           }
           if (selected) leader.style.stroke = `var(--color-${selected.card.state})`;
           // weather: the drawn time; replay: the moment the picture is of
           const drawn = drawnTime(weatherRef.current, picture, airport);
+          const picked = selected && selected.aircraft.id === pickedRef.current ? pickedRef.current : null;
           const next: ChromeState = {
             counts,
             total: entries.length,
             options: filterOptions(leadRef.current.by === "map" ? (globeRef.current?.subjectsInView ?? []) : subjects, filters),
             card: selected?.card ?? null,
+            pick: { id: picked, ...cardOf({ pick: picked, linked: linkedRef.current, followed: followRef.current?.id ?? journeyHexRef.current }) },
             // path-pulse: the published procedure the selected flight's path follows, cited on its card
             procedure: selected && pulse && replay.isLive ? pulse.citationOf(selected.aircraft.id) : null,
             // Every moving aircraft: the list folds to its first rows until it is expanded.
@@ -2108,6 +2343,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             replay: replayStatus(replay, time, clockFormat),
             // /replay
             inView: leadRef.current.by === "map" ? (globeRef.current?.aircraftInView ?? null) : null,
+            airports: leadRef.current.by === "map" && globeRef.current ? airportsInView(AIRPORTS, globeRef.current.airportCounts, globeRef.current.viewBounds()).map(({ airport: a, aircraft }) => ({ code: a.code, name: a.name, city: a.city, aircraft })) : [],
           };
           setChrome((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
           // path-pulse
@@ -2122,7 +2358,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       };
       frameId = requestAnimationFrame(tick);
 
-      // Gestures. A click picks the aircraft under it (empty ground goes back to the featured flight).
+      // Gestures. A click picks the aircraft under it; on empty ground it tucks the Sheet, or lets go of the pick.
       // A drag slides the ground under the pointer; a right-drag, or a drag with a modifier key, turns
       // and tilts; the wheel zooms about the pointer. Two fingers pinch to zoom, twist to turn and move
       // up or down together to tilt. Sliding lets go of a followed flight; turning and zooming keep it.
@@ -2242,9 +2478,17 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             bestD = d;
           }
         }
+        const { clearFollow, sheet } = actionsRef.current;
+        if (best === null) {
+          // Empty ground: a raised Sheet tucks, and a Tucked one lets the picked flight go, but never a followed one.
+          if (sheet.mapTap({ picked: pickedRef.current !== null, following: pickedRef.current === (followRef.current?.id ?? journeyHexRef.current) })) pickedRef.current = null;
+          refreshRef.current = true;
+          return;
+        }
         pickedRef.current = best;
-        // journey: a pick of another flight, or of empty ground, lets go of it; a click on the flight itself keeps it.
-        actionsRef.current.clearFollow({ kind: "pick", id: best }, best);
+        // journey: a pick of another flight lets go of it; a click on the flight itself keeps it.
+        clearFollow({ kind: "pick", id: best }, best);
+        sheet.picked();
         refreshRef.current = true;
       };
       const onCancel = (e: PointerEvent) => {
@@ -2298,76 +2542,81 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       stopped = true;
       teardown();
     };
-  }, [traffic, theme, airport, globeRef, leadRef, mapRef, journeyRef, mapStart]);
+  }, [traffic, theme, airport, globeRef, leadRef, mapRef, journeyRef, journeyHexRef, mapStart, sheetFrame]);
 
-  /** What only means something in the diorama is hidden while the map leads, but keeps its place, so the field is framed beside the column on the way back down. */
-  const dioramaOnly = onMap ? "invisible" : undefined;
   // journey: the followed flight's panel, in its card in a diorama and in a card of its own on the map.
   const journeyPanel = journey ? journeyView(journey) : null;
   const readout = useTrafficReadout(heard, chrome.counts?.tracked ?? 0);
-  // The DOM follows what is seen, so the keyboard goes where the eye does. On a phone the view buttons' column starts level with the tabs and runs
-  // down the right past them, so it is read before the tabs and the flight card below them. On a wide screen the card is above the tabs, and the
-  // column is read before the buttons at its foot. Keyed, so a window resized across the breakpoint moves the controls rather than rebuilding them.
-  const wide = useMedia(WIDE);
-  // Stacked on the server too: most first loads are phones, and a wide screen draws the same either way (the
-  // stacked-only controls are xl:hidden), where a phone would otherwise paint the short landscape's controls over its own.
-  const stacked = useMedia(STACKED, true);
-  // A phone's flight card opens as a summary, so the model keeps the screen; a tablet has the room for all of it.
-  const compactCard = useMedia(PHONE);
-  const flightCard = <FlightCard key="card" compact={compactCard} card={chrome.card} procedure={chrome.procedure} here={airport.code} status={nas} following={chrome.following} onFollow={follow} journey={chrome.card && journey?.hex === chrome.card.id ? journeyPanel : null} enRoute={chrome.card && journey?.hex === chrome.card.id && enRouteOffered(journey.stage) ? { camera: world.enRoute, cameras: EN_ROUTE_OFFERED, onChange: world.chooseEnRoute } : null} />;
-  const trafficTabs = <ColumnPanel key="tabs" movements={chrome.movements} ops={ops} filtered={filtersActive(filters)} readout={readout} onSelect={selectFlight} />;
-  const dioramaColumn = (
-    <div key="diorama-column" className={dioramaOnly}>
-      <SideColumn ref={columnRef}>{wide ? [flightCard, trafficTabs] : [trafficTabs, flightCard]}</SideColumn>
-    </div>
-  );
-  // On the map a journey's card stands where the column's would on a wide screen; stacked, under the
-  // search, so the map's foot (its controls and its credit line) stays clear. A flight selected on the map has the
-  // diorama's card, in the column's place; a followed one has its journey card instead.
-  const mapCards = [
-    onMap && mapFlight && !journeyPanel && (
-      <SideColumn key="map-card" ref={mapCardRef}>
+  // The Diorama's card: the flight the reader picked or follows. The featured one, with neither, has only its tag on the model.
+  const dioramaCard = !onMap && (chrome.pick.id !== null || chrome.following) ? chrome.card : null;
+  const onCard = dioramaCard && journey?.hex === dioramaCard.id ? journey : null;
+  const mapCard = onMap && (!journeyPanel || backToNow?.kind === "flight") ? mapFlight : null;
+  const showing: Showing = sheet.over ?? (overheadOpen && !mapCard ? "overhead" : onMap && journeyPanel && !overheadOpen ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
+  const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
+  const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
+  const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });
+  const airportTraffic = { airport, counts: chrome.counts, note: traffic?.notice ?? null, readout, metar, movements: chrome.movements, ops, column, onColumn: setColumn, filtered: filtersActive(filters), onSelect: selectFlight };
+  const pane = () => {
+    if (sheet.over === "search") return <SearchPane {...searchProps} />;
+    if (sheet.over === "menu")
+      return (
+        <MenuPane
+          onMap={onMap}
+          filters={filters}
+          options={chrome.options}
+          readout={onMap ? chrome.inView : total}
+          onFilters={onFilters}
+          alerts={alerts}
+          radar={radar}
+          theme={theme}
+          onTheme={onTheme}
+          quality={quality}
+          onQuality={chooseQuality}
+          moved={chrome.moved || onMap}
+          onZoom={zoomBy}
+          onTurn={turnBy}
+          onReset={resetView}
+        />
+      );
+    // Overhead over a followed flight (its camera set aside): the list, or the card of an aircraft picked from it.
+    if (overheadOpen && !mapCard) return <OverheadPane {...overheadProps()} />;
+    if (onMap && journeyPanel && !overheadOpen) return <JourneyCard journey={journeyPanel} onStop={world.stopJourney} camera={world.enRoute} cameras={journey && enRouteOffered(journey.stage) ? EN_ROUTE_OFFERED : null} onCamera={world.chooseEnRoute} />;
+    if (mapCard)
+      return (
         <FlightCard
-          compact={compactCard}
-          card={mapFlightCard(mapFlight)}
-          phase={mapFlight.lostAt !== null ? "Lost" : flightPhase({ onGround: mapFlight.onGround, groundSpeedKt: mapFlight.speedKt, verticalRateFpm: mapFlight.verticalRateFpm })}
-          note={lostNote(mapFlight, clockFormatFor(airport)) ?? (mapFlight.estimated ? ESTIMATES_NOTE : null)}
-          unavailable={mapFlight.lostAt !== null}
+          card={mapFlightCard(mapCard)}
+          phase={mapCard.lostAt !== null ? "Lost" : flightPhase({ onGround: mapCard.onGround, groundSpeedKt: mapCard.speedKt, verticalRateFpm: mapCard.verticalRateFpm })}
+          note={lostNote(mapCard, clockFormatFor(airport)) ?? (mapCard.estimated ? ESTIMATES_NOTE : null)}
+          unavailable={mapCard.lostAt !== null}
           here={airport.code}
           status={undefined}
-          following={journey?.hex === mapFlight.id}
+          following={journey?.hex === mapCard.id}
           onFollow={followMapFlight}
+          onClose={letGoOfPick}
         />
-      </SideColumn>
-    ),
-    onMap && journeyPanel && (
-      <div key="journey-card" ref={journeyCardRef} className="pointer-events-none absolute inset-x-4 top-33 flex flex-col xl:left-auto xl:right-8 xl:top-[104px] xl:w-[300px]">
-        <JourneyCard journey={journeyPanel} onStop={world.stopJourney} camera={world.enRoute} cameras={journey && enRouteOffered(journey.stage) ? EN_ROUTE_OFFERED : null} onCamera={world.chooseEnRoute} notice={world.enRouteNotice} />
-      </div>
-    ),
-  ];
-  // The map style's copy for a short landscape window, beside the wind; phones and tablets have it folded into the view row.
-  const phoneTheme = !stacked && <ThemeSwitch key="phone-theme" theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} className="xl:hidden" />;
-  const viewControls = (
-    <ViewControls
-      key="view-controls"
-      moved={chrome.moved || onMap}
-      onTurn={turnBy}
-      onZoom={zoomBy}
-      onReset={resetView}
-      // Stacked, the map style leads the column (opening upward at the map's foot), with the camera in its menu.
-      // cameras: the diorama's only, so not offered on the map
-      before={
-        stacked ? (
-          <MapStyleMenu theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} up={onMap} camera={onMap ? undefined : { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera }} />
-        ) : (
-          !onMap && <CameraMenu camera={chrome.camera} available={chrome.cameras} onChange={chooseCamera} />
-        )
-      }
-    >
-      {!onMap && <CameraSwitch camera={chrome.camera} available={chrome.cameras} onChange={chooseCamera} />}
-    </ViewControls>
-  );
+      );
+    if (dioramaCard)
+      return (
+        <FlightCard
+          card={dioramaCard}
+          procedure={chrome.procedure}
+          here={airport.code}
+          status={nas}
+          following={chrome.following}
+          onFollow={follow}
+          onClose={letGoOfPick}
+          journey={onCard && journeyPanel}
+          enRoute={onCard && enRouteOffered(onCard.stage) ? { camera: world.enRoute, cameras: EN_ROUTE_OFFERED, onChange: world.chooseEnRoute } : null}
+        >
+          <CameraSwitch {...cameras} />
+          {/* A followed flight's card is not closed, so the airport is under it. */}
+          {chrome.following && <AirportTraffic {...airportTraffic} />}
+        </FlightCard>
+      );
+    // The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go.
+    if (onMap) return <MapPane inView={chrome.inView} airports={chrome.airports} onAirport={pickAirport} />;
+    return <AirportPane traffic={airportTraffic} total={chrome.total} cameras={cameras} />;
+  };
   return (
     <>
       {/* The frame loop owns the stage's opacity (handOver): React never writes it, so a lead changing
@@ -2437,22 +2686,18 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         </p>
       )}
 
-      {/* In the order they are seen, so the keyboard goes where the eye does: the map style comes
-          under the counts on phones and last, at the bottom right, on wide screens. */}
-      <Header airport={airport} onAirport={pickAirport} focusPicker={focusPicker} onMap={onMap} inView={chrome.inView} alerts={<AlertsMenu alerts={alerts} />} />
-      <Search {...searchProps} />
-      <FilterControl filters={filters} options={chrome.options} readout={onMap ? chrome.inView : readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null} onChange={onFilters} />
-      {/* The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go. */}
-      {!onMap && <Counts counts={chrome.counts} total={chrome.total} note={traffic?.notice ?? null} readout={readout} />}
-      {!onMap && <WeatherReadout metar={metar} />}
-      {onMap && <RadarToggle radar={radar} />}
-      {stacked
-        ? [...mapCards, viewControls, dioramaColumn]
-        : [phoneTheme, dioramaColumn, ...mapCards, viewControls]}
-      {!onMap && <Legend />}
-      <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap} share={<ShareControl getLink={shareThisView} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />
-      <ThemeSwitch theme={theme} onChange={onTheme} quality={quality} onQuality={chooseQuality} className="max-xl:hidden" />
-      <DataCredit />
+      {/* In the order they are seen, so the keyboard goes where the eye does. */}
+      <TopBar airport={airport} onAirport={pickAirport} focusPicker={focusPicker} onMap={onMap} sheet={sheet} filtersOn={filtersActive(filters)} alertsOn={alerts.state === "on"}>
+        <NoticeStrip notices={notices} />
+      </TopBar>
+      <MapButtons sheet={sheet} onZoom={zoomBy} />
+      <MyLocationButton state={location.state} hidden={sheet.hidden} height={sheet.docked ? "docked" : sheet.height} onTap={tapMyLocation} />
+      {overheadOpen && (mapCard || backToNow) && <BackFromHere label={mapCard ? "Back to Overhead" : `Back to ${backToNow!.label}`} height={sheet.docked ? "docked" : sheet.height} onBack={mapCard ? letGoOfPick : backFromHere} />}
+      <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap || overheadOpen} share={<ShareControl getLink={shareThisView} getNote={shareNote} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
+        {pane()}
+      </Sheet>
+      <ShowPanel sheet={sheet} />
+      <Credits radar={radar} onMap={onMap} />
     </>
   );
 }

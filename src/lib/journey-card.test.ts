@@ -4,7 +4,7 @@ import { arrivedCard, selectedOf } from "./journey-card";
 
 const entry = (id: string) => ({ aircraft: { id } });
 const [a, b, c] = [entry("aaaaaa"), entry("bbbbbb"), entry("cccccc")];
-const card: FlightCard = { id: "aaaaaa", callsign: "DAL1947", operator: "Delta · Airbus A321", state: "taxiing", headline: "Taxiing", tag: "Taxiing · 4 kt", speed: "4 kt", heading: "180°", altitude: "Ground", route: null, direction: "inbound", gate: null };
+const card: FlightCard = { id: "aaaaaa", callsign: "DAL1947", aircraft: "Airbus A321", airline: "Delta", state: "taxiing", headline: "Taxiing", tag: "Taxiing · 4 kt", speed: "4 kt", heading: "180°", altitude: "Ground", route: null, direction: "inbound", gate: null };
 
 describe("selectedOf", () => {
   it("is what the reader picked, else the featured flight, with no journey", () => {

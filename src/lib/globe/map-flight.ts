@@ -1,4 +1,4 @@
-import { airlineName, typeName } from "../flight-names";
+import { aircraftNames } from "../flight-names";
 import { flightPhase, formatAltitude, PHASE_STATE } from "../journey-view";
 import type { FlightRoute } from "../routes";
 import type { FlightCard } from "../traffic-view";
@@ -65,7 +65,7 @@ export function mapFlightCard(f: MapFlight): FlightCard {
   return {
     id: f.id,
     callsign: f.callsign ?? f.id.toUpperCase(),
-    operator: [airlineName(f.callsign), typeName(f.typeCode)].filter(Boolean).join(" · "),
+    ...aircraftNames(f.callsign, f.typeCode),
     // Lost, the badge goes neutral: there is no longer a phase to colour it by.
     state: f.lostAt === null ? PHASE_STATE[phase] : "parked",
     headline: "",
