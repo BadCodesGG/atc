@@ -31,7 +31,7 @@ import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
 import { sheetChecks } from "./smoke-sheet.mjs";
-import { fitChecks } from "./smoke-fit.mjs";
+import { fitChecks, tallDockedChecks } from "./smoke-fit.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
@@ -1185,6 +1185,7 @@ try {
   await backChecks({ browser, base: BASE, check });
   await sheetChecks({ browser, base: BASE, check });
   // Criterion k: no control off the screen or under another, at every size, in each Theme and state (scripts/smoke-fit.mjs).
+  await tallDockedChecks({ browser, base: BASE, check });
   await fitChecks({ browser, base: BASE, check });
 } catch (error) {
   if (!(error instanceof Done)) check("smoke run completed", false, String(error));
