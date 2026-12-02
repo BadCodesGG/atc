@@ -32,7 +32,7 @@ import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
 import { sheetChecks } from "./smoke-sheet.mjs";
 import { fitChecks, tallDockedChecks } from "./smoke-fit.mjs";
-import { CARD, closeMenu, heightIs, openMenu, pressInMenu, searchFor, sheetTo } from "./lib/sheet.mjs";
+import { CARD, closeMenu, headText, heightIs, isDocked, openMenu, pressInMenu, searchFor, sheetTo } from "./lib/sheet.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
@@ -415,7 +415,7 @@ try {
     const tracked = async (want) => {
       await closeMenu(page);
       if (want) await page.waitForFunction((src) => new RegExp(src).test(document.querySelector("[data-sheet-head]")?.innerText.replace(/\s+/g, " ") ?? ""), want.source, { timeout: 20_000 }).catch(() => {});
-      return (await page.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+      return headText(page);
     };
     const unfiltered = await tracked(/Live 29 tracked/);
     await openMenu(page);
@@ -456,7 +456,7 @@ try {
     await shared.goto(`${BASE}/?fixture=1&airline=dal,xx,UAL`);
     await shared.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await shared.waitForFunction(() => /19\s+of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
-    const text = (await shared.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    const text = await headText(shared);
     await openMenu(shared);
     const label = await shared.locator("button[aria-label^='Filters']").getAttribute("aria-label");
     check("filters: a link carrying an airline opens filtered, a bad code dropped", label === "Filters, 2 chosen" && /19\s+of\s+29\s+tracked/.test(text), `${label}; ${text}`);
@@ -467,7 +467,7 @@ try {
     await map.goto(`${BASE}/?fixture=1&airline=DAL#map=8/33.64/-84.43`);
     await map.locator("main[data-on-map]").waitFor({ timeout: 30_000 }).catch(() => {});
     await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector("[data-sheet-head]")?.textContent ?? ""), null, { timeout: 30_000 }).catch(() => {});
-    const header = (await map.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    const header = await headText(map);
     check("filters: on the map the Sheet's title row counts the aircraft in view that pass", /\d+ of \d+ aircraft in view/.test(header), header);
     await map.close();
   }
@@ -489,7 +489,7 @@ try {
     const tracked = async (page, want) => {
       await closeMenu(page);
       if (want) await page.waitForFunction((src) => new RegExp(src).test((/\d+ of \d+ tracked|\d+ tracked/.exec(document.querySelector("[data-sheet-head]")?.innerText.replace(/\s+/g, " ") ?? "") ?? [""])[0]), want.source, { timeout: 20_000 }).catch(() => {});
-      return (/\d+ of \d+ tracked|\d+ tracked/.exec((await page.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ")) ?? [""])[0];
+      return (/\d+ of \d+ tracked|\d+ tracked/.exec(await headText(page)) ?? [""])[0];
     };
     /** The menu open with its filters panel unfolded. */
     const filtersOf = async (page) => {
@@ -581,7 +581,7 @@ try {
     const map = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await map.goto(`${BASE}/?fixture=1&mil=1#map=6.5/32.5/-84.9`);
     await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector("[data-sheet-head]")?.textContent ?? ""), null, { timeout: 40_000 }).catch(() => {});
-    const header = (await map.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    const header = await headText(map);
     const [shown, total] = (/(\d+) of (\d+) aircraft in view/.exec(header) ?? []).slice(1).map(Number);
     check("filters: on the map military leaves a few of the aircraft in view", shown > 0 && shown < total / 2, header);
     await map.close();
@@ -817,7 +817,7 @@ try {
     check(`${size} on the map: no flight card, counts list, camera modes, legend or replay`, gone.every((v) => !v), String(gone));
     // The map's chrome is the top bar (the picker, search and the menu, which holds the radar, filters, view and map
     // style), the Sheet with the time bar at its foot, the zoom buttons where the Sheet is docked, and the credits.
-    const docked = (await page.locator("[data-sheet]").getAttribute("data-sheet")) === "docked";
+    const docked = await isDocked(page);
     // A phone's Sheet rests Tucked, its foot (the time bar) shown from Half: the time bar is checked there.
     if (!docked) {
       await sheetTo(page, "half");
@@ -1096,7 +1096,7 @@ try {
     await sleep(800);
     const short = height < 640;
     const size = `${width}x${height}${theme === "dark" ? " dark" : ""}`;
-    const docked = (await page.locator("[data-sheet]").getAttribute("data-sheet")) === "docked";
+    const docked = await isDocked(page);
     check(`${size}: ${short ? "a short landscape window docks the Sheet at the right" : "a phone holds the Sheet at its foot"}`, docked === short);
     // The traffic starts folded: a phone's Sheet Tucked to its title row; docked, the tabs show under it.
     check(`${size}: the traffic panel starts folded to its tabs`, short ? await page.locator("[role='tablist'][aria-label='Traffic']").isVisible() : (await page.locator("[data-sheet]").getAttribute("data-height")) === "tucked");

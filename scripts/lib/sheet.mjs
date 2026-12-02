@@ -17,6 +17,12 @@ export const press = (page, selector) => page.locator(selector).first().evaluate
 /** The Sheet's height; null where it is docked. */
 export const heightOf = (page) => page.locator("[data-sheet]").getAttribute("data-height");
 
+/** Whether the Sheet is docked (beside the map) rather than at the foot of a phone. */
+export const isDocked = async (page) => (await page.locator("[data-sheet]").getAttribute("data-sheet")) === "docked";
+
+/** The Sheet's title row as it reads, its white space collapsed. */
+export const headText = async (page) => (await page.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+
 /** Takes the Sheet to a height by its handle, as a reader with no drag would, and waits until it stands there; nothing where it is docked. */
 export async function sheetTo(page, height) {
   for (let i = 0; i < 3; i++) {

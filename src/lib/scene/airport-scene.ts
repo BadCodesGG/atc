@@ -1214,10 +1214,9 @@ export class AirportScene {
     this.camera.aspect = this.width / this.height;
     this.camera.clearViewOffset();
     this.banded = banded;
-    const portrait = banded;
     let distance: number;
     let framed: Point[];
-    if (portrait) {
+    if (banded) {
       framed = this.framePoints;
       distance = fitView(this.camera, DEFAULT_VIEW, framed, { zoom: 0.95 });
     } else {
@@ -1231,9 +1230,9 @@ export class AirportScene {
     const view = this.camera.view;
     this.offsets.orbit = view?.enabled ? { x: view.offsetX, y: view.offsetY } : null;
     const free = area ?? { left: 0, top: 0, right: this.width, bottom: this.height };
-    this.offsets.eye = this.offsets.orbit && !portrait ? { x: this.width / 2 - (free.left + free.right) / 2, y: this.height / 2 - (free.top + free.bottom) / 2 } : this.offsets.orbit;
+    this.offsets.eye = this.offsets.orbit && !banded ? { x: this.width / 2 - (free.left + free.right) / 2, y: this.height / 2 - (free.top + free.bottom) / 2 } : this.offsets.orbit;
     this.home = { azimuthDeg: DEFAULT_VIEW.azimuthDeg, elevationDeg: DEFAULT_VIEW.elevationDeg, target: centreOf(framed), height: 0, distance };
-    if (portrait) this.setFreeArea(free);
+    if (banded) this.setFreeArea(free);
     else this.applyView(this.view ?? this.home);
   }
 

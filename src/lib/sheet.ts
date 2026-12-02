@@ -68,6 +68,11 @@ export interface TapFlight {
   following: boolean;
 }
 
+/** What a tap may let go of, from the flight selected on the map and the one followed (by hex; null with none). */
+export function tapFlightOf(selected: string | null, followed: string | null): TapFlight {
+  return { picked: selected !== null, following: selected !== null && selected === followed };
+}
+
 /** A tap on empty map: a raised Sheet tucks; a Tucked one lets the picked flight go, unless it is followed. */
 export function afterMapTap(height: Height, flight: TapFlight): { height: Height; deselect: boolean } {
   return { height: "tucked", deselect: height === "tucked" && flight.picked && !flight.following };

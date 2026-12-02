@@ -16,12 +16,12 @@ const EDGE_PX = 16;
 /** Half a mark (the aircraft's ring): the whole ring stays in the band, not just its centre. */
 const MARK_PX = 22;
 /** The band is never shallower or narrower than this, however little map the Sheet leaves. */
-const MIN_DEPTH_PX = 120;
+const MIN_SPAN_PX = 120;
 
 /** The band inside the strip of map the Sheet leaves, with air at each edge. */
 export function freeBand(strip: Rect): Rect {
   const [top, left] = [strip.top + GAP_PX, strip.left + EDGE_PX];
-  return { left, right: Math.max(left + MIN_DEPTH_PX, strip.right - EDGE_PX), top, bottom: Math.max(top + MIN_DEPTH_PX, strip.bottom - GAP_PX) };
+  return { left, right: Math.max(left + MIN_SPAN_PX, strip.right - EDGE_PX), top, bottom: Math.max(top + MIN_SPAN_PX, strip.bottom - GAP_PX) };
 }
 
 /**

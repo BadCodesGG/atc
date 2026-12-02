@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterMapTap, atListTop, covered, cycle, dragEnd, freeStrip, HEIGHTS, overHeight, sheetHeights, type SheetFrame, START, tuckFor3D } from "./sheet";
+import { afterMapTap, atListTop, covered, cycle, dragEnd, freeStrip, HEIGHTS, overHeight, sheetHeights, type SheetFrame, START, tapFlightOf, tuckFor3D } from "./sheet";
 
 const at = { tucked: 100, half: 400, full: 800 };
 
@@ -66,6 +66,13 @@ describe("what the reader does", () => {
   it("a tap never drops a followed flight, and has nothing to drop with none picked", () => {
     expect(afterMapTap("tucked", { picked: true, following: true }).deselect).toBe(false);
     expect(afterMapTap("tucked", { picked: false, following: false }).deselect).toBe(false);
+  });
+  it("reads what a tap may let go of from the flight selected and the one followed", () => {
+    expect(tapFlightOf(null, null)).toEqual({ picked: false, following: false });
+    expect(tapFlightOf(null, "a37fb0")).toEqual({ picked: false, following: false });
+    expect(tapFlightOf("ab197e", "a37fb0")).toEqual({ picked: true, following: false });
+    expect(tapFlightOf("ab197e", null)).toEqual({ picked: true, following: false });
+    expect(tapFlightOf("a37fb0", "a37fb0")).toEqual({ picked: true, following: true });
   });
   it("a 3D camera tucks; Map leaves the height", () => {
     expect(tuckFor3D("full", "chase")).toBe("tucked");

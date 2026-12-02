@@ -42,7 +42,7 @@ import type { TrafficSnapshot } from "@/lib/traffic";
 import type { FlightCard as FlightCardData, TrafficEntry, TrafficView } from "@/lib/traffic-view";
 import type { OpsView, PathPulse } from "@/lib/path-pulse";
 import { airportsInView } from "@/lib/airports-in-view";
-import { covered, freeStrip } from "@/lib/sheet";
+import { covered, freeStrip, tapFlightOf } from "@/lib/sheet";
 import { COLUMN_START, TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
 import { CameraSwitch, ESTIMATES_NOTE, FlightCard, JourneyCard } from "./cards";
 import { AirportPane, type AirportRow, AirportTraffic, MapPane, MenuPane } from "./panes";
@@ -550,11 +550,8 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const tapRef = useRef<(id: string | null) => boolean>(() => true);
   useEffect(() => {
     tapRef.current = (id) => {
-      if (id === null) {
-        // The map's own selection, not its card: a tap just after a pick comes before the map's next draw tells the page.
-        const picked = globeRef.current?.selected ?? null;
-        return sheet.mapTap({ picked: picked !== null, following: picked !== null && journeyHexRef.current === picked });
-      }
+      // The map's own selection, not its card: a tap just after a pick comes before the map's next draw tells the page.
+      if (id === null) return sheet.mapTap(tapFlightOf(globeRef.current?.selected ?? null, journeyHexRef.current));
       // Picked while another is followed, it has no card to raise the Sheet for.
       if (journeyHexRef.current === null) sheet.picked();
       return true;
