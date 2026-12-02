@@ -16,18 +16,21 @@ export interface Layers {
   link: boolean;
   /** The Sheet's own height, under whatever is over it (shownHeight). */
   height: Height;
+  /** Overhead (My location's list), over the height and under a card picked from it: one entry. */
+  overhead: boolean;
 }
 
-export type Layer = "link" | "height" | "card" | "search" | "menu";
+export type Layer = "link" | "height" | "overhead" | "card" | "search" | "menu";
 
 /** Nothing open: what leaves the site on Back. */
-export const BASE: Layers = { over: null, card: false, link: false, height: "tucked" };
+export const BASE: Layers = { over: null, card: false, link: false, height: "tucked", overhead: false };
 
-/** The layers open, the top one last: search or the menu closes before the card, the card before the height, and a link's card last. */
+/** The layers open, the top one last: search or the menu closes before the card, the card before Overhead, Overhead before the height, and a link's card last. */
 export function layersOf(l: Layers): Layer[] {
   const open: Layer[] = [];
   if (l.link) open.push("link");
   if (l.height !== "tucked") open.push("height");
+  if (l.overhead) open.push("overhead");
   if (l.card) open.push("card");
   if (l.over) open.push(l.over);
   return open;
@@ -73,6 +76,8 @@ function withoutTop(l: Layers): Layers {
       return { ...l, over: null };
     case "card":
       return { ...l, card: false };
+    case "overhead":
+      return { ...l, overhead: false };
     case "link":
       return { ...l, link: false };
     case "height":

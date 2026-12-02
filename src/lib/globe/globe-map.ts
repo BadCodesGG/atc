@@ -606,6 +606,8 @@ export class GlobeMap {
   /** Steers the camera every frame while set, before the map is drawn; null hands it back to the reader. */
   setDriver(driver: ((now: number) => void) | null): void {
     this.driver = driver;
+    // Another journey's camera, or none: one set aside is never given back over it.
+    this.parkedDriver = null;
   }
 
   /**
@@ -1064,6 +1066,8 @@ export class GlobeMap {
     if (park && this.driver) {
       this.parkedDriver = this.driver;
       this.driver = null;
+      // Only the driver draws the journey's mark and lines: set aside, the flight is drawn with the traffic, moving, until it is given back.
+      this.setJourney(null, null);
     } else if (!park && this.parkedDriver) {
       this.driver = this.parkedDriver;
       this.parkedDriver = null;
