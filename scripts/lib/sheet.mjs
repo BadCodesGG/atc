@@ -30,6 +30,20 @@ export async function sheetTo(page, height) {
 
 export const heightIs = (page, height) => waitForTruthy(page, `document.querySelector("[data-sheet]").dataset.height === ${JSON.stringify(height)} && document.querySelector("[data-sheet]").dataset.moving === undefined`, 20_000).then(() => true, () => false);
 
+/**
+ * The strip of map the Sheet leaves, as it stands now: under the top bar (and any notice) and above the Sheet on a
+ * phone held upright, left of the docked panel elsewhere (the whole width while it is hidden). Read at rest.
+ */
+export const freeStripOf = (page) =>
+  page.evaluate(() => {
+    const sheet = document.querySelector("[data-sheet]");
+    const s = sheet.getBoundingClientRect();
+    const top = document.querySelector("[data-top-chrome]").getBoundingClientRect().bottom;
+    const docked = sheet.dataset.sheet === "docked";
+    const shown = s.width > 0 && sheet.checkVisibility({ visibilityProperty: true });
+    return { left: 0, top, right: docked && shown ? s.left : window.innerWidth, bottom: docked ? window.innerHeight : s.top, docked };
+  });
+
 /** How many layers Back has to close. */
 export const layersAre = (page, n) => waitForTruthy(page, `(history.state?.atcLayers ?? 0) === ${n}`, 20_000).then(() => true, () => false);
 

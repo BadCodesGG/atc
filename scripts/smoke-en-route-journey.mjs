@@ -6,8 +6,8 @@
  *   has the flight; it holds across the way, eases into the journey's own shot before the Handover, and the
  *   Handover into Charlotte's Diorama opens in its Approach camera (or Orbit when it has none for the flight).
  * - At phone (375x812 and 320x700) and tablet (768x1024) sizes the Journey card's switch shows, uncovered, on one row (as
- *   on the wide screen's card); Chase, Side and Top each frame the aircraft in the free band below the card,
- *   the whole model clear of it; a 3D camera has the hillshade and a sky, Map neither; back on Map the map
+ *   on the wide screen's card); Chase, Side and Top each frame the aircraft in the strip of map the Sheet leaves
+ *   (under the top bar and above the Sheet, or beside the docked panel), the whole model in it; a 3D camera has the hillshade and a sky, Map neither; back on Map the map
  *   never goes blank.
  * - The fallback: the en-route layer's module failing to load, and a frame rate that stays low (software
  *   GL without `fps=hold`), each return the view to Map with the card's short notice.
@@ -24,6 +24,7 @@
 import { launchChrome } from "./lib/chrome.mjs";
 import { CALLSIGN, flatTerrain, HEX, STATE } from "./lib/en-route.mjs";
 import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { freeStripOf } from "./lib/sheet.mjs";
 import { judgeFrames, TILT_STEP_DEG } from "./lib/tilt-step.mjs";
 
 /** The journey, or null with none. */
@@ -223,17 +224,17 @@ async function followOnMap(browser, base, viewport, { query = "fixture=1&fps=hol
   return { page, group, problems, asked };
 }
 
-/** How much of the map shows below the card at once: pixels unlike the map's most common colour, in the band between the card and the foot. A blank map is all one colour. */
+/** How much of the map shows at once: pixels unlike the map's most common colour, in the strip of map the Sheet leaves. A blank map is all one colour. */
 async function mapDetail(page, shot, band) {
   return page.evaluate(
-    async ([b64, { top, bottom }]) => {
+    async ([b64, { left, top, right, bottom }]) => {
       const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = `data:image/png;base64,${b64}`; });
       const c = document.createElement("canvas");
       c.width = img.width;
       c.height = img.height;
       const x = c.getContext("2d");
       x.drawImage(img, 0, 0);
-      const d = x.getImageData(0, top, img.width, Math.max(1, bottom - top)).data;
+      const d = x.getImageData(left, top, Math.max(1, right - left), Math.max(1, bottom - top)).data;
       const counts = new Map();
       for (let i = 0; i < d.length; i += 4) {
         const k = `${d[i] >> 3},${d[i + 1] >> 3},${d[i + 2] >> 3}`;
@@ -287,12 +288,6 @@ async function modelBox(page, shot) {
   }, shot.toString("base64"));
 }
 
-/** The top of the controls at the foot of the screen (the map's foot, the attribution), else the screen's bottom. */
-async function footTop(page, height) {
-  const foot = await page.evaluate(() => Math.min(...[...document.querySelectorAll("[data-map-foot], .maplibregl-ctrl-attrib")].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.top > 200).map((r) => r.top)));
-  return Number.isFinite(foot) ? Math.min(foot, height) : height;
-}
-
 /**
  * Where the aircraft is drawn once the rig holds still, and whether it did (`settled`) within SETTLE_CAP_MS. The
  * rig's ease takes at most 0.25 s of it a frame (EnRouteRig), so under software GL, a frame every 0.6 to 0.8 s,
@@ -319,14 +314,13 @@ async function settledAt(page) {
   return { at, settled: false };
 }
 
-/** The aircraft once settled against the free band below the Journey card: whether its origin and its whole model are in it. */
-async function framedInBand(page, viewport) {
+/** The aircraft once settled against the strip of map the Sheet leaves (under the top bar and above the Sheet, or beside the docked panel): whether its origin and its whole model are in it. */
+async function framedInBand(page) {
   const { at, settled } = await settledAt(page);
-  const card = await page.locator("section[aria-label^='Followed flight']").locator("visible=true").first().boundingBox();
-  const band = { top: card.y + card.height, bottom: await footTop(page, viewport.height) };
+  const band = await freeStripOf(page);
   const model = await modelBox(page, await page.screenshot());
-  const inBand = !!at && at.y > band.top && at.y < band.bottom && at.x > 0 && at.x < viewport.width;
-  const clear = !!model && model.top > band.top && model.bottom < band.bottom;
+  const inBand = !!at && at.y > band.top && at.y < band.bottom && at.x > band.left && at.x < band.right;
+  const clear = !!model && model.top > band.top && model.bottom < band.bottom && model.left > band.left && model.right < band.right;
   return { at, settled, band, model, inBand, clear };
 }
 
@@ -349,14 +343,14 @@ async function cruise({ browser, base, check }) {
         const on = await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.camera === "${camera.toLowerCase()}" && s.pressed === "${camera}" && s.terrain && s.layer === "custom" && s.drawn > 5 && (s.camera !== "chase" || s.pitch > 60); })()`, 60_000).then(() => true, () => false);
         // Within a few pixels of the framing point (the old maths put it 116 px off on a wide screen at FL390).
         // Read once the camera holds still (settledAt): an unsettled read fails as one, not as a framing miss.
-        const framed = name === "wide" ? await settledAt(page) : await framedInBand(page, viewport);
+        const framed = await framedInBand(page);
         const point = await page.evaluate(FRAMING_POINT);
         const off = framed.at ? Math.round(Math.hypot(framed.at.x - point.x, framed.at.y - point.y)) : Infinity;
         if (name === "wide") {
-          check(`en-route cruise ${name} (${viewport.width}x${viewport.height}, FL390, track 020): Chase draws the aircraft on the map's framing point, as at 11,000 ft`, on && framed.settled && off <= 4, JSON.stringify({ at: framed.at, settled: framed.settled, point, off }));
+          check(`en-route cruise ${name} (${viewport.width}x${viewport.height}, FL390, track 020): Chase draws the aircraft on the map's framing point, as at 11,000 ft, beside the docked panel`, on && framed.settled && framed.inBand && off <= 4, JSON.stringify({ at: framed.at, settled: framed.settled, point, off, band: framed.band }));
         } else {
           const { at, settled, band, model, inBand, clear } = framed;
-          check(`en-route cruise ${name} (${viewport.width}x${viewport.height}, FL390, track 020): in ${camera} the aircraft stands on the band's framing point below the Journey card, the whole model clear of the card and the foot`, on && settled && inBand && clear && off <= 4, JSON.stringify({ at, settled, point, off, band, model }));
+          check(`en-route cruise ${name} (${viewport.width}x${viewport.height}, FL390, track 020): in ${camera} the aircraft stands on the band's framing point in the strip of map the Sheet leaves, the whole model clear of the top bar and the Sheet`, on && settled && inBand && clear && off <= 4, JSON.stringify({ at, settled, point, off, band, model }));
         }
       }
       check(`en-route cruise ${name}: console clean`, problems.length === 0, problems.slice(0, 3).join(" | "));
@@ -368,7 +362,7 @@ async function cruise({ browser, base, check }) {
 
 /**
  * Criterion 4: the switch at phone (375 and 320 wide) and tablet sizes, one row, into Chase, Side and Top with
- * the aircraft in the free band below the card, the hillshade and sky on in 3D only, and the map never blank on
+ * the aircraft in the strip of map the Sheet leaves, the hillshade and sky on in 3D only, and the map never blank on
  * the way back.
  */
 async function smallScreens({ browser, base, check }) {
@@ -399,8 +393,8 @@ async function smallScreens({ browser, base, check }) {
           const tilted = on && (await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.camera === "chase" && s.pitch > 60; })()`, 30_000).then(() => true, () => false));
           check(`en-route ${name}: Chase comes on (terrain, the aircraft's model, the map tilted behind it)`, tilted, JSON.stringify({ ...(await page.evaluate(STATE)), credit: undefined }));
         }
-        const { at, settled, band, model, inBand, clear } = await framedInBand(page, viewport);
-        check(`en-route ${name}: in ${camera} the aircraft stands in the free band below the Journey card, the whole model clear of the card and the foot`, on && settled && inBand && clear, JSON.stringify({ at, settled, band, model }));
+        const { at, settled, band, model, inBand, clear } = await framedInBand(page);
+        check(`en-route ${name}: in ${camera} the aircraft stands in the strip of map the Sheet leaves, the whole model clear of the top bar and the Sheet`, on && settled && inBand && clear, JSON.stringify({ at, settled, band, model }));
         if (camera === "Top") {
           const air = await page.evaluate(AIR);
           check(`en-route ${name}: a 3D camera shades the relief (a hillshade layer) and has a sky apart from its horizon, unlike the flat map's`, air.hillshade && air.sky !== air.horizon && !flatAir.hillshade && flatAir.sky === flatAir.horizon, JSON.stringify({ air, flatAir }));
@@ -408,8 +402,8 @@ async function smallScreens({ browser, base, check }) {
       }
 
       // Back to Map: the map eases back out, and shows the map all the way (no blank frame as it lands on Map).
-      const card = await page.locator("section[aria-label^='Followed flight']").boundingBox();
-      const band = { top: Math.round(card.y + card.height + 8), bottom: Math.round((await footTop(page, viewport.height)) - 8) };
+      const strip = await freeStripOf(page);
+      const band = { left: Math.round(strip.left + 8), top: Math.round(strip.top + 8), right: Math.round(strip.right - 8), bottom: Math.round(strip.bottom - 8) };
       await group.getByRole("button", { name: "Map", exact: true }).click();
       const details = [];
       // Over 4 s, and at least four shots: under software GL the last 3D frame (Top's, with the relief) can hold the first shot for seconds.
@@ -420,8 +414,8 @@ async function smallScreens({ browser, base, check }) {
       check(`en-route ${name}: Map takes the terrain and the model off again`, flat, JSON.stringify({ ...(await page.evaluate(STATE)), credit: undefined }));
       const backAir = await page.evaluate(AIR);
       check(`en-route ${name}: Map takes the hillshade off and has its own sky back`, !backAir.hillshade && JSON.stringify(backAir) === JSON.stringify(flatAir), JSON.stringify(backAir));
-      const area = viewport.width * (band.bottom - band.top);
-      check(`en-route ${name}: going back to Map the map is never blank (every screenshot over 4 s shows map detail below the card)`, details.length > 3 && Math.min(...details) > area * 0.002, `${details.length} shots, least detail ${Math.min(...details)} of ${area} pixels`);
+      const area = (band.right - band.left) * (band.bottom - band.top);
+      check(`en-route ${name}: going back to Map the map is never blank (every screenshot over 4 s shows map detail beside the Sheet)`, details.length > 3 && Math.min(...details) > area * 0.002, `${details.length} shots, least detail ${Math.min(...details)} of ${area} pixels`);
       check(`en-route ${name}: the journey runs on, console clean`, (await page.locator("section[aria-label^='Followed flight']").count()) > 0 && problems.length === 0, problems.slice(0, 3).join(" | "));
     } finally {
       await page.close();
