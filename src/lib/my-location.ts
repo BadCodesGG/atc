@@ -4,6 +4,7 @@
  * of anything written (the address, the map hash, a share link). The position lives in memory only.
  */
 import { EARTH_RADIUS_M } from "./geo";
+import { type MapHash, withMapHash } from "./share-link";
 
 const RAD = Math.PI / 180;
 /** Metres in a statute mile, and in a kilometre. */
@@ -139,4 +140,14 @@ export const PRIVATE_VIEW_M = 100_000;
 /** Whether a view centred here would give the viewer's position away (so it is not written to the address or a share link). */
 export function privateView(center: Position, here: Position | null): boolean {
   return !!here && distanceM(center, here) < PRIVATE_VIEW_M;
+}
+
+/** The map camera a share link may carry: none for a view near the viewer's position. */
+export function shareableMap(cam: MapHash, here: Position | null): MapHash | null {
+  return privateView({ latitude: cam.lat, longitude: cam.lng }, here) ? null : cam;
+}
+
+/** The address hash the map writes for its camera: unchanged (the last view written stays) for a view near the viewer's position. */
+export function mapHashToWrite(hash: string, cam: MapHash, here: Position | null): string {
+  return shareableMap(cam, here) ? withMapHash(hash, cam) : hash;
 }

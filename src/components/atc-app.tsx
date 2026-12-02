@@ -967,7 +967,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       // A view near My location's position is left out: the link would give it away.
       map: onMap ? (globeRef.current ? (globeRef.current.shareableCamera && mapHashOf(globeRef.current.shareableCamera)) : parseMapHash(window.location.hash)) : null,
     }).href,
-    hereFix,
+    lastFixRef.current,
     );
   // /share
 
@@ -1176,9 +1176,16 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     });
   const location = useMyLocation(goHere);
   const hereFix = location.state.kind === "on" ? location.state.fix : null;
+  /** The last position read, kept in memory after Overhead closes, so a share link from a view near it still leaves it out. */
+  const lastFixRef = useRef<Fix | null>(null);
+  useEffect(() => {
+    if (hereFix) lastFixRef.current = hereFix;
+  }, [hereFix]);
   const tapMyLocation = () => {
     setOverheadOpen(true);
     sheet.setHidden(false);
+    // On a phone the list shows from Half.
+    if (!sheet.docked && sheet.height === "tucked") sheet.settle("half");
     if (hereFix) goHere(hereFix);
     else if (location.state.kind !== "asking") location.ask();
   };
@@ -2467,7 +2474,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         </FlightCard>
       );
     if (overheadOpen)
-      return <OverheadPane state={location.state} aircraft={overheadSky.aircraft} inView={overheadSky.inView} onRetry={location.ask} onBack={() => globeRef.current?.flyToHere()} onPick={(id) => globeRef.current?.pickAircraft(id)} onClose={closeOverhead} />;
+      return <OverheadPane state={location.state} aircraft={overheadSky.aircraft} inView={overheadSky.inView} onRetry={location.ask} onBack={() => globeRef.current?.flyToHere()} onPick={(id) => globeRef.current?.select(id)} onClose={closeOverhead} />;
     // The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go.
     if (onMap) return <MapPane inView={chrome.inView} airports={chrome.airports} onAirport={pickAirport} />;
     return <AirportPane traffic={airportTraffic} total={chrome.total} cameras={cameras} />;

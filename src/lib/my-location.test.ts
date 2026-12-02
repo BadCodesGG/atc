@@ -10,10 +10,14 @@ import {
   isRoughFix,
   MILE_M,
   overhead,
+  mapHashToWrite,
   privateView,
   RADII_MI,
+  shareableMap,
   stripPosition,
 } from "./my-location";
+import { NO_FILTERS } from "./filters";
+import { type MapHash, shareLink, type ShareView } from "./share-link";
 
 /** A fixture position near ATL. */
 const HERE = { latitude: 33.6407, longitude: -84.4277 };
@@ -109,5 +113,30 @@ describe("privateView", () => {
     expect(privateView({ latitude: 33.7, longitude: -84.4 }, HERE)).toBe(true);
     expect(privateView({ latitude: 40.64, longitude: -73.78 }, HERE)).toBe(false);
     expect(privateView({ latitude: 33.7, longitude: -84.4 }, null)).toBe(false);
+  });
+});
+
+describe("privacy: the address the map writes and the share link the page makes", () => {
+  const near = { zoom: 9, lat: HERE.latitude, lng: HERE.longitude, bearing: 0, pitch: 0 };
+  const far = { zoom: 7, lat: 40.64, lng: -73.78, bearing: 0, pitch: 0 };
+  const view = (map: MapHash | null): ShareView => ({ airport: "jfk", theme: "light", flight: null, camera: "orbit", filters: NO_FILTERS, map });
+
+  it("the map writes no camera near the position into the address", () => {
+    const hash = mapHashToWrite("#map=6/30/-90", near, HERE);
+    expect(hash).toBe("#map=6/30/-90");
+    expect(holdsPosition(`https://atc.example/${hash}`, HERE)).toBe(false);
+  });
+  it("the map writes a camera away from the position, and any camera with no position held", () => {
+    expect(mapHashToWrite("", far, HERE)).toContain("40.64");
+    expect(mapHashToWrite("", near, null)).toContain("33.6407");
+  });
+  it("a share link made at the position never holds it", () => {
+    const link = stripPosition(shareLink("https://atc.example/?lat=33.6407&lon=-84.4277", view(shareableMap(near, HERE))).href, HERE);
+    expect(holdsPosition(link, HERE)).toBe(false);
+    expect(link.toLowerCase()).toContain("jfk");
+  });
+  it("a share link away from the position keeps its map view", () => {
+    const link = stripPosition(shareLink("https://atc.example/", view(shareableMap(far, HERE))).href, HERE);
+    expect(link).toContain("40.64");
   });
 });

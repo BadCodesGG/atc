@@ -1,5 +1,5 @@
 import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, Marker, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
-import { type Position, privateView } from "../my-location";
+import { mapHashToWrite, type Position, shareableMap } from "../my-location";
 import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
@@ -18,7 +18,6 @@ import type { JourneyFeatures, JourneyFix } from "../journey-follow";
 import { type EnRouteCamera, type Insets } from "./en-route";
 import { EnRouteController } from "./en-route-controller";
 import { AIRCRAFT_GLYPH, GLYPH_BOX } from "./aircraft-glyph";
-import { withMapHash } from "../share-link";
 import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, sameCamera, viewArea, worldFloor } from "./camera";
 import { shiftClearOfCard } from "./clear-of-card";
 import { airportFeatures, type ProcedurePiece, procedureFeatures } from "./features";
@@ -953,6 +952,8 @@ export class GlobeMap {
    * dot with its accuracy ring there, and the address's `#map=` is not written for a view near it (privateView).
    */
   private here: (Position & { accuracyM: number }) | null = null;
+  /** The last position shown, kept (in memory) after the dot goes, so a view still near it is not written either. */
+  private guarded: Position | null = null;
   private hereMarker: Marker | null = null;
   private hereRing: HTMLElement | null = null;
   private readonly sizeRing = () => {
@@ -965,6 +966,7 @@ export class GlobeMap {
   /** Shows (or, with null, takes away) the viewer's position on the map. */
   setHere(here: (Position & { accuracyM: number }) | null): void {
     this.here = here;
+    if (here) this.guarded = { latitude: here.latitude, longitude: here.longitude };
     if (!here) {
       this.hereMarker?.remove();
       this.hereMarker = null;
@@ -1009,15 +1011,9 @@ export class GlobeMap {
     });
   }
 
-  /** Selects an aircraft on the map by its hex (a row of the Overhead list). */
-  pickAircraft(id: string): void {
-    this.select(id);
-  }
-
   /** The camera a share link may carry: none for a view near the viewer's position. */
   get shareableCamera(): MapCamera | null {
-    const cam = this.addressCamera;
-    return privateView({ latitude: cam.lat, longitude: cam.lng }, this.here) ? null : cam;
+    return shareableMap(this.addressCamera, this.guarded);
   }
 
   /** Writes addressCamera into the address's `#map=`, at most every ADDRESS_MS (a journey moves the map every frame, and the browser throttles an address written faster). */
@@ -1025,10 +1021,9 @@ export class GlobeMap {
     if (this.addressTimer) return;
     this.addressTimer = window.setTimeout(() => {
       this.addressTimer = 0;
-      // A view near the viewer's position would put it in the address: the last view written stays instead.
-      if (!this.shareableCamera) return;
       const { hash, pathname, search } = window.location;
-      const next = withMapHash(hash, this.addressCamera);
+      // A view near the viewer's position would put it in the address: the last view written stays instead.
+      const next = mapHashToWrite(hash, this.addressCamera, this.guarded);
       if (next !== hash) pageAddress().write(`${pathname}${search}${next}`);
     }, ADDRESS_MS);
   }
