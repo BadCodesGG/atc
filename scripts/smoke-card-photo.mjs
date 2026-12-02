@@ -10,7 +10,8 @@
  */
 
 import { launchChrome } from "./lib/chrome.mjs";
-import { sleep } from "./lib/page.mjs";
+import { CALLSIGN as EN_ROUTE_CALLSIGN, HEX as EN_ROUTE_HEX, flatTerrain } from "./lib/en-route.mjs";
+import { selectOnMap, sleep } from "./lib/page.mjs";
 import { atRest, CAMERAS, heightOf, sheetTo } from "./lib/sheet.mjs";
 
 /** AAL972 (hex adacfd), the fixture's routed aircraft in the air near Dallas-Fort Worth. */
@@ -211,6 +212,38 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     const groups = await followed.locator(`${CAMERAS}, [role='group'][aria-label='En-route camera']`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
     const inView = body !== null && groups.length > 0 && groups.every((g) => g.y >= body.y - 1 && g.y + g.height <= body.y + body.height + 1);
     check(`${at}: with the photo, the cameras are in the card's view (on a phone, by the Cameras button)`, inView, `${await heightOf(page)} ${JSON.stringify({ groups: groups.map((g) => [Math.round(g.y), Math.round(g.height)]), body })}`);
+    await page.close();
+  }
+
+  // Followed on the World map, at a phone width: the En-route card (JBU1897, no route, so the journey stays on the
+  // map) shows the photo and the type, as scripts/smoke-en-route-journey.mjs follows it.
+  {
+    const at = "card photo 390x844 en route";
+    const t0 = Date.now() / 1000;
+    const { page, asked } = await opened(browser, `${base}/?fixture=1&fps=hold&photos=1#map=7/33.6/-84.4`, [390, 844], {
+      setup: async (p) => {
+        await flatTerrain(p);
+        await p.route(`**/api/hex/${EN_ROUTE_HEX}`, (route) => {
+          const now = Date.now() / 1000;
+          const aircraft = { id: EN_ROUTE_HEX, callsign: EN_ROUTE_CALLSIGN, typeCode: "A320", military: false, latitude: 33.7, longitude: -85.4 - (now - t0) * 0.0021, altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 };
+          return route.fulfill({ json: { hex: EN_ROUTE_HEX, time: now, aircraft } });
+        });
+        await p.route(`**/api/flight/${EN_ROUTE_CALLSIGN}`, (route) => route.fulfill({ json: { callsign: EN_ROUTE_CALLSIGN, route: null } }));
+      },
+    });
+    await selectOnMap(page, EN_ROUTE_HEX, { forgetRoute: EN_ROUTE_CALLSIGN }).catch(() => {});
+    await page.locator(SELECTED).locator("visible=true").waitFor({ timeout: 15_000 }).catch(() => {});
+    await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click().catch(() => {});
+    const card = page.locator("section[aria-label^='Followed flight']").locator("visible=true");
+    await card.waitFor({ timeout: 30_000 }).catch(() => {});
+    check(`${at}: Follow on the map opens the En-route card`, (await card.count()) === 1);
+    if ((await card.count()) === 1) {
+      await sheetTo(page, "half");
+      await photoChecks(page, card, at, { asked, late: false });
+      await sheetTo(page, "tucked");
+      const sub = (await card.locator("[data-sheet-head] p").first().innerText().catch(() => "")).trim();
+      check(`${at}: Tucked, the type leads the title row`, sub.startsWith("Airbus A320"), sub);
+    }
     await page.close();
   }
 }
