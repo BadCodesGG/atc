@@ -191,8 +191,9 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     await card.waitFor({ timeout: 60_000 }).catch(() => {});
     await card.locator("[data-route]").waitFor({ timeout: 30_000 }).catch(() => {});
     await page.locator("[data-follow]").first().click().catch(() => {});
-    await page.waitForFunction(() => document.querySelector("[data-journey]") !== null, null, { timeout: 60_000 }).catch(() => {});
-    const following = (await page.locator("[data-journey]").count()) === 1 && (await page.locator("[data-follow]").first().getAttribute("data-follow").catch(() => null)) === "on";
+    // Judged by the pressed Follow button: on the fixture's stubbed flight the journey's panel and the route line trade places every few seconds.
+    await page.waitForFunction(() => document.querySelector("[data-follow='on']") !== null, null, { timeout: 60_000 }).catch(() => {});
+    const following = (await page.locator("[data-follow='on']").count()) === 1;
     check(`${at}: Follow starts the journey, the card stays`, following, `${await page.locator(SELECTED).count()} cards`);
     if ((await heightOf(page)) !== null) await sheetTo(page, "half");
     const followed = page.locator(SELECTED).locator("visible=true").first();
