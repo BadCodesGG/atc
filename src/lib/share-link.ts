@@ -1,13 +1,15 @@
 import type { Airport } from "./airports";
 import { airportFromParam, withAirport } from "./airport-url";
 import { type Filters, readFilters, withFilters } from "./filters";
+import { asksToFollow, FLIGHT_PARAM, FOLLOW_PARAM, followCamera } from "./follow-link";
+import type { EnRouteCamera } from "./globe/en-route";
 import { type CameraMode, MODES } from "./scene/cameras";
 import { type ThemeKey, themeKey } from "./scene/theme";
 
 /**
  * A link that opens the view it was made from: the airport or the map's position, the selected flight,
- * the camera mode, the theme and the filters. Built from the page's own address, so it reuses what the
- * page already reads (`?airport=`, `?flight=`, `?theme=`, the map's hash) and keeps any other parameter,
+ * the camera mode, the theme and the filters, and a followed flight's En-route camera. Built from the page's own
+ * address, so it reuses what the page already reads (`?airport=`, `?flight=`, `?theme=`, the map's hash) and keeps any other parameter,
  * a fixture's included. Replay time is not in it: the replay holds only what the page has seen since it
  * opened, so there is nothing for another reader's page to open on.
  */
@@ -31,6 +33,8 @@ export interface ShareView {
   filters: Filters;
   /** Set when the world map leads: the link then opens on the map, there. */
   map: MapHash | null;
+  /** The En-route camera the flight is followed in, or null when it is not followed: the link then follows it again (follow-link.ts). */
+  follow: EnRouteCamera | null;
 }
 
 const MAX_ZOOM = 24;
@@ -91,8 +95,9 @@ export function shareLink(href: string, view: ShareView): URL {
   const url = withFilters(withAirport(href, view.airport).href, view.filters);
   const set = (key: string, value: string | null) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
   set("theme", view.theme === "light" ? null : view.theme);
-  set("flight", view.flight);
+  set(FLIGHT_PARAM, view.flight);
   set("camera", view.map || view.camera === "orbit" ? null : view.camera);
+  set(FOLLOW_PARAM, view.flight ? view.follow : null);
   url.hash = view.map ? formatMapHash(view.map) : "";
   return url;
 }
@@ -101,12 +106,14 @@ export function shareLink(href: string, view: ShareView): URL {
 export function readShareView(href: string): ShareView {
   const url = new URL(href);
   const camera = url.searchParams.get("camera");
+  const flight = url.searchParams.get(FLIGHT_PARAM)?.trim().toUpperCase() || null;
   return {
     airport: airportFromParam(url.searchParams.get("airport")).code,
     theme: themeKey(url.searchParams.get("theme")),
-    flight: url.searchParams.get("flight")?.trim().toUpperCase() || null,
+    flight,
     camera: MODES.find((m) => m === camera) ?? "orbit",
     filters: readFilters(Object.fromEntries(url.searchParams)),
     map: parseMapHash(url.hash),
+    follow: flight && asksToFollow(url.searchParams) ? followCamera(url.searchParams.get(FOLLOW_PARAM)) : null,
   };
 }

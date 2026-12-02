@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEET, KNOTS, toGeo, toLocal } from "../geo";
 import { MAX_PITCH, orbitToMap } from "./camera";
+import { enRouteFrame, shareBlend, ShareEase } from "./en-route-journey";
 import { aircraftMatrix, type AircraftPose, bandPadding, blendPadding, CHASE, COCKPIT, EASE_S, EN_ROUTE_MAX_PITCH, EN_ROUTE_OFFERED, type EnRouteCamera, enRouteKey, type EnRoutePlacement, EnRoutePeek, enRouteShortcut, enRoutePose, type EnRouteShot, enRouteShot, EnRouteRig, eyeOf, fitDistance, is3D, mapCamera, mapEye, mapMetres, mapNearPlane, NO_PEEK, PEEK_DEG_PER_PX, peekPlacement, SIDE, SIGHT_MIN_M, sightPlacement, TOP } from "./en-route";
 
 const cruise: AircraftPose = { latitude: 35, longitude: -100, altitudeM: 10_000, trackDeg: 90, pitchDeg: 0 };
@@ -400,6 +401,52 @@ describe("the aircraft's place in the frame, from 1,000 to 51,000 ft (the contro
             const [latitude, longitude] = toGeo(pose, 1_500, -3_000);
             const from = { center: { latitude, longitude }, elevationM: 0, distanceM: flatM, bearingDeg: 0, pitchDeg: 40 };
             expectInFrameThroughout(from, framing(pose, camera, screen), pose, groundM, screen, `ground ${groundM} ${feet} ft`);
+          }
+        }
+      }
+    });
+  }
+
+  /**
+   * The whole ease from Map into a 3D camera as steer runs it, at 60 frames a second: the share eased in time
+   * (ShareEase) and smoothed (shareBlend), the rig easing the framing from the flat shot, the two blended and the
+   * padding eased by the share (enRouteFrame), then drawn by MapLibre's maths. The flat shot is the phone's on
+   * hardware GL following a flight at FL390 (#28): zoom 8.36 at 375x812 (8.14 at 320x700), tilted 37 degrees
+   * along the track, its centre about 5 km ahead of the flight's ground point, the Sheet's 372 px (324) of
+   * padding at the foot, through MapLibre's 22-degree lens.
+   */
+  for (const camera of ["chase", "side", "top"] as const) {
+    it(`${camera}: eased in from Map by the share, the aircraft stays in front of the eye and inside the frame in every frame (#28)`, () => {
+      const phones = [
+        { ...screens[1], band: screens[1].band!, own: { top: 0, bottom: 372, left: 0, right: 0 }, flatZoom: 8.36 },
+        { ...screens[2], band: screens[2].band!, own: { top: 0, bottom: 324, left: 0, right: 0 }, flatZoom: 8.14 },
+      ];
+      for (const screen of phones) {
+        const lens = { height: screen.height, fovDeg: 22 };
+        const unit = { center: { latitude: 33.7, longitude: -85.4 }, elevationM: 0, distanceM: 1_000, bearingDeg: 0, pitchDeg: 37 };
+        const flatM = 1_000 * 2 ** (mapCamera(unit, lens).zoom - screen.flatZoom);
+        for (const groundM of [0, 300]) {
+          for (const feet of [1_000, 11_000, 25_000, 39_000, 51_000]) {
+            const pose: AircraftPose = { latitude: 33.7, longitude: -85.4, altitudeM: feet * FEET, trackDeg: 20, pitchDeg: 0 };
+            const [latitude, longitude] = toGeo(pose, 5_000 * Math.sin((20 * Math.PI) / 180), 5_000 * Math.cos((20 * Math.PI) / 180));
+            const flat: EnRoutePlacement = { center: { latitude, longitude }, elevationM: 0, distanceM: flatM, bearingDeg: 20, pitchDeg: 37 };
+            const ideal = enRouteShot(pose, camera, lengthM);
+            const shot = { ...ideal, distanceM: fitDistance(ideal.distanceM, camera, lengthM, lens, screen.band) };
+            const rig = new EnRouteRig();
+            const ease = new ShareEase();
+            ease.step(0, 0);
+            rig.start(flat, shot, 0);
+            for (let t = 16; t <= 4_000; t += 16) {
+              const framed = rig.step(shot, t);
+              const { placed, padding } = enRouteFrame({ flat, framed, blend: shareBlend(ease.step(1, t)), aircraft: pose, drawsModel: true, groundM, lens, own: screen.own, band: bandPadding(screen, screen.band) });
+              const at = mapPixel(mapCamera(placed, lens), { ...screen, fovDeg: 22 }, padding, pose);
+              const where = `${screen.name} ground ${groundM} ${feet} ft at ${t} ms`;
+              expect(at.ahead, where).toBeGreaterThan(0);
+              expect(at.x, where).toBeGreaterThanOrEqual(0);
+              expect(at.x, where).toBeLessThanOrEqual(screen.width);
+              expect(at.y, where).toBeGreaterThanOrEqual(0);
+              expect(at.y, where).toBeLessThanOrEqual(screen.height);
+            }
           }
         }
       }

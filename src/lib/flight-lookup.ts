@@ -61,6 +61,12 @@ export interface FlightAnswer extends RemoteFlight {
   route: FlightRoute | null;
 }
 
+/** Whether an answer of `/api/flight/` is a flight found: one with a finite position and altitude. The search box and a Resume read it with this. */
+export function isFlightAnswer(v: unknown): v is FlightAnswer {
+  const f = v as Partial<FlightAnswer> | null;
+  return typeof f === "object" && f !== null && num(f.latitude) !== null && num(f.longitude) !== null && num(f.altitudeFt) !== null;
+}
+
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 

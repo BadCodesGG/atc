@@ -29,6 +29,7 @@ import { wideColumnChecks } from "./smoke-wide-column.mjs";
 import { trackerMotionChecks } from "./smoke-tracker-motion.mjs";
 import { sharedTrackerChecks } from "./smoke-shared-tracker.mjs";
 import { enRouteChaseChecks } from "./smoke-en-route-chase.mjs";
+import { resumeFollowChecks } from "./smoke-resume-follow.mjs";
 import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
 import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
@@ -854,24 +855,23 @@ try {
     await page.close();
   }
 
-  // Aircraft photos (Planespotters) on the flight card. The API is answered here by a stub, so the
-  // checks do not depend on a third party; what they check is how the page uses what it is given.
+  // Aircraft photos (Planespotters) on the flight card. The page asks our own route (/api/photo/<hex>, which reads
+  // the API on the server); it is answered here by a stub, so the checks do not depend on a third party; what they
+  // check is how the page uses what it is given.
   {
-    const API = "https://api.planespotters.net/pub/photos/hex/";
+    const API = "/api/photo/";
     const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
     const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
-    const stub = (page, photos) =>
-      page.route(`${API}*`, (route) =>
-        route.fulfill({ json: { photos }, headers: { "access-control-allow-origin": "*" } }),
-      );
+    // The route's answer (src/app/api/photo/[hex]/route.ts): `{ photo }`, the five fields the card shows, or null for none.
+    const stub = (page, photo) => page.route(`**${API}*`, (route) => route.fulfill({ json: { photo } }));
     const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
     const asked = [];
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on("request", (r) => {
-      if (r.url().startsWith(API)) asked.push(r.url());
+      if (new URL(r.url()).pathname.startsWith(API) || r.url().includes("api.planespotters.net")) asked.push(r.url());
     });
     await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
-    await stub(page, [{ id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" }]);
+    await stub(page, { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" });
 
     // A fixture does not ask a third party unless `&photos=1` says so.
     // The page opens with nothing picked: a flight's card is a pick of a movement's row.
@@ -894,11 +894,11 @@ try {
     const link = figure.locator("a").first();
     check("the picture links to the photo's page as given, without nofollow", (await link.getAttribute("href")) === LINK && !((await link.getAttribute("rel")) ?? "").includes("nofollow"));
     check("the picture is the CDN's URL as given, and the photographer is credited in text beside it", (await figure.locator("img").getAttribute("src")) === PIC && (await figure.locator("figcaption").innerText()).includes("Test Photographer"));
-    check("the photo is asked for by hex, once", asked.length === 1 && /\/hex\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
+    check("the photo is asked for by hex, once", asked.length === 1 && /\/api\/photo\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
 
     // No photo: no figure, and no gap where one would go.
-    await page.unroute(`${API}*`);
-    await stub(page, []);
+    await page.unroute(`**${API}*`);
+    await stub(page, null);
     const before = await card.boundingBox();
     await page.goto(`${BASE}/?fixture=1&photos=1`);
     await pickRow();
@@ -1326,6 +1326,8 @@ try {
 
   // The En-route view: a followed flight in Chase, with terrain and its model, and back to Map with the terrain gone (scripts/smoke-en-route-chase.mjs).
   await enRouteChaseChecks({ browser, base: BASE, check });
+  // The Resume: a flight followed in Chase is followed again after a reload and from a share link; one gone from the feed is said so (scripts/smoke-resume-follow.mjs).
+  await resumeFollowChecks({ browser, base: BASE, check });
 
   // The En-route view's cameras: Chase, Cockpit, Side and Top by button and key, held across reads, and a drag that eases back (scripts/smoke-en-route-cameras.mjs).
   await enRouteCameraChecks({ browser, base: BASE, check });

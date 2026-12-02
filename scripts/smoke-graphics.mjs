@@ -441,7 +441,9 @@ async function startChecks({ browser, base, check }) {
   await searchFor(found.page, FAR.callsign);
   const offered = await found.page.locator("[role='option']", { hasText: "Follow on map" }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
   if (offered) await found.page.locator("#atc-search").press("Enter");
-  check("before the map is made, the search offers to follow a flight on it, and does", offered && (await shownSoon(found.page)));
+  // Which half failed, when one does: the offer never came, or it came and the map was not shown.
+  const shown = offered && (await shownSoon(found.page));
+  check("before the map is made, the search offers to follow a flight on it, and does", offered && shown, `offered: ${offered}, shownSoon: ${shown}`);
   await found.context.close();
 
   // The journey's recording, followed out of Atlanta: nothing has the map made until the flight climbs past the Diorama.

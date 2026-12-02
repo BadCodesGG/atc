@@ -1,5 +1,5 @@
 import { EARTH_RADIUS_M, FEET, KNOTS, toGeo, toLocal, turn, wrap360 } from "../geo";
-import { cameraToCentrePx, CIRCUMFERENCE, type Lens, TILE } from "./camera";
+import { cameraToCentrePx, CIRCUMFERENCE, type Lens, mercator, mercatorPerMetre, TILE } from "./camera";
 import type { Rect } from "./journey-frame";
 
 /**
@@ -195,19 +195,11 @@ export interface MapWorldPoint {
   z: number;
 }
 
-/** The world's units in a metre at `latitude` (MapLibre's mercatorZfromAltitude of one metre). */
-const worldPerMetre = (latitude: number) => 1 / (2 * Math.PI * EARTH_RADIUS_M * Math.cos(latitude * RAD));
-
 /**
  * A distance in orbitToMap's metres (the Diorama's and the flat map's, on the zoom's equatorial radius) in MapLibre's
  * own, the ones mapCamera takes: so a placement from the flat shot or the map's own camera keeps its zoom.
  */
 export const mapMetres = (orbitM: number): number => (orbitM * 2 * Math.PI * EARTH_RADIUS_M) / CIRCUMFERENCE;
-const worldOf = (latitude: number, longitude: number, altitudeM: number): MapWorldPoint => ({
-  x: (180 + longitude) / 360,
-  y: (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (latitude * RAD) / 2))) / 360,
-  z: altitudeM * worldPerMetre(latitude),
-});
 const latitudeOf = (y: number) => (360 / Math.PI) * Math.atan(Math.exp(((180 - y * 360) * Math.PI) / 180)) - 90;
 /** From the eye toward the map's centre in MapLibre's world (its cameraDirectionFromPitchBearing, pointed at the centre). */
 const lookOf = (bearingDeg: number, pitchDeg: number): MapWorldPoint => ({
@@ -222,9 +214,10 @@ const lookOf = (bearingDeg: number, pitchDeg: number): MapWorldPoint => ({
  * map draws from.
  */
 export function mapEye(p: EnRoutePlacement): MapWorldPoint {
-  const c = worldOf(p.center.latitude, p.center.longitude, p.elevationM);
+  const [x, y, z] = mercator([p.center.longitude, p.center.latitude, p.elevationM]);
+  const c = { x, y, z };
   const look = lookOf(p.bearingDeg, p.pitchDeg);
-  const d = p.distanceM * worldPerMetre(p.center.latitude);
+  const d = p.distanceM * mercatorPerMetre(p.center.latitude);
   return { x: c.x - look.x * d, y: c.y - look.y * d, z: c.z - look.z * d };
 }
 
@@ -239,7 +232,7 @@ export interface MapJump {
 
 /** The camera the map is handed for a placement, its distance in MapLibre's own metres. */
 export function mapCamera(p: EnRoutePlacement, lens: Lens): MapJump {
-  const zoom = Math.log2(cameraToCentrePx(lens) / (TILE * p.distanceM * worldPerMetre(p.center.latitude)));
+  const zoom = Math.log2(cameraToCentrePx(lens) / (TILE * p.distanceM * mercatorPerMetre(p.center.latitude)));
   return { center: [p.center.longitude, p.center.latitude], zoom, bearing: wrap360(p.bearingDeg + 180) - 180, pitch: p.pitchDeg, elevation: p.elevationM };
 }
 
@@ -264,7 +257,7 @@ export function sightPlacement(shot: EnRouteShot, { groundM, nearestM, fovDeg }:
   // The eye MapLibre draws from, and its height in its metres there.
   const eye = mapEye(shot);
   const eyeLatitude = latitudeOf(eye.y);
-  const above = eye.z / worldPerMetre(eyeLatitude) - groundM;
+  const above = eye.z / mercatorPerMetre(eyeLatitude) - groundM;
   if (!(above > 0)) return shot;
   // The centre's distance at which the near plane reaches half the way to the nearest thing drawn (it grows with the distance).
   const nearPlane = nearestM / 2 / mapNearPlane(1, fovDeg);
@@ -278,11 +271,11 @@ export function sightPlacement(shot: EnRouteShot, { groundM, nearestM, fovDeg }:
   // (toGeo's great circle) the centre drifts metres off the map's straight line kilometres out, and with it the eye,
   // so the aircraft a few hundred metres ahead of it slid across the frame by a share that grew with the height.
   const look = lookOf(shot.bearingDeg, shot.pitchDeg);
-  const d = distanceM * worldPerMetre(eyeLatitude);
+  const d = distanceM * mercatorPerMetre(eyeLatitude);
   const x = eye.x + look.x * d;
   const y = eye.y + look.y * d;
   const latitude = latitudeOf(y);
-  const perMetre = worldPerMetre(latitude);
+  const perMetre = mercatorPerMetre(latitude);
   const placement = { center: { latitude, longitude: x * 360 - 180 }, elevationM: (eye.z + look.z * d) / perMetre, distanceM: d / perMetre, bearingDeg: shot.bearingDeg, pitchDeg: shot.pitchDeg };
   return { ...placement, eye: shot.eye };
 }

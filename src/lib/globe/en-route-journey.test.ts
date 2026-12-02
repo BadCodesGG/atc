@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toLocal } from "../geo";
 import { arrivalCamera, blendPlacement, enRouteOffered, enRouteShare, FALLBACK_NOTICE, FrameWatch, mapCamera, RETURN_TO_MAP_S, SHARE_EASE_S, SHARE_FROM, shareBlend, ShareEase, shareReach, SLOW_FOR_S } from "./en-route-journey";
 import type { EnRoutePlacement } from "./en-route";
 
@@ -193,14 +194,38 @@ describe("blendPlacement: the flat Map shot eased into the 3D camera", () => {
     expect(blendPlacement(flat, chase, 1)).toEqual(chase);
   });
 
-  it("turns the short way round, closes in even in scale, and moves the point looked at between the two", () => {
+  it("turns the short way round, closes in even in scale, and tilts between the two", () => {
     const mid = blendPlacement(flat, chase, 0.5);
     expect(mid.bearingDeg).toBeCloseTo(0, 6);
     expect(mid.distanceM).toBeCloseTo(Math.sqrt(40_000 * 240), 6);
     expect(mid.pitchDeg).toBeCloseTo(62.5, 6);
-    expect(mid.elevationM).toBeCloseTo(1500, 6);
-    expect(mid.center.latitude).toBeCloseTo(35.1, 6);
-    expect(mid.center.longitude).toBeCloseTo(-80.1, 6);
+  });
+
+  it("moves the point looked at as the distance closes, not by the share: what is left of its way is what is left of the distance's (#28)", () => {
+    const mid = blendPlacement(flat, chase, 0.5);
+    const left = (mid.distanceM - chase.distanceM) / (flat.distanceM - chase.distanceM);
+    expect(mid.elevationM).toBeCloseTo(3000 + (0 - 3000) * left, 6);
+    expect(mid.center.latitude).toBeCloseTo(35.2 + (35 - 35.2) * left, 9);
+    expect(mid.center.longitude).toBeCloseTo(-80.2 + (-80 + 80.2) * left, 9);
+  });
+
+  it("never lets the point looked at lag the distance: its offset from the 3D camera's, over the distance, only shrinks with the share", () => {
+    let last = Infinity;
+    for (let share = 0; share <= 1.0001; share += 0.01) {
+      const p = blendPlacement(flat, chase, Math.min(1, share));
+      const [east, north] = toLocal(chase.center, p.center.latitude, p.center.longitude);
+      const offset = Math.hypot(east, north, p.elevationM - chase.elevationM) / p.distanceM;
+      expect(offset, `share ${share.toFixed(2)}`).toBeLessThanOrEqual(last + 1e-12);
+      last = offset;
+    }
+    expect(last).toBeCloseTo(0, 9);
+  });
+
+  it("moves the point looked at by the share when the distance does not change (another camera at the same distance)", () => {
+    const same = { ...chase, distanceM: flat.distanceM };
+    const mid = blendPlacement(flat, same, 0.25);
+    expect(mid.elevationM).toBeCloseTo(750, 6);
+    expect(mid.center.latitude).toBeCloseTo(35.05, 9);
   });
 });
 

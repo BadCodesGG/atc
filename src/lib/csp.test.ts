@@ -17,7 +17,9 @@ describe("the Content-Security-Policy", () => {
   });
 
   it("names every third party the browser itself fetches from, and no wildcard host", () => {
-    expect(directive(prod, "connect-src")).toEqual(expect.arrayContaining(["https://tiles.openfreemap.org", "https://basemap.nationalmap.gov", "https://api.rainviewer.com", "https://*.rainviewer.com", "https://api.planespotters.net"]));
+    expect(directive(prod, "connect-src")).toEqual(expect.arrayContaining(["https://tiles.openfreemap.org", "https://basemap.nationalmap.gov", "https://api.rainviewer.com", "https://*.rainviewer.com"]));
+    // The photo API is read by our server (/api/photo): the browser only loads the images from the CDN.
+    expect(directive(prod, "connect-src").some((s) => s.includes("planespotters"))).toBe(false);
     expect(directive(prod, "img-src")).toEqual(expect.arrayContaining(["data:", "blob:", "https://*.plnspttrs.net", "https://*.planespotters.net", "https://*.rainviewer.com", "https://basemap.nationalmap.gov"]));
     expect(directive(prod, "worker-src")).toEqual(["'self'", "blob:"]);
     // The en-route view's terrain tiles, which MapLibre's workers fetch (connect-src) and decode from the

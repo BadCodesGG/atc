@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AircraftPhoto, PhotoCache, parsePhoto, photoEndpoint, photosEnabled } from "./aircraft-photo";
+import { type AircraftPhoto, PhotoCache, parsePhoto, photoEndpoint, photoRoute, photosEnabled, readPhotoAnswer } from "./aircraft-photo";
 
 /** The shape Planespotters documents for a hit (photo API page, "Response"). */
 const HIT = {
@@ -20,6 +20,38 @@ describe("photoEndpoint", () => {
     expect(photoEndpoint("a1b2c3/../x")).toBeNull();
     expect(photoEndpoint("~a1b2c3")).toBeNull();
     expect(photoEndpoint("")).toBeNull();
+  });
+});
+
+describe("photoRoute", () => {
+  it("asks our own route by the lower-cased hex, and by nothing that is not six hex digits", () => {
+    expect(photoRoute("A1B2C3")).toBe("/api/photo/a1b2c3");
+    expect(photoRoute("a1b2c3/../x")).toBeNull();
+    expect(photoRoute("~a1b2c3")).toBeNull();
+    expect(photoRoute("")).toBeNull();
+  });
+});
+
+describe("readPhotoAnswer: what the page takes from our route", () => {
+  const photo = { src: "https://t.plnspttrs.net/33130/b-hoy_280.jpg", width: 420, height: 280, link: "https://www.planespotters.net/photo/000001/b-hoy", photographer: "Thomas Noack" };
+
+  it("is the photo the route answered, or null for none", () => {
+    expect(readPhotoAnswer({ photo })).toEqual(photo);
+    expect(readPhotoAnswer({ photo: null })).toBeNull();
+  });
+
+  it("keeps the hosts' allow-list: an image or link off Planespotters' hosts, or not https, is no photo", () => {
+    expect(readPhotoAnswer({ photo: { ...photo, src: "https://evil.example/a.jpg" } })).toBeNull();
+    expect(readPhotoAnswer({ photo: { ...photo, src: "http://t.plnspttrs.net/a.jpg" } })).toBeNull();
+    expect(readPhotoAnswer({ photo: { ...photo, link: "javascript:alert(1)" } })).toBeNull();
+    expect(readPhotoAnswer({ photo: { ...photo, photographer: " " } })).toBeNull();
+    expect(readPhotoAnswer({ photo: { ...photo, width: 0 } })).toBeNull();
+  });
+
+  it("throws for an answer that says the photo could not be had now, or is not one of ours, so the cache asks again soon", () => {
+    expect(() => readPhotoAnswer({ photo: null, unavailable: true })).toThrow();
+    expect(() => readPhotoAnswer({ error: "busy" })).toThrow();
+    expect(() => readPhotoAnswer(null)).toThrow();
   });
 });
 
@@ -80,7 +112,7 @@ function harness(answer: (url: string) => Promise<unknown> = async () => HIT) {
       asked.push(url);
       return answer(url);
     },
-    () => clock,
+    { url: photoEndpoint, parse: parsePhoto, now: () => clock },
   );
   return { cache, asked, advance: (ms: number) => (clock += ms) };
 }
@@ -121,6 +153,19 @@ describe("PhotoCache", () => {
     const { cache, asked } = harness();
     expect(await cache.get("zzz")).toBeNull();
     expect(asked).toEqual([]);
+  });
+
+  it("keeps no more aircraft than it is allowed, dropping the oldest first", async () => {
+    const clock = 0;
+    const asked: string[] = [];
+    const cache = new PhotoCache(async (url) => (asked.push(url), HIT), { url: photoEndpoint, parse: parsePhoto, now: () => clock, maxEntries: 2 });
+    await cache.get("a00001");
+    await cache.get("a00002");
+    await cache.get("a00003");
+    expect(cache.size).toBe(2);
+    await cache.get("a00003");
+    await cache.get("a00001");
+    expect(asked).toHaveLength(4);
   });
 
   it("treats a failed request as no photo, but tries again after five minutes rather than hammering", async () => {

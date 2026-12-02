@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Wind } from "./metar";
-import { aheadOf, alongLine, arrivalRunway, departureRunway, journeyLines } from "./journey-procedure";
+import { aheadOf, alongLine, arrivalRunway, departureRunway, groundOf, journeyLines } from "./journey-procedure";
 import type { LocalDeparture } from "./procedure-path";
 import { procedures, RUNWAYS } from "./__fixtures__/synthetic-field";
 
@@ -168,5 +168,12 @@ describe("journeyLines", () => {
     const lines = journeyLines(fix(-81, 35.1), destination, [], approach);
     expect(lines.left).toEqual([]);
     expect(lines.approach).toEqual([fix(-81, 35.1), ...approach]);
+  });
+});
+
+describe("groundOf", () => {
+  it("is a point's place on the ground, its height left out", () => {
+    expect(groundOf([-84.4, 33.6, 1200])).toEqual([-84.4, 33.6]);
+    expect(groundOf([-84.4, 33.6])).toEqual([-84.4, 33.6]);
   });
 });

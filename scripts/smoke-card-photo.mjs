@@ -1,7 +1,7 @@
 /**
  * Smoke checks for what the card says the aircraft is (ticket criterion m), on the frozen fixture with
- * Planespotters' API answered by a stub: the photo at the top of the card, credited and linked as the
- * terms ask, one request per pick; the type on its own bold line under it, and in the title row at
+ * our photo route (/api/photo/<hex>, which reads Planespotters' API on the server) answered by a stub:
+ * the photo at the top of the card, credited and linked as the terms ask, one request per pick; the type on its own bold line under it, and in the title row at
  * Tucked; no photo, or one that will not load, leaves no box; a photo that arrives late moves none of the
  * card's controls; and a followed flight's card does the same. At a phone width and a desktop one. On
  * their own, against a server already running:
@@ -22,11 +22,13 @@ const SIZES = [
   [390, 844],
   [1440, 900],
 ];
-const API = "https://api.planespotters.net/pub/photos/hex/";
+/** Our photo route: the page asks it, never Planespotters' API (which the CSP no longer lets the browser reach). */
+const API = "/api/photo/";
 const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
 const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
-const PHOTO = { id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" };
+/** Our photo route's answer for an aircraft with one (src/app/api/photo/[hex]/route.ts): the five fields the card shows. */
+const PHOTO = { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" };
 /** How late the picture comes, ms: well after the card has opened and settled. */
 const LATE_MS = 2500;
 const SELECTED = "section[aria-label^='Selected flight']";
@@ -57,15 +59,15 @@ async function aircraftAt(page) {
   return null;
 }
 
-/** A page whose photo API answers `photos`, and whose picture answers after `delay` ms (or fails with `broken`). */
-async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false, setup = async () => {}, ready = "main[data-on-map]" } = {}) {
+/** A page whose photo route answers `photo` (null for none), and whose picture answers after `delay` ms (or fails with `broken`). */
+async function opened(browser, url, size, { photo = PHOTO, delay = 0, broken = false, setup = async () => {}, ready = "main[data-on-map]" } = {}) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
   const asked = [];
   page.on("request", (r) => {
-    if (r.url().startsWith(API)) asked.push(r.url());
+    if (new URL(r.url()).pathname.startsWith(API)) asked.push(r.url());
   });
   await setup(page);
-  await page.route(`${API}*`, (route) => route.fulfill({ json: { photos }, headers: { "access-control-allow-origin": "*" } }));
+  await page.route(`**${API}*`, (route) => route.fulfill({ json: { photo } }));
   await page.route(PIC, async (route) => {
     if (delay) await sleep(delay);
     if (broken) return route.fulfill({ status: 404, body: "" });
@@ -123,7 +125,7 @@ async function photoChecks(page, card, label, { asked, late = true }) {
   check(`${label}: the photo is at the top of the card, the type under it`, photoBox !== null && typeBox !== null && photoBox.y < typeBox.y);
   const weight = await typeLine.evaluate((el) => Number(getComputedStyle(el).fontWeight)).catch(() => 0);
   check(`${label}: the type is on its own bold line`, weight >= 600 && (await typeLine.innerText()).trim().length > 0, `${weight} ${await typeLine.innerText().catch(() => "")}`);
-  check(`${label}: one request to the API for the aircraft, by hex`, asked.length === 1 && /\/hex\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
+  check(`${label}: one request to our photo route for the aircraft, by hex`, asked.length === 1 && /\/api\/photo\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
 }
 
 let check = () => {};
@@ -160,7 +162,7 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     }
     // No photo, and a photo that will not load: no box, and the type first in the card.
     for (const [label, options] of [
-      ["no photo", { photos: [] }],
+      ["no photo", { photo: null }],
       ["a broken image", { broken: true }],
     ]) {
       const { page } = await opened(browser, `${base}/?fixture=1&photos=1${VIEW}`, size, options);

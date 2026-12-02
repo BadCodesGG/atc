@@ -167,6 +167,25 @@ describe("WarpClock", () => {
     expect(clock.at(clock.duration)).toBeCloseTo(samples.at(-1)!.t, 2);
   });
 
+  it("slows by its speed only from paceFrom on, so a shot can reach cruise at full pace and linger there", () => {
+    const whole = new WarpClock(rec);
+    const lingering = new WarpClock(rec, { speed: 0.01, paceFrom: 960 });
+    // The wall second the clock reaches recorded second t at, by halving.
+    const wallTo = (clock: WarpClock, t: number) => {
+      let [lo, hi] = [0, clock.duration];
+      for (let k = 0; k < 60; k++) {
+        const mid = (lo + hi) / 2;
+        if (clock.at(mid) < samples[0].t + t) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    // Up to recorded second 960 the two play alike; then a recorded second takes a hundred times the wall's.
+    expect(wallTo(lingering, 960)).toBeCloseTo(wallTo(whole, 960), 1);
+    const cruise = (clock: WarpClock) => wallTo(clock, 1000) - wallTo(clock, 960);
+    expect(cruise(lingering) / cruise(whole)).toBeCloseTo(100, 6);
+  });
+
   it("runs slowest through the hands between the diorama and the map, and fastest at cruise", () => {
     expect(paceAt(20_000)).toBeCloseTo(8, 6);
     expect(paceAt(400_000)).toBe(120);

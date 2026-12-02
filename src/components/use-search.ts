@@ -3,6 +3,7 @@ import type { AirportMap, Point } from "@/lib/airport-map";
 import type { Airport } from "@/lib/airports";
 import { type OrbitView, pan, zoom } from "@/lib/scene/orbit";
 import type { AirportScene } from "@/lib/scene/airport-scene";
+import { asksToFollow, FLIGHT_PARAM } from "@/lib/follow-link";
 import { pageAddress } from "@/lib/page-address";
 import { buildPlaces, flightDocs, type PlaceDoc } from "@/lib/search";
 import type { TrafficEntry } from "@/lib/traffic-view";
@@ -156,8 +157,10 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
   // draw loop shows it, then drop the parameter so a reload does not do it again.
   useEffect(() => {
     if (!map) return;
-    const wanted = new URLSearchParams(window.location.search).get("flight")?.toUpperCase();
-    if (!wanted) return;
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get(FLIGHT_PARAM)?.toUpperCase();
+    // A followed flight's (`&follow=`) is the Resume's to find and follow again (follow-link.ts).
+    if (!wanted || asksToFollow(params)) return;
     // The wait starts once the picture shows traffic: it runs PLAYBACK_DELAY behind the feed (more on a slowed
     // recording), so timed from the ground plan's load it could lapse before any aircraft was drawn. A feed that
     // never draws any gives up at the ceiling.
@@ -173,7 +176,7 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
         onFlightRef.current(found.aircraft.id, false, true);
         onNamedRef.current(found.aircraft.id);
       }
-      pageAddress().drop("flight");
+      pageAddress().drop(FLIGHT_PARAM);
     }, FLIGHT_POLL_MS);
     return () => window.clearInterval(timer);
   }, [map, entriesRef]);
