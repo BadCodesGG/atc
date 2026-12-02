@@ -3,6 +3,7 @@
  *
  *   npm run build && npm run test:smoke        starts `next start` on SMOKE_PORT (3119) and stops it after
  *   SMOKE_URL=http://localhost:3109 npm run test:smoke    uses a server already running
+ *   SMOKE_OWN=1 ...                                         this file's own checks, without the suites of their own
  *
  * The page checks run on the frozen fixture (`?fixture=1`), so they never depend on what is in the
  * sky; only the two API checks touch the live upstreams. Exits 1 on the first failed check.
@@ -30,11 +31,15 @@ import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
 import { sheetChecks } from "./smoke-sheet.mjs";
+import { fitChecks } from "./smoke-fit.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
 const BASE = process.env.SMOKE_URL ?? `http://localhost:${PORT}`;
 const THEMES = ["light", "dark", "satellite"];
+/** This file's own checks only, not the suites it runs after them. */
+const OWN = process.env.SMOKE_OWN === "1";
+class Done extends Error {}
 
 let failures = 0;
 const results = [];
@@ -412,13 +417,13 @@ try {
     check("filters: a link carrying an airline opens filtered, a bad code dropped", label === "Filters, 2 chosen" && /19\s+of\s+29\s+tracked/.test(text), `${label}; ${text}`);
     await shared.close();
 
-    // On the world map the filter narrows the aircraft in view, and the header says so.
+    // On the world map the filter narrows the aircraft in view, and the Sheet's title row says so.
     const map = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await map.goto(`${BASE}/?fixture=1&airline=DAL#map=8/33.64/-84.43`);
     await map.locator("main[data-on-map]").waitFor({ timeout: 30_000 }).catch(() => {});
-    await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector(".atc-title")?.textContent ?? ""), null, { timeout: 30_000 }).catch(() => {});
-    const header = (await map.locator(".atc-title").innerText()).replace(/\s+/g, " ");
-    check("filters: on the map the header counts the aircraft in view that pass", /\d+ of \d+ aircraft in view/.test(header), header);
+    await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector("[data-sheet-head]")?.textContent ?? ""), null, { timeout: 30_000 }).catch(() => {});
+    const header = (await map.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    check("filters: on the map the Sheet's title row counts the aircraft in view that pass", /\d+ of \d+ aircraft in view/.test(header), header);
     await map.close();
   }
 
@@ -510,8 +515,8 @@ try {
     // recording holds south of Atlanta are the only aircraft left.
     const map = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await map.goto(`${BASE}/?fixture=1&mil=1#map=6.5/32.5/-84.9`);
-    await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector(".atc-title")?.textContent ?? ""), null, { timeout: 40_000 }).catch(() => {});
-    const header = (await map.locator(".atc-title").innerText()).replace(/\s+/g, " ");
+    await map.waitForFunction(() => /\d+ of \d+ aircraft in view/.test(document.querySelector("[data-sheet-head]")?.textContent ?? ""), null, { timeout: 40_000 }).catch(() => {});
+    const header = (await map.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
     const [shown, total] = (/(\d+) of (\d+) aircraft in view/.exec(header) ?? []).slice(1).map(Number);
     check("filters: on the map military leaves a few of the aircraft in view", shown > 0 && shown < total / 2, header);
     await map.close();
@@ -1126,6 +1131,9 @@ try {
     await page.close();
   }
 
+  // The suites of their own, each also run on its own; SMOKE_OWN=1 leaves them out, for this file's checks alone.
+  if (OWN) throw new Done();
+
   // The longest airport names in that short window's title row, which the counts must not cover (scripts/smoke-title-row.mjs).
   await titleRowChecks({ browser, base: BASE, check });
   await titleRowPointerChecks({ browser, base: BASE, check });
@@ -1176,8 +1184,10 @@ try {
   // Back, Escape and the address: each open layer an entry, closed by either, with the map, the address and a Journey where they were (scripts/smoke-back.mjs).
   await backChecks({ browser, base: BASE, check });
   await sheetChecks({ browser, base: BASE, check });
+  // Criterion k: no control off the screen or under another, at every size, in each Theme and state (scripts/smoke-fit.mjs).
+  await fitChecks({ browser, base: BASE, check });
 } catch (error) {
-  check("smoke run completed", false, String(error));
+  if (!(error instanceof Done)) check("smoke run completed", false, String(error));
 } finally {
   await browser.close();
   server?.kill();

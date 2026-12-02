@@ -57,15 +57,19 @@ const SAMPLE = `(() => {
     climbOut: line("climb-out"),
     approach: line("approach"),
     aircraft: line("aircraft"),
-    // Where the aircraft and the approach's end are on screen, and the card and the controls round them.
+    // Where the aircraft and the approach's end are on screen, and the strip of map the Sheet leaves round them.
     screen: g && card && line("approach") ? (() => {
       const at = (c) => { const p = g.map.project(c); return { x: p.x, y: p.y }; };
       const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
       return {
         aircraft: at(features.find((f) => f.properties.part === "aircraft").geometry.coordinates),
         end: at(line("approach").at(-1)),
-        card: rect(card),
-        foot: [...document.querySelectorAll("[data-map-foot], .maplibregl-ctrl-attrib")].map(rect).filter((r) => r.width > 0 && r.height > 0),
+        strip: (() => {
+          const sheet = document.querySelector("[data-sheet]");
+          const r = rect(sheet);
+          const docked = sheet.dataset.sheet === "docked";
+          return { left: 0, top: rect(document.querySelector("[data-top-chrome]")).bottom, right: docked && r.width ? r.left : innerWidth, bottom: docked ? innerHeight : r.top };
+        })(),
       };
     })() : null,
   };
@@ -175,9 +179,8 @@ export async function journeyProcedureChecks({ browser, base, check }) {
     const run = await fly(browser, `${base}/?fixture=journey&flight=DAL1947&fixtureFrom=150`, (s) => s.screen && Number(/(\d+) NM to go/.exec(s.card)?.[1] ?? 1e9) <= 8, { viewport: { width: 390, height: 844 } });
     reached(check, "on a phone", run);
     const s = run.samples.at(-1)?.screen;
-    const below = s && Math.min(...s.foot.filter((r) => r.top > s.card.bottom).map((r) => r.top));
-    const inside = (p) => p.x > 0 && p.x < 390 && p.y > s.card.bottom && p.y < below;
-    check("journey procedures: on a phone the aircraft and the approach's end are both in the band between the card and the controls", !!s && inside(s.aircraft) && inside(s.end), s && JSON.stringify({ aircraft: s.aircraft, end: s.end, cardBottom: s.card.bottom, below }));
+    const inside = (p) => p.x > s.strip.left && p.x < s.strip.right && p.y > s.strip.top && p.y < s.strip.bottom;
+    check("journey procedures: on a phone the aircraft and the approach's end are both in the strip of map between the top bar and the Sheet", !!s && inside(s.aircraft) && inside(s.end), s && JSON.stringify({ aircraft: s.aircraft, end: s.end, strip: s.strip }));
   }
 
   await noApproachChecks({ browser, base, check });
