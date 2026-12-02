@@ -16,6 +16,7 @@ import { launchChrome } from "./lib/chrome.mjs";
 import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { graphicsChecks } from "./smoke-graphics.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
+import { mapLabelChecks } from "./smoke-map-labels.mjs";
 import { mapSelectChecks } from "./smoke-map-select.mjs";
 import { cardPhotoChecks } from "./smoke-card-photo.mjs";
 import { myLocationChecks } from "./smoke-my-location.mjs";
@@ -1289,6 +1290,9 @@ try {
 
   // My location and Overhead: geolocation granted and denied at a fixture position near ATL, the list order, the radius change, and the position kept out of the address and a share link (scripts/smoke-my-location.mjs).
   await myLocationChecks({ browser, base: BASE, check });
+
+  // The World map's labels: each from its own zoom, the callsigns, none over the Diorama or in the 3D cameras (scripts/smoke-map-labels.mjs).
+  await mapLabelChecks({ browser, base: BASE, check });
 
   // The published procedures in the gate-to-gate journey, and the journey panel's "from" for a flight picked on the map (scripts/smoke-journey-procedures.mjs).
   await journeyProcedureChecks({ browser, base: BASE, check });

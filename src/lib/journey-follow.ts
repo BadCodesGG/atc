@@ -116,6 +116,8 @@ export interface JourneyFeatures {
   climbOut: [number, number][];
   /** The published approach to the runway it is likely landing on, from the first fix still ahead. */
   approach: [number, number][];
+  /** The flight as drawn, by the name its card has, for the map to label; null with none drawn. */
+  flight: Pick<JourneyFix, "callsign" | "typeCode" | "altitudeFt" | "onGround"> | null;
 }
 
 const wrap = (deg: number) => ((deg % 360) + 360) % 360;
@@ -506,6 +508,7 @@ export class Journey {
       aircraft,
       headingDeg: fix?.headingDeg ?? 0,
       flown: aircraft ? [[start.longitude, start.latitude], ...way, aircraft] : [],
+      flight: fix && { ...fix, callsign: fix.callsign ?? this.callsign },
       ...lines,
     };
   }

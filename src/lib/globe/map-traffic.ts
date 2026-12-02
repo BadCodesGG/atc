@@ -1,6 +1,7 @@
 import type { Airport } from "../airports";
 import type { Subject } from "../filters";
 import type { FlightRoute } from "../routes";
+import type { AircraftLabel } from "./aircraft-labels";
 import { KNOTS, type Origin, toGeo, toLocal } from "../geo";
 import type { RegionSnapshot } from "../region";
 import type { TrackedAircraft } from "../tracker";
@@ -112,7 +113,7 @@ interface Line<P> {
 }
 
 export interface SkyFeatures {
-  aircraft: { type: "FeatureCollection"; features: Point<{ id: string; kind: SkyKind; track: number; altitude: number; fade: number; muted?: true }>[] };
+  aircraft: { type: "FeatureCollection"; features: Point<{ id: string; kind: SkyKind; track: number; altitude: number; fade: number; muted?: true } & Partial<AircraftLabel>>[] };
   trails: { type: "FeatureCollection"; features: Line<{ kind: SkyKind }>[] };
 }
 
@@ -124,9 +125,10 @@ const MUTED_FROM = 0.5;
 /**
  * The tracker's aircraft as the map draws them: a point turned to its heading, and a trail back along
  * it as far as it flies in `trailSeconds`, tail first so the line fades in toward the aircraft. `ghost`
- * says how far the filters have faded an aircraft out (0 shown, 1 left out).
+ * says how far the filters have faded an aircraft out (0 shown, 1 left out). `label` is what is written beside an
+ * aircraft, or null for nothing; one wholly left out has none.
  */
-export function skyFeatures(tracked: readonly TrackedAircraft[], origin: Origin, airports: readonly Airport[], trailSeconds: number, ghost: (a: TrackedAircraft, kind: SkyKind) => number = () => 0): SkyFeatures {
+export function skyFeatures(tracked: readonly TrackedAircraft[], origin: Origin, airports: readonly Airport[], trailSeconds: number, ghost: (a: TrackedAircraft, kind: SkyKind) => number = () => 0, label: (a: TrackedAircraft) => AircraftLabel | null = () => null): SkyFeatures {
   const aircraft: SkyFeatures["aircraft"]["features"] = [];
   const trails: SkyFeatures["trails"]["features"] = [];
   for (const a of tracked) {
@@ -137,7 +139,7 @@ export function skyFeatures(tracked: readonly TrackedAircraft[], origin: Origin,
     aircraft.push({
       type: "Feature",
       geometry: { type: "Point", coordinates: [longitude, latitude] },
-      properties: { id: a.id, kind, track: a.headingDeg, altitude: a.altitudeFt, fade: g > 0 ? a.fade * (1 - g * (1 - MUTED_OPACITY)) : a.fade, ...(muted && { muted: true as const }) },
+      properties: { id: a.id, kind, track: a.headingDeg, altitude: a.altitudeFt, fade: g > 0 ? a.fade * (1 - g * (1 - MUTED_OPACITY)) : a.fade, ...(muted && { muted: true as const }), ...(g < 1 && label(a)) },
     });
     const speed = (a.groundSpeedKt ?? 0) * KNOTS;
     if (muted || !a.headingKnown || (a.groundSpeedKt ?? 0) < TRAIL_MIN_KT) continue;
