@@ -17,6 +17,6 @@ updates:
         versions: [">=25"]
       # typescript-eslint, bundled by eslint-config-next, supports typescript
       # >=4.8.4 <6.1.0 and refuses to load under 7.0 (typescript-eslint#10940).
-      # 6.0.x stays open; lift this once typescript-eslint supports 7.
+      # 6.0.x stays open; widen this as typescript-eslint's range widens.
       - dependency-name: "typescript"
-        versions: [">=7"]
+        versions: [">=6.1"]
