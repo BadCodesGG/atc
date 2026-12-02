@@ -22,6 +22,8 @@ import { toGeo, toLocal } from "@/lib/geo";
 import type { JourneyFix } from "@/lib/journey-follow";
 import { withAirport } from "@/lib/airport-url";
 import { mapHashOf, parseMapHash, shareLink } from "@/lib/share-link";
+import { stripPosition } from "@/lib/my-location";
+import { type Fix, MyLocationButton, OverheadPane, useMyLocation } from "./my-location";
 import type { FeedSource } from "@/lib/feed-source";
 import { Journey, type JourneyStatus } from "@/lib/journey-follow";
 import { feedSourceFor } from "@/lib/journey-source";
@@ -901,6 +903,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     goalRef.current = null;
     refreshRef.current = true;
   };
+
   /** Reset view in a mode goes back to the orbit, and does nothing else. */
   const leaveCamera = (): boolean => {
     if (!rigRef.current.active) return false;
@@ -953,6 +956,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // share
   /** A link to the view as it is: the map's position when the map leads, else the airport with the selected flight and camera. */
   const shareThisView = () =>
+    stripPosition(
     shareLink(window.location.href, {
       airport: airport.code,
       theme,
@@ -960,8 +964,11 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       camera: chrome.camera,
       filters,
       // The camera the address carries (from an En-route 3D camera the journey's flat shot), now rather than as last written.
-      map: onMap ? (globeRef.current ? mapHashOf(globeRef.current.addressCamera) : parseMapHash(window.location.hash)) : null,
-    }).href;
+      // A view near My location's position is left out: the link would give it away.
+      map: onMap ? (globeRef.current ? (globeRef.current.shareableCamera && mapHashOf(globeRef.current.shareableCamera)) : parseMapHash(window.location.hash)) : null,
+    }).href,
+    hereFix,
+    );
   // /share
 
   // map-select
@@ -1151,6 +1158,46 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     globe.handBack(scene.currentView);
     refreshRef.current = true;
   };
+  // my-location
+  /**
+   * My location: the position, in memory only (here and in the map), flies the World map there and opens Overhead.
+   * The map then keeps the position out of the address (GlobeMap.writeAddress) and a share link (shareThisView).
+   */
+  const [overheadOpen, setOverheadOpen] = useState(false);
+  const [overheadSky, setOverheadSky] = useState<{ aircraft: ReturnType<GlobeMap["aircraftNow"]>; inView: boolean }>({ aircraft: [], inView: true });
+  const goHere = (fix: Fix) =>
+    mapStart.whenSettled(() => {
+      const globe = globeRef.current;
+      if (!globe || (leadRef.current.by === "scene" && !sceneRef.current)) return;
+      world.stopJourney();
+      if (leadRef.current.by === "scene") toMap();
+      globe.setHere(fix);
+      globe.flyToHere();
+    });
+  const location = useMyLocation(goHere);
+  const hereFix = location.state.kind === "on" ? location.state.fix : null;
+  const tapMyLocation = () => {
+    setOverheadOpen(true);
+    sheet.setHidden(false);
+    if (hereFix) goHere(hereFix);
+    else if (location.state.kind !== "asking") location.ask();
+  };
+  const closeOverhead = () => {
+    setOverheadOpen(false);
+    location.stop();
+    globeRef.current?.setHere(null);
+  };
+  useEffect(() => {
+    if (!hereFix || !overheadOpen) return;
+    const read = () => {
+      const globe = globeRef.current;
+      if (globe) setOverheadSky({ aircraft: globe.aircraftNow(), inView: globe.hereInView() });
+    };
+    read();
+    const timer = window.setInterval(read, 2000);
+    return () => window.clearInterval(timer);
+  }, [hereFix, overheadOpen, globeRef]);
+  // /my-location
   /**
    * The map, while it leads the camera; null while the diorama does. Asked for by the reader's own
    * controls, so a journey on the map lets go of the camera to them, as a drag on the map does.
@@ -2359,7 +2406,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const dioramaCard = !onMap && (chrome.pick.id !== null || chrome.following) ? chrome.card : null;
   const onCard = dioramaCard && journey?.hex === dioramaCard.id ? journey : null;
   const mapCard = onMap && !journeyPanel ? mapFlight : null;
-  const showing: Showing = sheet.over ?? (onMap && journeyPanel ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
+  const showing: Showing = sheet.over ?? (onMap && journeyPanel ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : overheadOpen ? "overhead" : onMap ? "map" : "airport");
   const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
   const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
   const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });
@@ -2419,6 +2466,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           {chrome.following && <AirportTraffic {...airportTraffic} />}
         </FlightCard>
       );
+    if (overheadOpen)
+      return <OverheadPane state={location.state} aircraft={overheadSky.aircraft} inView={overheadSky.inView} onRetry={location.ask} onBack={() => globeRef.current?.flyToHere()} onPick={(id) => globeRef.current?.pickAircraft(id)} onClose={closeOverhead} />;
     // The counts, the wind, the legend and the camera modes are this airport's diorama's; on the map they go.
     if (onMap) return <MapPane inView={chrome.inView} airports={chrome.airports} onAirport={pickAirport} />;
     return <AirportPane traffic={airportTraffic} total={chrome.total} cameras={cameras} />;
@@ -2497,6 +2546,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         <NoticeStrip notices={notices} />
       </TopBar>
       <MapButtons sheet={sheet} onZoom={zoomBy} />
+      <MyLocationButton state={location.state} hidden={sheet.hidden} onTap={tapMyLocation} />
       <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap} share={<ShareControl getLink={shareThisView} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
         {pane()}
       </Sheet>

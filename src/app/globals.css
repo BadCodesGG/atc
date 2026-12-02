@@ -26,6 +26,8 @@
   --color-accent: #1d1f24;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  /* My location: the dot, its ring and the button while it is on. */
+  --color-here: #1a73e8;
   --color-departing: #d6336c;
   --color-taxiing: #e8762c;
   --color-parked: #a2a6ad;
@@ -63,6 +65,7 @@
   --color-accent: #2f6aa8;
   --color-on-accent: #e8f1fc;
   --color-arriving: #5cb8ff;
+  --color-here: #4c9bff;
   --color-departing: #ff5c8a;
   --color-taxiing: #ffb347;
   --color-parked: #5f7390;
@@ -111,6 +114,7 @@
   --color-accent: #16181c;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  --color-here: #3d8bff;
   --color-departing: #d6336c;
   --color-taxiing: #f08a2c;
   --color-parked: #a2a6ad;
@@ -385,4 +389,46 @@ body {
   .live-dot {
     animation: none !important;
   }
+}
+
+/* My location (components/my-location.tsx): above the Tucked Sheet beside the map's attribution on a phone, under the zoom buttons where the panel is docked. */
+.my-location {
+  position: absolute;
+  z-index: 20;
+  right: var(--inset-right, 12px);
+  bottom: calc(var(--sheet-tucked, 100px) + 0.75rem + 32px);
+}
+@media (width >= 640px), (orientation: landscape) {
+  .my-location {
+    right: calc(var(--panel) + var(--inset-right) + 1rem);
+    bottom: var(--inset-bottom);
+  }
+  .my-location[data-panel-hidden] {
+    right: var(--inset-right);
+  }
+}
+.here-dot {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.here-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-here) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-here) 45%, transparent);
+}
+.here-core {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--color-here);
+  box-shadow: 0 0 0 3px var(--color-surface), 0 1px 4px rgba(0, 0, 0, 0.3);
 }

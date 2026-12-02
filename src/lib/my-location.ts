@@ -132,3 +132,11 @@ export function holdsPosition(text: string, here: Position): boolean {
   const lon = here.longitude.toFixed(3);
   return text.includes(lat) || text.includes(lon);
 }
+
+/** How near the viewer's position a map view is private: past the widest radius, with room to spare. */
+export const PRIVATE_VIEW_M = 100_000;
+
+/** Whether a view centred here would give the viewer's position away (so it is not written to the address or a share link). */
+export function privateView(center: Position, here: Position | null): boolean {
+  return !!here && distanceM(center, here) < PRIVATE_VIEW_M;
+}
