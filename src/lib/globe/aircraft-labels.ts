@@ -27,8 +27,8 @@ export function aircraftLabel(a: Labelled): AircraftLabel {
 export const DETAIL_HOLD_S = 10;
 
 interface Kept {
-  /** What it was written from, but for the height. */
-  said: string;
+  /** The fields it was written from, but for the height, joined: it is written again when any of them changes. */
+  fields: string;
   /** The height it says, as rounded for it. */
   hundreds: number;
   written: number;
@@ -47,10 +47,10 @@ export class AircraftLabels {
   of(a: Labelled, now: number): AircraftLabel {
     const hundreds = Math.round(a.altitudeFt / 100);
     const k = this.kept.get(a.id);
-    const said = `${a.callsign}|${a.registration}|${a.typeCode}|${a.category}|${a.onGround}`;
-    if (k && k.said === said && (k.hundreds === hundreds || now - k.written < DETAIL_HOLD_S)) return k.out;
+    const fields = `${a.callsign}|${a.registration}|${a.typeCode}|${a.category}|${a.onGround}`;
+    if (k && k.fields === fields && (k.hundreds === hundreds || now - k.written < DETAIL_HOLD_S)) return k.out;
     const out = aircraftLabel(a);
-    this.kept.set(a.id, { said, hundreds, written: now, out });
+    this.kept.set(a.id, { fields, hundreds, written: now, out });
     return out;
   }
 

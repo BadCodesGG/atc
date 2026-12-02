@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AIRPORTS } from "../airports";
 import { THEMES, type ThemeKey } from "../scene/theme";
 import { DETAIL_SCALE } from "./aircraft-labels";
-import { LABEL_LAYERS, LABEL_ZOOM, labelOpacities } from "./map-labels";
+import { LABEL_LAYERS, LABEL_ZOOM, type LabelLayer, labelOpacities } from "./map-labels";
 import { mapStyle, PALETTES, SELECTION_DIM } from "./map-style";
 
 const KEYS = Object.keys(THEMES) as ThemeKey[];
@@ -34,7 +34,7 @@ const text = (id: string, properties: Record<string, unknown>, zoom = 14) => Str
 const firstZoom = (f: (zoom: number) => boolean) => Array.from({ length: 20 }, (_, z) => z).find(f) ?? null;
 
 const placeLayers = LABEL_LAYERS.filter((id) => id.startsWith("places-"));
-const SUBJECTS = ["journey-label", "selected-label"] as const;
+const SUBJECTS = ["journey-label", "selected-label"] as const satisfies readonly LabelLayer[];
 const isSubject = (id: string) => (SUBJECTS as readonly string[]).includes(id);
 const opacityOf = (shown: number, id: string) => labelOpacities(shown).find(([l]) => l === id)![2];
 
@@ -158,10 +158,13 @@ describe("(c) the aircraft's callsigns", () => {
   });
 
   it("fade as much as the aircraft does when the filters leave it out, and give way to every other one's", () => {
-    const fading = { fade: 0.4, muted: true };
-    expect(evaluate(opacityOf(1, "aircraft-labels"), spec("paint", "text-opacity"), 10, fading)).toBeCloseTo(0.4, 6);
+    const opacity = (p: object) => evaluate(opacityOf(1, "aircraft-labels"), spec("paint", "text-opacity"), 10, { ...p }) as number;
+    expect(opacity({ fade: 0.4, muted: true })).toBeCloseTo(0.4, 6);
+    // Left out by the filters while the traffic stands back from a selected flight: both fades, no root of them.
+    expect(opacity({ fade: 0.4 * SELECTION_DIM.aircraft, muted: true })).toBeCloseTo(0.4 * SELECTION_DIM.aircraft, 6);
     const key = (p: object) => evaluate(layout("aircraft-labels")["symbol-sort-key"], spec("layout", "symbol-sort-key"), 10, { ...p }) as number;
-    for (const kind of ["arriving", "departing", "cruise", "ground"]) expect(key({ kind: "arriving", muted: true }), kind).toBeGreaterThan(key({ kind }));
+    const KINDS = ["arriving", "departing", "cruise", "ground"];
+    for (const muted of KINDS) for (const kind of KINDS) expect(key({ kind: muted, muted: true }), `${muted} under ${kind}`).toBeGreaterThan(key({ kind }));
   });
 });
 
@@ -263,10 +266,10 @@ describe("(g) the labels under the Diorama", () => {
 
 describe("(c) an aircraft's two lines", () => {
   it.each(["aircraft-labels", "journey-label", "selected-label"])("%s: the name bold, the type and altitude in the regular weight and a size smaller", (id) => {
-    const { sections } = evaluate(layout(id)["text-field"], spec("layout", "text-field"), 12, { label: "DAL1", detail: "A320 · Ground" }) as { sections: { text: string; fontStack: string | null; scale: number | null }[] };
+    const { sections } = evaluate(layout(id)["text-field"], spec("layout", "text-field"), 12, { label: "DAL1", detail: "A320 ï¿½ Ground" }) as { sections: { text: string; fontStack: string | null; scale: number | null }[] };
     expect(sections.filter((x) => x.text.trim()).map((x) => [x.text, x.fontStack, x.scale])).toEqual([
       ["DAL1", "Noto Sans Bold", null],
-      ["A320 · Ground", "Noto Sans Regular", 0.9],
+      ["A320 ï¿½ Ground", "Noto Sans Regular", 0.9],
     ]);
   });
 });
