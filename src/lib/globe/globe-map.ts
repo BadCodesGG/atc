@@ -355,6 +355,8 @@ export class GlobeMap {
       // A 3D camera picked before the style had loaded.
       this.enRoute.apply();
       this.draw();
+      // A procedure learned before the style had loaded, and owed by a reveal that came before it too.
+      this.drawProcedure();
       void this.loadCounts();
       void this.loadRegion();
       void this.loadRecordedRoutes();
@@ -438,8 +440,14 @@ export class GlobeMap {
       this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);
       this.setSelection(null);
     }
-    this.drawProcedure();
+    if (this.active) this.drawProcedure();
+    else this.owed.procedure = true;
     this.applyDim();
+  }
+
+  /** The hex of the flight selected on the map, the moment it is selected (its card's figures follow on the next draw); null with none. */
+  get selected(): string | null {
+    return this.selectedId;
   }
 
   /** The selected flight, when the page's link selected it and not the reader. */
@@ -700,7 +708,8 @@ export class GlobeMap {
     const own = !!features && (features.climbOut.length > 1 || features.approach.length > 1);
     if (own !== this.journeyProcedure) {
       this.journeyProcedure = own;
-      this.drawProcedure();
+      if (this.active) this.drawProcedure();
+      else this.owed.procedure = true;
     }
     const end = features?.approach.at(-1);
     this.framing = features?.aircraft ? (end ? [features.aircraft, end] : [features.aircraft]) : [];

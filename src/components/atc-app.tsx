@@ -550,7 +550,11 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   const tapRef = useRef<(id: string | null) => boolean>(() => true);
   useEffect(() => {
     tapRef.current = (id) => {
-      if (id === null) return sheet.mapTap({ picked: mapFlight !== null, following: mapFlight !== null && journeyHexRef.current === mapFlight.id });
+      if (id === null) {
+        // The map's own selection, not its card: a tap just after a pick comes before the map's next draw tells the page.
+        const picked = globeRef.current?.selected ?? null;
+        return sheet.mapTap({ picked: picked !== null, following: picked !== null && journeyHexRef.current === picked });
+      }
       // Picked while another is followed, it has no card to raise the Sheet for.
       if (journeyHexRef.current === null) sheet.picked();
       return true;
