@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, type Ref, useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { createContext, type MouseEvent as PressEvent, type ReactNode, type Ref, useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { atListTop, cycle, dragEnd, type Height, HEIGHTS, sheetHeights } from "@/lib/sheet";
 import { FADE_BELOW, useMoreBelow } from "./chrome";
 import { type SheetControl, type Showing, TITLE } from "./use-sheet";
@@ -339,10 +339,29 @@ export function SheetHead({ title, sub, onClose, children, titleRef }: { title: 
 /** The title row's main button. */
 export const MAIN = "flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent disabled:opacity-45 max-[340px]:px-3";
 
-/** The title row's way to the cameras, at Tucked. */
+/** The card's camera switches: the Diorama's and the En-route view's. */
+const CAMERA_GROUPS = "[role='group'][aria-label='Camera'], [role='group'][aria-label='En-route camera']";
+/** How many frames the Cameras button waits for the Sheet to stand at Half before it shows the cameras anyway. */
+const REVEAL_FRAMES = 90;
+
+/**
+ * The title row's way to the cameras, at Tucked: up to Half, and the card scrolled so its cameras are in view (the
+ * aircraft's photo and type at the card's top can leave them under the fold at Half on a phone).
+ */
 export function CamerasButton({ onPress }: { onPress: () => void }) {
+  const press = (event: PressEvent<HTMLButtonElement>) => {
+    const card = event.currentTarget.closest("section");
+    const sheet = event.currentTarget.closest<HTMLElement>("[data-sheet]");
+    onPress();
+    let frames = 0;
+    const reveal = () => {
+      if (sheet?.dataset.moving !== undefined && ++frames < REVEAL_FRAMES) return void requestAnimationFrame(reveal);
+      card?.querySelector(CAMERA_GROUPS)?.scrollIntoView({ block: "nearest" });
+    };
+    requestAnimationFrame(reveal);
+  };
   return (
-    <button type="button" aria-label="Cameras" onClick={onPress} className={ROUND}>
+    <button type="button" aria-label="Cameras" onClick={press} className={ROUND}>
       <svg aria-hidden viewBox="0 0 22 22" className="size-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8">
         <path d="M2 6h12v10H2zM14 10l6-3v8l-6-3z" />
       </svg>
