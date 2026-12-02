@@ -188,9 +188,10 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
       await atRest(page);
       await sleep(300);
     }
-    const cams = await followed.locator(CAMERAS).boundingBox().catch(() => null);
     const body = await followed.locator("[data-sheet-body]").boundingBox().catch(() => null);
-    check(`${at}: with the photo, the cameras are in the card's view (on a phone, by the Cameras button)`, cams !== null && body !== null && cams.y >= body.y - 1 && cams.y + cams.height <= body.y + body.height + 1, `${await heightOf(page)} ${JSON.stringify({ cams, body })}`);
+    const groups = await followed.locator(`${CAMERAS}, [role='group'][aria-label='En-route camera']`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+    const inView = body !== null && groups.length > 0 && groups.every((g) => g.y >= body.y - 1 && g.y + g.height <= body.y + body.height + 1);
+    check(`${at}: with the photo, the cameras are in the card's view (on a phone, by the Cameras button)`, inView, `${await heightOf(page)} ${JSON.stringify({ groups: groups.map((g) => [Math.round(g.y), Math.round(g.height)]), body })}`);
     await page.close();
   }
 }
