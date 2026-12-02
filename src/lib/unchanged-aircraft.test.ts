@@ -65,7 +65,8 @@ describe("a frame of unchanged aircraft", () => {
   it("writes no card again, nor any for the paths", () => {
     const { frame, time } = setUp();
     const pulse = new PathPulse(map, { since: time, format: String });
-    const airline = vi.spyOn(names, "airlineName");
+    // What a card is named by: aircraftNames, whose call to airlineName stays inside its module, out of a spy's reach.
+    const airline = vi.spyOn(names, "aircraftNames");
     pulse.update(frame().entries, time);
     expect(airline).not.toHaveBeenCalled();
     frame().entries.forEach((e) => e.card);
