@@ -31,7 +31,7 @@ import { aircraftOpacity, arcOpacities, buildingHeight, FLOW_DASHES, journeyLine
 import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
-import type { WayAloftLayer } from "./way-aloft-layer";
+import { WayAloftControl } from "./way-aloft";
 import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
 
 /**
@@ -172,13 +172,8 @@ export class GlobeMap {
   private reveal = -1;
   /** Whether the journey's lines are at their 3D widths (journeyLineWidths); null when the style is fresh and has its own. */
   private journeyWide: boolean | null = null;
-  /** In a 3D camera, the way left drawn in the air (way-aloft-layer.ts, loaded on the first 3D frame); whether it is loading, or failed for good; the theme it is coloured for. */
-  private aloft: WayAloftLayer | null = null;
-  private aloftLoading = false;
-  private aloftFailed = false;
-  private aloftTheme: ThemeKey | null = null;
-  /** Whether the way left is drawn in the air, the map's own lines for it hidden; null when the style is fresh. */
-  private journeyAloft: boolean | null = null;
+  /** In a 3D camera, the way left drawn in the air in place of the map's own lines for it (way-aloft.ts). */
+  private readonly aloft: WayAloftControl;
   private rise = -1;
   /** The camera `follow` last asked the map for, and the one the map made of it (its own limits can move it). */
   private followed: { asked: MapCamera; made: MapCamera } | null = null;
@@ -320,6 +315,7 @@ export class GlobeMap {
       attributionControl: { compact: true },
       transformCameraUpdate: (next) => this.guideUpdate(next),
     });
+    this.aloft = new WayAloftControl(this.map);
     // A style loaded whole (a theme it could not diff to, a WebGL context restored) is drawn as it was written: the reveal is set on it again.
     this.map.on("style.load", () => this.forgetReveal());
     // MapLibre 6 asks a resolver for an image the style names before drawing without it (and warns).
@@ -740,7 +736,8 @@ export class GlobeMap {
       this.journeyWide = this.enRoute.in3D;
       for (const [id, width] of journeyLineWidths(this.journeyWide)) this.map.setPaintProperty(id, "line-width", width);
     }
-    this.drawAloft(features);
+    // It gives way to the destination's Diorama as the map's lines do (setReveal).
+    this.aloft.draw({ in3D: this.enRoute.in3D, theme: this.theme, opacity: this.reveal < 0 ? 1 : 1 - this.reveal, way: features?.aloft ?? null });
     const own = !!features && (features.climbOut.length > 1 || features.approach.length > 1);
     if (own !== this.journeyProcedure) {
       this.journeyProcedure = own;
@@ -750,56 +747,6 @@ export class GlobeMap {
     this.framing = features?.aircraft ? (end ? [features.aircraft, end] : [features.aircraft]) : [];
     // A 3D camera frames the flight itself.
     if (!this.enRoute.in3D) this.keepInBand();
-  }
-
-  /**
-   * In a 3D camera the way left is drawn in the air (way-aloft-layer.ts, loaded on the first 3D frame, under the
-   * aircraft's layer) in place of the map's own lines for it on the ground, which Side, looking level, would not see.
-   * On Map, or if the layer cannot draw, the map's lines draw it as before.
-   */
-  private drawAloft(features: JourneyFeatures | null): void {
-    const map = this.map;
-    if (!map.getLayer("journey-left")) return;
-    const on = this.enRoute.in3D && !this.aloftFailed;
-    if (on && !this.aloft && !this.aloftLoading) {
-      this.aloftLoading = true;
-      void import("./way-aloft-layer")
-        .then(({ WayAloftLayer }) => {
-          this.aloft = new WayAloftLayer(() => (this.aloftFailed = true));
-        })
-        .catch((error: unknown) => {
-          console.warn("atc: the way left in the air failed to load", error);
-          this.aloftFailed = true;
-        })
-        .finally(() => (this.aloftLoading = false));
-    }
-    const layer = this.aloft;
-    let drawn = !!layer && !!map.getLayer(layer.id);
-    if (layer && on && !drawn) {
-      try {
-        map.addLayer(layer, map.getLayer(layer.under) ? layer.under : undefined);
-        drawn = true;
-      } catch (error) {
-        console.warn("atc: the way left in the air failed to start", error);
-        this.aloftFailed = true;
-      }
-    } else if (layer && !on && drawn) {
-      map.removeLayer(layer.id);
-      drawn = false;
-    }
-    if (layer && drawn) {
-      if (this.aloftTheme !== this.theme) {
-        this.aloftTheme = this.theme;
-        layer.setTheme(this.theme);
-      }
-      // It gives way to the destination's Diorama as the map's lines do (setReveal).
-      layer.setOpacity(this.reveal < 0 ? 1 : 1 - this.reveal);
-      layer.setWay(features?.aloft ?? null);
-    }
-    if (drawn !== this.journeyAloft) {
-      this.journeyAloft = drawn;
-      for (const id of ["journey-left", "journey-procedure", "journey-procedure-casing"]) map.setLayoutProperty(id, "visibility", drawn ? "none" : "visible");
-    }
   }
 
   /** The free band in the strip of map the Sheet leaves, in the map's own pixels; null with no strip given. */
@@ -972,8 +919,7 @@ export class GlobeMap {
     this.reveal = -1;
     this.rise = -1;
     this.journeyWide = null;
-    this.journeyAloft = null;
-    this.aloftTheme = null;
+    this.aloft.forget();
   }
 
   /** Draws the weather radar from this frame (a newer one replaces it in place), or removes the layer when null. */

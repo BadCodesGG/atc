@@ -1,4 +1,5 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from "maplibre-gl";
+import { EARTH_RADIUS_M } from "../geo";
 import type { AloftPoint, WayAloft } from "../journey-aloft";
 import { metres } from "../journey-procedure";
 import { THEMES, type ThemeKey } from "../scene/theme";
@@ -39,8 +40,7 @@ const HALO_ALPHA = 0.7;
 /** The estimate's dashes: one dash and gap this long on screen, CSS px, near and far. */
 export const DASH_PX = 16;
 
-/** MapLibre's Earth (its earthRadius), which its Mercator units are measured on. */
-const EARTH_RADIUS_M = 6_371_008.8;
+/** MapLibre's Earth (geo.ts's radius is its earthRadius), which its Mercator units are measured on. */
 const CIRCUMFERENCE_M = 2 * Math.PI * EARTH_RADIUS_M;
 
 /** MapLibre's Mercator coordinates of a point (MercatorCoordinate.fromLngLat): x east and y south across the world's 1, z its height in the same units there. */
@@ -180,7 +180,8 @@ in float a_part;
 in float a_px;
 uniform mat4 u_matrix;
 uniform vec2 u_viewport;
-uniform vec3 u_half;
+// Each part's half width, device px, by its number (its place in PARTS).
+uniform float u_half[3];
 out float v_side;
 out float v_part;
 // The pixels along on screen, times w, and w: their ratio, per fragment, is interpolated straight across the screen.
@@ -208,7 +209,7 @@ void main() {
   vec2 half_viewport = u_viewport * 0.5;
   vec2 d = n.xy / n.w * half_viewport - p.xy / p.w * half_viewport;
   d = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
-  float half_width = a_part < 0.5 ? u_half.x : a_part < 1.5 ? u_half.y : u_half.z;
+  float half_width = u_half[int(a_part + 0.5)];
   vec2 offset = vec2(-d.y, d.x) * a_side * half_width;
   gl_Position = vec4(c.xy + offset / half_viewport * c.w, c.z, c.w);
 }`;
@@ -228,7 +229,7 @@ out vec4 fragColor;
 void main() {
   int part = int(v_part + 0.5);
   // The estimate's dashes, counted in pixels along the line on screen (screenAlong): as long near as far, as on Map.
-  if (part == 0 && fract(v_px_w / v_w / u_dash) > 0.55) discard;
+  if (part == ${PARTS.indexOf("left")} && fract(v_px_w / v_w / u_dash) > 0.55) discard;
   float across = abs(v_side);
   float aa = max(fwidth(v_side), 1e-4);
   float inner = u_inner[part];
@@ -287,8 +288,8 @@ export class WayAloftLayer implements CustomLayerInterface {
   private map: MapLibreMap | null = null;
   private program: WebGLProgram | null = null;
   private uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null;
-  /** The ribbon's vertex array and its two buffers, made on the first frame that draws (inside render, where MapLibre resets what it leaves bound). */
-  private gpu: { vao: WebGLVertexArrayObject; vertices: WebGLBuffer; px: WebGLBuffer; indices: WebGLBuffer } | null = null;
+  /** The ribbon's vertex array and its three buffers (the ribbon, its pixels along, its indices), made on the first frame that draws (inside render, where MapLibre resets what it leaves bound). */
+  private gpu: { vao: WebGLVertexArrayObject; vertices: WebGLBuffer; pixelsAlong: WebGLBuffer; indices: WebGLBuffer } | null = null;
   private ribbon: Ribbon | null = null;
   /** Whether the ribbon has changed since it was last put on the GPU. */
   private stale = false;
@@ -298,8 +299,10 @@ export class WayAloftLayer implements CustomLayerInterface {
   private failed = false;
   /** Where the way's points stood on screen last frame, CSS px, null behind the eye: for the test hook. */
   private lastScreen: ([number, number] | null)[] | null = null;
-  /** Each vertex's pixels along this frame, put on the GPU every frame. */
-  private px: Float32Array = new Float32Array(0);
+  /** Each vertex's pixels along the line on screen, put on the GPU when the camera has moved. */
+  private pixelsAlong: Float32Array = new Float32Array(0);
+  /** The matrix the pixels along were last counted for: unchanged, the buffer stands. */
+  private countedFor: number[] | null = null;
   /** How many frames it has drawn the way in, and the way it was last given: read by the smoke check. */
   drawnFrames = 0;
   way: WayAloft | null = null;
@@ -336,16 +339,16 @@ export class WayAloftLayer implements CustomLayerInterface {
    */
   screenPoints(step = 24): { x: number; y: number; part: Part }[] {
     const screen = this.lastScreen;
-    const ribbon = this.ribbon;
+    const current = this.ribbon;
     const canvas = this.map?.getCanvas();
-    if (!screen || !ribbon || !canvas || screen.length !== ribbon.points.length) return [];
+    if (!screen || !current || !canvas || screen.length !== current.points.length) return [];
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
     const out: { x: number; y: number; part: Part }[] = [];
     const add = (x: number, y: number, part: Part) => x >= 0 && y >= 0 && x <= w && y <= h && out.push({ x, y, part });
     screen.forEach((s, k) => {
       if (!s) return;
-      const { part } = ribbon.points[k];
-      const before = k > 0 && ribbon.points[k - 1].part === part ? screen[k - 1] : null;
+      const { part } = current.points[k];
+      const before = k > 0 && current.points[k - 1].part === part ? screen[k - 1] : null;
       if (before) {
         const n = Math.min(400, Math.floor(Math.hypot(s[0] - before[0], s[1] - before[1]) / step));
         for (let i = 1; i <= n; i++) add(before[0] + ((s[0] - before[0]) * i) / (n + 1), before[1] + ((s[1] - before[1]) * i) / (n + 1), part);
@@ -367,7 +370,7 @@ export class WayAloftLayer implements CustomLayerInterface {
     if (this.gpu) {
       gl.deleteVertexArray(this.gpu.vao);
       gl.deleteBuffer(this.gpu.vertices);
-      gl.deleteBuffer(this.gpu.px);
+      gl.deleteBuffer(this.gpu.pixelsAlong);
       gl.deleteBuffer(this.gpu.indices);
     }
     this.program = null;
@@ -383,7 +386,7 @@ export class WayAloftLayer implements CustomLayerInterface {
     if (this.gpu) return this.gpu;
     const vao = gl.createVertexArray()!;
     const vertices = gl.createBuffer()!;
-    const px = gl.createBuffer()!;
+    const pixelsAlong = gl.createBuffer()!;
     const indices = gl.createBuffer()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -401,21 +404,23 @@ export class WayAloftLayer implements CustomLayerInterface {
       gl.vertexAttribPointer(at, size, gl.FLOAT, false, STRIDE * 4, offset * 4);
       offset += size;
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, px);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pixelsAlong);
     const at = gl.getAttribLocation(program, "a_px");
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, 1, gl.FLOAT, false, 4, 0);
     gl.bindVertexArray(null);
-    this.gpu = { vao, vertices, px, indices };
+    this.gpu = { vao, vertices, pixelsAlong, indices };
     return this.gpu;
   }
 
   render(gl: WebGL2RenderingContext | WebGLRenderingContext, args: CustomRenderMethodInput): void {
-    this.lastScreen = null;
-    const { ribbon, program, uniforms: u, map } = this;
-    if (this.failed || !ribbon || !program || !u || !map || this.opacity <= 0 || !("createVertexArray" in gl)) return;
+    const { ribbon: current, program, uniforms: u, map } = this;
+    if (this.failed || !current || !program || !u || !map || this.opacity <= 0 || !("createVertexArray" in gl)) {
+      this.lastScreen = null;
+      return;
+    }
     try {
-      this.draw(gl, args, ribbon, program, u, map);
+      this.draw(gl, args, current, program, u, map);
     } catch (error) {
       // Inside MapLibre's frame: a throw would stop the whole map drawing. The line is not worth that: it goes.
       this.failed = true;
@@ -424,34 +429,40 @@ export class WayAloftLayer implements CustomLayerInterface {
     }
   }
 
-  private draw(gl: WebGL2RenderingContext, args: CustomRenderMethodInput, ribbon: Ribbon, program: WebGLProgram, u: NonNullable<WayAloftLayer["uniforms"]>, map: MapLibreMap): void {
+  private draw(gl: WebGL2RenderingContext, args: CustomRenderMethodInput, current: Ribbon, program: WebGLProgram, u: NonNullable<WayAloftLayer["uniforms"]>, map: MapLibreMap): void {
     const gpu = this.vertexArray(gl, program);
     gl.bindVertexArray(gpu.vao);
     if (this.stale) {
       gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vertices);
-      gl.bufferData(gl.ARRAY_BUFFER, ribbon.vertices, gl.DYNAMIC_DRAW);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ribbon.indices, gl.DYNAMIC_DRAW);
-      this.px = new Float32Array(ribbon.points.length * 2);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.px);
-      gl.bufferData(gl.ARRAY_BUFFER, this.px.byteLength, gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, current.vertices, gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, current.indices, gl.DYNAMIC_DRAW);
+      this.pixelsAlong = new Float32Array(current.points.length * 2);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.pixelsAlong);
+      gl.bufferData(gl.ARRAY_BUFFER, this.pixelsAlong.byteLength, gl.DYNAMIC_DRAW);
+      this.countedFor = null;
       this.stale = false;
     }
     // Metres from the anchor to the map's clip space, composed in doubles, then handed to the GPU.
-    const { anchor, metre } = ribbon;
+    const { anchor, metre } = current;
     const clip = multiply(args.defaultProjectionData.mainMatrix as ArrayLike<number>, [metre, 0, 0, 0, 0, metre, 0, 0, 0, 0, metre, 0, anchor[0], anchor[1], anchor[2], 1]);
-    // The pixels along the line on screen at each point, for the dashes: a few hundred points, once a frame.
+    // The pixels along the line on screen at each point, for the dashes: a few hundred points, counted again only
+    // when the camera has moved (in a 3D camera it follows the aircraft, so most frames; on a held frame, none).
     const canvas = map.getCanvas();
-    const { screen, along } = screenAlong(clip, ribbon.points, canvas.clientWidth, canvas.clientHeight);
-    this.lastScreen = screen;
-    for (let k = 0; k < along.length; k++) this.px[2 * k] = this.px[2 * k + 1] = along[k];
-    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.px);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.px);
+    const counted = this.countedFor;
+    if (!counted || !this.lastScreen || clip.some((v, i) => v !== counted[i])) {
+      const { screen, along } = screenAlong(clip, current.points, canvas.clientWidth, canvas.clientHeight);
+      this.lastScreen = screen;
+      this.countedFor = clip;
+      for (let k = 0; k < along.length; k++) this.pixelsAlong[2 * k] = this.pixelsAlong[2 * k + 1] = along[k];
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.pixelsAlong);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.pixelsAlong);
+    }
     const ratio = map.getPixelRatio();
     const half = PARTS.map((p) => (WIDTHS[p].line / 2 + WIDTHS[p].halo) * ratio);
     gl.useProgram(program);
     gl.uniformMatrix4fv(u.matrix, false, new Float32Array(clip));
     gl.uniform2f(u.viewport, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.uniform3fv(u.half, half);
+    gl.uniform1fv(u.half, half);
     gl.uniform3fv(u.inner, PARTS.map((p) => WIDTHS[p].line / 2 / (WIDTHS[p].line / 2 + WIDTHS[p].halo)));
     gl.uniform3fv(u.colour, this.colours.parts.flatMap(([r, g, b]) => [r, g, b]));
     gl.uniform3fv(u.alpha, PARTS.map((p) => ALPHA[p] * this.opacity));
@@ -465,7 +476,7 @@ export class WayAloftLayer implements CustomLayerInterface {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.STENCIL_TEST);
-    gl.drawElements(gl.TRIANGLES, ribbon.indices.length, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, current.indices.length, gl.UNSIGNED_SHORT, 0);
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     this.drawnFrames++;
