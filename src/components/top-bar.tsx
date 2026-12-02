@@ -96,7 +96,7 @@ export function ShowPanel({ sheet }: { sheet: SheetControl }) {
 export function Credits({ radar, onMap }: { radar: RadarControl; onMap: boolean }) {
   return (
     <div className="credits">
-      {onMap && radar.on && radar.status !== "unavailable" && (
+      {onMap && radar.shown && (
         <p data-radar-credit className="whitespace-nowrap rounded bg-surface px-1.5 text-[10px] leading-3 text-label">
           {radar.age ? `Radar · ${radar.age} · ` : "Loading radar · "}
           <a href={RADAR_CREDIT.href} target="_blank" rel="noopener" className="relative underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']">
