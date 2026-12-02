@@ -543,8 +543,14 @@ const RELIEF_LEVEL_STEPS = 20;
 /** The level look's share of the relief's light for a camera tilted `pitchDeg` (hazeStrength's), in RELIEF_LEVEL_STEPS even steps. */
 export const reliefLevel = (pitchDeg: number): number => Math.round(hazeStrength(pitchDeg) * RELIEF_LEVEL_STEPS) / RELIEF_LEVEL_STEPS;
 
-/** A #rrggbb or rgb(r, g, b) colour's channels. */
-const channels = (colour: string): number[] => (colour.startsWith("#") ? [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) : colour.slice(4, -1).split(",").map(Number));
+/** A #rrggbb or rgb(r, g, b) colour's channels (the palette's relief colours are #rrggbb); anything else throws. */
+function channels(colour: string): number[] {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
+  if (hex) return hex.slice(1).map((c) => parseInt(c, 16));
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(colour);
+  if (rgb) return rgb.slice(1).map(Number);
+  throw new Error(`not a #rrggbb or rgb() colour: ${colour}`);
+}
 
 /** `a` toward `b` by `t`, as an rgb() colour. */
 function mixRgb(a: string, b: string, t: number): string {

@@ -26,6 +26,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/photo/[hex]">) {
   if (redirect) return redirect;
   const read = await photoSource.read(hex);
   if (read.kind === "answer") return Response.json({ photo: read.photo }, { headers: { "Cache-Control": CACHE } });
-  if (read.kind === "busy") return Response.json({ photo: null, unavailable: true }, { headers: { "Cache-Control": NO_STORE, "Retry-After": String(read.retryAfterS) } });
+  if (read.kind === "busy") return Response.json({ photo: null, unavailable: true }, { headers: { "Cache-Control": NO_STORE } });
   return Response.json({ photo: null, unavailable: true }, { headers: { "Cache-Control": UNAVAILABLE_CACHE } });
 }

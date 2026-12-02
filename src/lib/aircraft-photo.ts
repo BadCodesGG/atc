@@ -74,7 +74,7 @@ const positive = (value: unknown): number => (typeof value === "number" && Numbe
  * The photo when it can be shown as the terms require (a photographer to credit, an image and a page on
  * Planespotters' own hosts over https) and has a size; else null.
  */
-function shown(src: unknown, width: unknown, height: unknown, link: unknown, photographer: unknown): AircraftPhoto | null {
+function showablePhoto(src: unknown, width: unknown, height: unknown, link: unknown, photographer: unknown): AircraftPhoto | null {
   const name = typeof photographer === "string" ? photographer.trim() : "";
   const page = onHost(link, isPage);
   const image = onHost(src, isImage);
@@ -91,7 +91,7 @@ export function parsePhoto(json: unknown): AircraftPhoto | null {
   const image = [photo.thumbnail_large, photo.thumbnail].find((t) => isRecord(t) && onHost(t.src, isImage));
   if (!isRecord(image)) return null;
   const size = isRecord(image.size) ? image.size : {};
-  return shown(image.src, size.width, size.height, photo.link, photo.photographer);
+  return showablePhoto(image.src, size.width, size.height, photo.link, photo.photographer);
 }
 
 /**
@@ -103,7 +103,7 @@ export function readPhotoAnswer(json: unknown): AircraftPhoto | null {
   if (!isRecord(json) || !("photo" in json) || json.unavailable === true) throw new Error("photo unavailable");
   const p = json.photo;
   if (!isRecord(p)) return null;
-  return shown(p.src, p.width, p.height, p.link, p.photographer);
+  return showablePhoto(p.src, p.width, p.height, p.link, p.photographer);
 }
 
 /**

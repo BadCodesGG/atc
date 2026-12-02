@@ -2,7 +2,7 @@ import { toLocal, turn, wrap360 } from "../geo";
 import type { JourneyStage } from "../journey-follow";
 import type { CameraMode } from "../scene/cameras";
 import type { Lens } from "./camera";
-import { blendPadding, type EnRouteCamera, type EnRoutePlacement, type EnRouteShot, eyeOf, type Insets, sightPlacement } from "./en-route";
+import { type AircraftPose, blendPadding, type EnRouteCamera, type EnRoutePlacement, type EnRouteShot, eyeOf, type Insets, sightPlacement } from "./en-route";
 import type { Band } from "./handover";
 
 /**
@@ -194,7 +194,7 @@ export interface EnRouteFrame {
  * `aircraft`, when `drawsModel`, or the ground under the eye), and the padding eased from the map's `own` into
  * the band's (`band`, null for none) by the same blend.
  */
-export function enRouteFrame({ flat, framed, blend, aircraft, drawsModel, groundM, lens, own, band }: { flat: EnRoutePlacement; framed: EnRoutePlacement; blend: number; aircraft: { latitude: number; longitude: number; altitudeM: number }; drawsModel: boolean; groundM: number; lens: Lens; own: Insets; band: Insets | null }): EnRouteFrame {
+export function enRouteFrame({ flat, framed, blend, aircraft, drawsModel, groundM, lens, own, band }: { flat: EnRoutePlacement; framed: EnRoutePlacement; blend: number; aircraft: Pick<AircraftPose, "latitude" | "longitude" | "altitudeM">; drawsModel: boolean; groundM: number; lens: Lens; own: Insets; band: Insets | null }): EnRouteFrame {
   const eased = blendPlacement(flat, framed, blend);
   const eye = eyeOf(eased);
   const overGround = eye.altitudeM - groundM;

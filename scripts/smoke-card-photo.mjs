@@ -1,7 +1,7 @@
 /**
  * Smoke checks for what the card says the aircraft is (ticket criterion m), on the frozen fixture with
- * our photo route (/api/photo/<hex>, which reads Planespotters' API on the server) answered by a stub: the photo at the top of the card, credited and linked as the
- * terms ask, one request per pick; the type on its own bold line under it, and in the title row at
+ * our photo route (/api/photo/<hex>, which reads Planespotters' API on the server) answered by a stub:
+ * the photo at the top of the card, credited and linked as the terms ask, one request per pick; the type on its own bold line under it, and in the title row at
  * Tucked; no photo, or one that will not load, leaves no box; a photo that arrives late moves none of the
  * card's controls; and a followed flight's card does the same. At a phone width and a desktop one. On
  * their own, against a server already running:
