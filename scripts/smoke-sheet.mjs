@@ -504,11 +504,14 @@ export async function sheetChecks({ browser, base, check, only }) {
       await press(map.page, `${CARD} [data-follow]`);
       await map.page.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 30_000 });
       const id = await map.page.evaluate(`${GLOBE}.screenPoints().find((d) => d.id !== ${JSON.stringify(HEX)})?.id`);
-      await map.page.evaluate(`(${GLOBE}.select(${JSON.stringify(id)}), 0)`);
-      await waitForTruthy(map.page, `${GLOBE}.selectedId === ${JSON.stringify(id)}`, 5_000);
+      // Tucked first, then the pick and the tap back to back: the tap comes before the map's next draw tells the page of the pick, and still lets it go.
       await sheetTo(map.page, "tucked");
+      await map.page.evaluate(`(${GLOBE}.select(${JSON.stringify(id)}), 0)`);
       await map.page.touchscreen.tap(60, 160);
-      check("sheet: a tap on empty map lets go of another flight picked during a Journey, and keeps the Journey", (await waitForTruthy(map.page, `${GLOBE}.selectedId === null`, 10_000).then(() => true, () => false)) && (await map.page.locator("section[aria-label^='Followed flight']").count()) === 1, `${id}`);
+      const letGo = await waitForTruthy(map.page, `${GLOBE}.selectedId === null`, 10_000).then(() => true, () => false);
+      const journeys = await map.page.locator("section[aria-label^='Followed flight']").count();
+      const near = await map.page.evaluate(`${GLOBE}.screenPoints().filter((d) => Math.hypot(d.x - 60, d.y - 160) < 60).map((d) => [d.id, Math.round(d.x), Math.round(d.y)])`);
+      check("sheet: a tap on empty map lets go of another flight picked during a Journey, and keeps the Journey", letGo && journeys === 1, JSON.stringify({ id, letGo, selected: await map.page.evaluate(`${GLOBE}.selectedId`), journeys, height: await heightOf(map.page), near }));
       await map.close();
     },
   };
