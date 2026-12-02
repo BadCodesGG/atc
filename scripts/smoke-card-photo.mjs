@@ -232,9 +232,10 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
   {
     const at = "card photo 390x844 en route";
     const t0 = Date.now() / 1000;
-    // The picture is asked for at the pick and comes five seconds later: after Follow, on the En-route card.
+    // The picture is asked for at the pick and comes ten seconds later: after Follow, on the En-route card (five was
+    // too few on a busy machine, where Follow and the Sheet's raise took longer than that).
     const { page, asked } = await opened(browser, `${base}/?fixture=1&fps=hold&photos=1#map=7/33.6/-84.4`, [390, 844], {
-      delay: 2 * LATE_MS,
+      delay: 4 * LATE_MS,
       setup: async (p) => {
         await flatTerrain(p);
         await p.route(`**/api/hex/${EN_ROUTE_HEX}`, (route) => {
