@@ -173,8 +173,8 @@ export function shareableMap<T extends { lat: number; lng: number }>(map: T | nu
  */
 export function shareNoteFor(here: Position | null, flight: (Position & { altitudeFt: number | null; onGround?: boolean }) | null): string | null {
   if (!here) return null;
-  const low = flight ? overhead(here, [flight], DEFAULT_RADIUS_MI).some(hintsAtArea) : false;
-  return low ? "Your location is not in the link, but a flight near you hints at your area." : "Your location is not in the link.";
+  const near = flight ? overhead(here, [flight], DEFAULT_RADIUS_MI).some(hintsAtArea) : false;
+  return near ? "Your location is not in the link, but a flight near you hints at your area." : "Your location is not in the link.";
 }
 
 /** The keys a position could be written under in an address or a share link; none may be written. */
