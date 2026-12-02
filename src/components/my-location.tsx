@@ -255,7 +255,7 @@ export function OverheadContent({ state, list, nearest, hidden, airport, radius,
     return (
       <>
         <p data-location-denied className={MSG}>
-          To allow it, tap or click the icon at the left of the address bar (often a lock) and turn on Location for this site, or allow it in your browser&apos;s site settings. Or search for an airport near you. ATC never saves or shares where you are.
+          To allow it, turn on Location for this site from the lock icon in the address bar or your browser&apos;s site settings, or search for an airport near you. ATC never saves or shares where you are.
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={onSearch} className={`${MAIN} min-h-[48px] flex-1`}>

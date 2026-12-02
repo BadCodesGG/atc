@@ -57,10 +57,8 @@ export function useSheet(): SheetControl {
   const backRef = useRef(0);
   /**
    * What the actions read: the state as last rendered, and what an action has set since, ahead of the render it asked
-   * for. Two writers, on purpose: an action writes what it set at once, so the next action in the same task (a pick's
-   * close then its height) reads it, and the layout effect writes the render, which also carries what no action sets
-   * (`docked` from the media query, a height lowered by Back through pageLayers). Each action that sets height or
-   * over writes it here too, so the effect only ever confirms them.
+   * for. Two writers on purpose: the actions (standAt, close, open, settle) so the next action in the same task reads
+   * them, and the render, for what no action sets (`docked`, a height Back lowers through pageLayers).
    */
   const atRef = useRef({ docked, height, over });
   useLayoutEffect(() => {
