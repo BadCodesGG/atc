@@ -37,6 +37,7 @@ export class PageLayers {
   private cardShown: CardLayer = { card: false, link: false };
   private closeOver: Close | null = null;
   private closeCard: Act = nothing;
+  private closeOverhead: Act = nothing;
   private lower: Act = nothing;
   private camera: Camera | null = null;
   private started = false;
@@ -87,6 +88,12 @@ export class PageLayers {
     this.change({});
   }
 
+  /** Whether Overhead is open, and how to close it. */
+  setOverhead(open: boolean, close: Act): void {
+    this.closeOverhead = close;
+    this.change({ overhead: open });
+  }
+
   /** The Sheet's own height, and how to lower it to Tucked. Docked it has none: Tucked, with nothing to close. */
   setHeight(height: Height, lower: Act): void {
     this.lower = lower;
@@ -127,6 +134,7 @@ export class PageLayers {
       this.cardShown = { card: to.card, link: to.link };
       this.closeCard();
     }
+    if (from.overhead && !to.overhead) this.closeOverhead();
     if (from.height !== "tucked" && to.height === "tucked") this.lower();
     this.settleSoon();
   }

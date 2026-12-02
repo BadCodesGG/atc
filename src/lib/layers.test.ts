@@ -134,3 +134,20 @@ describe("the depth kept in a history entry's state", () => {
     for (const bad of ["2", -1, 1.5, Number.NaN]) expect(stamp.read({ ...NEXT, atcLayers: bad })).toBeNull();
   });
 });
+
+describe("Overhead", () => {
+  const OVER: Layers = { ...BASE, height: "half", overhead: true };
+  it("is one layer over the height and under a card picked from it, with one entry", () => {
+    expect(layersOf({ ...OVER, card: true, over: "menu" })).toEqual(["height", "overhead", "card", "menu"]);
+    expect(depthOf(OVER) - depthOf(ONE)).toBe(1);
+    expect(depthOf({ ...BASE, overhead: true })).toBe(1);
+  });
+  it("Back closes a card picked from it first, then Overhead, then the height", () => {
+    const picked = withPick(OVER);
+    expect(picked.overhead).toBe(true);
+    const a = arrive(picked, depthOf(picked) - 1);
+    expect(a).toEqual({ ...OVER, height: picked.height });
+    expect(arrive(a, depthOf(a) - 1)).toEqual({ ...BASE, height: picked.height });
+  });
+  it("Escape closes it as Back would", () => expect(escape(OVER, true)).toEqual({ do: "close", to: ONE }));
+});

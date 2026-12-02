@@ -313,3 +313,35 @@ describe("the page gone", () => {
     expect(browser.traversed).toEqual([AT]);
   });
 });
+
+describe("Overhead", () => {
+  it("has one entry, which Back and Escape close, and is gone back over when closed by its own control", async () => {
+    for (const how of ["Back", "Escape", "own"]) {
+      const { browser, layers, key } = await page();
+      const closed: string[] = [];
+      layers.setOverhead(true, () => void closed.push("overhead"));
+      await settled(browser);
+      expect([browser.index, layers.layers.overhead]).toEqual([1, true]);
+      if (how === "Back") browser.press(-1);
+      else if (how === "Escape") key("Escape");
+      else layers.setOverhead(false, () => {});
+      await settled(browser);
+      expect([closed, browser.index, browser.left, layers.layers.overhead]).toEqual([how === "own" ? [] : ["overhead"], 0, false, false]);
+    }
+  });
+  it("stays under a card picked from it, which Back closes first", async () => {
+    const { browser, layers } = await page();
+    const closed: string[] = [];
+    layers.setOverhead(true, () => void closed.push("overhead"));
+    await settled(browser);
+    layers.setCard(PICK, () => void closed.push("card"));
+    await settled(browser);
+    expect(browser.index).toBe(2);
+    browser.press(-1);
+    await settled(browser);
+    expect([closed, layers.layers.overhead]).toEqual([["card"], true]);
+    browser.press(-1);
+    await settled(browser);
+    expect([closed, browser.index, browser.left]).toEqual([["card", "overhead"], 0, false]);
+  });
+});
