@@ -854,21 +854,24 @@ try {
     await page.close();
   }
 
-  // Aircraft photos (Planespotters) on the flight card. The API is answered here by a stub, so the
-  // checks do not depend on a third party; what they check is how the page uses what it is given.
+  // Aircraft photos (Planespotters) on the flight card. The page asks our own route (/api/photo/<hex>, which reads
+  // the API on the server); it is answered here by a stub, so the checks do not depend on a third party; what they
+  // check is how the page uses what it is given.
   {
-    const API = "https://api.planespotters.net/pub/photos/hex/";
+    const API = "/api/photo/";
     const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
     const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
+    // The route's answer: the first photo's five fields, or none.
     const stub = (page, photos) =>
-      page.route(`${API}*`, (route) =>
-        route.fulfill({ json: { photos }, headers: { "access-control-allow-origin": "*" } }),
-      );
+      page.route(`**${API}*`, (route) => {
+        const p = photos[0];
+        return route.fulfill({ json: { photo: p ? { src: p.thumbnail_large.src, width: p.thumbnail_large.size.width, height: p.thumbnail_large.size.height, link: p.link, photographer: p.photographer } : null } });
+      });
     const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
     const asked = [];
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on("request", (r) => {
-      if (r.url().startsWith(API)) asked.push(r.url());
+      if (new URL(r.url()).pathname.startsWith(API) || r.url().includes("api.planespotters.net")) asked.push(r.url());
     });
     await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
     await stub(page, [{ id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" }]);
@@ -894,10 +897,10 @@ try {
     const link = figure.locator("a").first();
     check("the picture links to the photo's page as given, without nofollow", (await link.getAttribute("href")) === LINK && !((await link.getAttribute("rel")) ?? "").includes("nofollow"));
     check("the picture is the CDN's URL as given, and the photographer is credited in text beside it", (await figure.locator("img").getAttribute("src")) === PIC && (await figure.locator("figcaption").innerText()).includes("Test Photographer"));
-    check("the photo is asked for by hex, once", asked.length === 1 && /\/hex\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
+    check("the photo is asked for by hex, once", asked.length === 1 && /\/api\/photo\/[0-9a-f]{6}$/.test(asked[0]), asked.join(" "));
 
     // No photo: no figure, and no gap where one would go.
-    await page.unroute(`${API}*`);
+    await page.unroute(`**${API}*`);
     await stub(page, []);
     const before = await card.boundingBox();
     await page.goto(`${BASE}/?fixture=1&photos=1`);

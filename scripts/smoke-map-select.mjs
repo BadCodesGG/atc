@@ -24,7 +24,8 @@ const SIZES = [
   [390, 844],
   [800, 494],
 ];
-const API = "https://api.planespotters.net/pub/photos/hex/";
+/** Our photo route (/api/photo/<hex>), which the page asks for the card's photo: answered by a stub here. */
+const API = "/api/photo/";
 const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
 const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
@@ -61,9 +62,7 @@ async function aircraftAt(page) {
 async function opened(browser, url, size, setup = async () => {}) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
   await setup(page);
-  await page.route(`${API}*`, (route) =>
-    route.fulfill({ json: { photos: [{ id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" }] }, headers: { "access-control-allow-origin": "*" } }),
-  );
+  await page.route(`**${API}*`, (route) => route.fulfill({ json: { photo: { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" } } }));
   await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
   await page.goto(url);
   await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
