@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { Alert } from "@/lib/alerts";
 import { currentFeedStatus, type FeedChannel, liveDot, type LiveState, watchFeed } from "@/lib/feed-health";
 import { dismissed, type Notice, shownNotice, stillGone } from "@/lib/notices";
@@ -45,6 +45,7 @@ export function useNotices({ alerts, channel, replaying, camera, traffic, radar 
 /** The one strip under the top bar: the most urgent notice the reader has not dismissed, read out as it changes. */
 export function NoticeStrip({ notices }: { notices: readonly Dismissable[] }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const stripRef = useRef<HTMLDivElement>(null);
   const kept = stillGone(notices, gone);
   if (kept !== gone) setGone(kept);
   const notice = shownNotice(notices, kept) as Dismissable | null;
@@ -53,11 +54,11 @@ export function NoticeStrip({ notices }: { notices: readonly Dismissable[] }) {
     if (notice.letGo) notice.letGo();
     const now = notice.letGo ? kept : dismissed(notices, kept, notice);
     setGone(now);
-    // The last one takes the button that has the focus with it.
-    if (!shownNotice(notices.filter((n) => n !== notice), now)) document.querySelector<HTMLElement>("[data-open-menu]")?.focus({ preventScroll: true });
+    // The last one takes the button that has the focus with it: the focus goes to the menu's, in the same top bar.
+    if (!shownNotice(notices.filter((other) => other !== notice), now)) stripRef.current?.closest("[data-top-chrome]")?.querySelector<HTMLElement>("[data-open-menu]")?.focus({ preventScroll: true });
   };
   return (
-    <div role="status">
+    <div ref={stripRef} role="status">
       {notice && (
         <div data-notice={notice.kind} className={`mt-2 flex items-center gap-1 rounded-2xl pl-4 pr-1 shadow-[0_0_0_1px_var(--color-hairline)] ${notice.kind === "emergency" ? "bg-[#a3201c] text-white" : "bg-surface text-ink"}`}>
           <p data-en-route-notice={notice.kind === "camera" || undefined} className="min-w-0 flex-1 py-3 text-sm leading-[1.35]">

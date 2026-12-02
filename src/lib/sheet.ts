@@ -62,8 +62,14 @@ export function atListTop(height: Height, scrollTop: number, down: number): bool
   return height !== "full" || (scrollTop <= 0 && down > 0);
 }
 
+/** What a tap on empty map may let go of: whether a flight is picked, and whether it is the followed one. */
+export interface TapFlight {
+  picked: boolean;
+  following: boolean;
+}
+
 /** A tap on empty map: a raised Sheet tucks; a Tucked one lets the picked flight go, unless it is followed. */
-export function afterMapTap(height: Height, flight: { picked: boolean; following: boolean }): { height: Height; deselect: boolean } {
+export function afterMapTap(height: Height, flight: TapFlight): { height: Height; deselect: boolean } {
   return { height: "tucked", deselect: height === "tucked" && flight.picked && !flight.following };
 }
 
@@ -78,6 +84,12 @@ export const PICKED: Height = "half";
 /** An En-route camera picked: a 3D one tucks the Sheet. */
 export function tuckFor3D(height: Height, camera: EnRouteCamera): Height {
   return camera === "map" ? height : "tucked";
+}
+
+/** A screen's size in CSS pixels. */
+export interface Screen {
+  width: number;
+  height: number;
 }
 
 interface Box {
@@ -102,13 +114,13 @@ export interface SheetFrame {
 }
 
 /** What the Sheet covers of a screen; null while it is hidden. */
-export function covered(frame: SheetFrame, screen: { width: number; height: number }): Box | null {
+export function covered(frame: SheetFrame, screen: Screen): Box | null {
   if (frame.docked) return frame.hidden ? null : { left: frame.left, top: 0, right: screen.width, bottom: screen.height };
   return { left: 0, top: screen.height - frame.measures[frame.height], right: screen.width, bottom: screen.height };
 }
 
 /** The strip of map the Sheet leaves: between the top bar and the Sheet at the bottom of a phone (at Full, which covers the view, the strip Half leaves), and beside the docked panel. */
-export function freeStrip(frame: SheetFrame, screen: { width: number; height: number }): Box {
+export function freeStrip(frame: SheetFrame, screen: Screen): Box {
   const over = covered(frame.height === "full" ? { ...frame, height: "half" } : frame, screen);
   const strip = { left: 0, top: frame.top, right: screen.width, bottom: screen.height };
   if (!over) return strip;
