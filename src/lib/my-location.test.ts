@@ -19,6 +19,8 @@ import {
   nearestKnown,
   overhead,
   RADII_MI,
+  shareableMap,
+  shareNoteFor,
   stripPosition,
   widerRadius,
   widerThanCircle,
@@ -212,5 +214,40 @@ describe("privacy: the written address and share link never hold the coordinates
     const link = stripPosition(shareLink("https://atc.example/", view({ map: earlier })).href, HERE);
     expect(link).toContain("40.64");
     expect(leaks(link)).toEqual([]);
+  });
+
+  // About 39 miles north of the position: too far for holdsPosition (a kilometre), near enough to give the area away.
+  const nearby: MapHash = { zoom: 9, lat: 34.2, lng: -84.4, bearing: 0, pitch: 0 };
+  it("shareableMap drops a view within Overhead's widest circle of the last position, as the address writer does", () => {
+    expect(shareableMap(nearby, HERE)).toBeNull();
+    expect(shareableMap(near, HERE)).toBeNull();
+    const earlier: MapHash = { zoom: 7, lat: 40.64, lng: -73.78, bearing: 0, pitch: 0 };
+    expect(shareableMap(earlier, HERE)).toBe(earlier);
+    expect(shareableMap(nearby, null)).toBe(nearby);
+    expect(shareableMap(null, HERE)).toBeNull();
+  });
+  it("a share link made after a fix carries no map view near the reader, though stripPosition alone would keep it", () => {
+    const unguarded = stripPosition(shareLink("https://atc.example/", view({ map: nearby })).href, HERE);
+    expect(unguarded).toContain("#map=");
+    const link = stripPosition(shareLink("https://atc.example/", view({ flight: "DAL1947", map: shareableMap(nearby, HERE) })).href, HERE);
+    expect(link).not.toContain("#map=");
+    expect(link).not.toContain("34.2");
+    expect(link).toContain("flight=DAL1947");
+  });
+});
+
+describe("shareNoteFor: what the share panel says once a position has been read", () => {
+  const flight = (miles: number, altitudeFt: number | null, onGround = false) => ({ latitude: HERE.latitude + miles / 69.1, longitude: HERE.longitude, altitudeFt, onGround });
+  it("says nothing before a position has been read", () => {
+    expect(shareNoteFor(null, flight(3, 3500))).toBeNull();
+  });
+  it("says the link leaves the position out, with or without a flight in it", () => {
+    expect(shareNoteFor(HERE, null)).toBe("Your location is not in the link.");
+    expect(shareNoteFor(HERE, flight(3, 31_000))).toBe("Your location is not in the link.");
+    expect(shareNoteFor(HERE, flight(30, 3500))).toBe("Your location is not in the link.");
+    expect(shareNoteFor(HERE, flight(3, 0, true))).toBe("Your location is not in the link.");
+  });
+  it("warns when the flight in the link is low over the reader where it is now", () => {
+    expect(shareNoteFor(HERE, flight(3, 3500))).toBe("Your location is not in the link, but a flight low over you hints at your area.");
   });
 });

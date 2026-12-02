@@ -65,9 +65,13 @@ describe("parseRadarIndex", () => {
 });
 
 describe("nextRadarRead", () => {
-  it("reads again in five minutes once there is a frame, and in thirty seconds while there is none", () => {
-    expect(nextRadarRead(true)).toBe(300_000);
-    expect(nextRadarRead(false)).toBe(30_000);
+  it("reads again in five minutes once there is a frame, whatever failed before", () => {
+    expect(nextRadarRead(true, 0)).toBe(300_000);
+    expect(nextRadarRead(true, 4)).toBe(300_000);
+  });
+  it("while the service is down, the app retries on its own, backing off from thirty seconds to a five-minute ceiling", () => {
+    expect([1, 2, 3, 4, 5, 6, 20].map((n) => nextRadarRead(false, n))).toEqual([30_000, 60_000, 120_000, 240_000, 300_000, 300_000, 300_000]);
+    expect(nextRadarRead(false, 0)).toBe(30_000);
   });
 });
 
