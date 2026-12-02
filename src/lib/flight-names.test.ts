@@ -36,6 +36,11 @@ describe("typeName", () => {
     expect(typeName("C17")).toBe("Boeing C-17 Globemaster III");
     expect(typeName("K35R")).toBe("Boeing KC-135 Stratotanker");
   });
+
+  it("names a designator that covers several models by their family, not by one of them", () => {
+    expect(typeName("CL60")).toBe("Bombardier Challenger 600 series");
+    expect(typeName("E545")).toBe("Embraer Legacy 450 or Praetor 500");
+  });
 });
 
 describe("aircraftLabel", () => {
