@@ -231,28 +231,17 @@ export function FlightCard({ card, procedure = null, here, status, following, on
     journey?.arrival ? ["ETA", journey.arrival] : ["Heading", card.heading],
     ["Altitude", card.altitude],
   ];
-  // The tail number ends the operator line, where a tracker's reader looks for who and what it is.
-  const tail = card.registration ? (card.operator ? `· ${card.registration}` : card.registration) : "";
+  // Tucked, the title row says what the aircraft is; higher, the card's top does, under its photo.
+  const tucked = height === "tucked" && !docked;
   return (
     <section data-flight-card aria-label={`Selected flight ${card.callsign}`} className={PANE}>
-      <SheetHead
-        title={card.callsign}
-        sub={
-          (card.operator || tail) && (
-            <>
-              {card.operator}
-              {card.operator && tail && " "}
-              {/* In one piece, so the tail number is never split from its separator. */}
-              {tail && <span className="whitespace-nowrap">{tail}</span>}
-            </>
-          )
-        }
-        onClose={following ? undefined : onClose}
-      >
+      <SheetHead title={card.callsign} sub={tucked ? <span data-aircraft-sub>{card.aircraft}</span> : null} onClose={following ? undefined : onClose}>
         {following && height === "tucked" && !docked && <CamerasButton onPress={() => settle("half")} />}
         <FollowButton following={following} unavailable={unavailable} onFollow={onFollow} />
       </SheetHead>
       <SheetBody>
+        <CardPhoto key={card.id} hex={card.id} />
+        <AircraftLines aircraft={card.aircraft} airline={card.airline} registration={card.registration ?? null} />
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className={`${BADGE} ${STATE_BADGE[card.state]}`}>{phase ?? STATE_LABEL[card.state]}</span>
           {headline && <span className="text-base font-semibold">{headline}</span>}
@@ -289,9 +278,19 @@ export function FlightCard({ card, procedure = null, here, status, following, on
         )}
         {journey?.endLine && <p className={END_LINE}>{journey.endLine}</p>}
         <Delays here={here} status={status} direction={direction} far={far?.country === "US" ? far.code : null} />
-        <CardPhoto key={card.id} hex={card.id} />
       </SheetBody>
     </section>
+  );
+}
+
+/** What the aircraft is, on its own bold line, and under it who flies it and its tail number. */
+function AircraftLines({ aircraft, airline, registration }: { aircraft: string; airline: string | null; registration: string | null }) {
+  const who = [airline, registration].filter(Boolean).join(" · ");
+  return (
+    <div data-aircraft className="min-w-0">
+      <p className="text-base font-semibold">{aircraft}</p>
+      {who && <p className="text-sm text-muted">{who}</p>}
+    </div>
   );
 }
 
@@ -303,16 +302,20 @@ export function JourneyCard({ journey, onStop, camera, cameras, onCamera }: { jo
   const { height, docked, settle } = useInSheet();
   const facts: [string, string][] = [["Speed", journey.speed], ["Altitude", journey.altitude], ...(journey.arrival ? [["ETA", journey.arrival] as [string, string]] : [])];
   const flown = journey.share === null ? "" : `${Math.round(Math.max(0, Math.min(1, journey.share)) * 100)}% flown`;
+  // Tucked, the title row leads with what the aircraft is.
+  const tucked = height === "tucked" && !docked;
+  const sub = [tucked ? journey.aircraft : null, journey.from && journey.to ? `${journey.from} to ${journey.to}` : tucked ? null : journey.airline, flown].filter(Boolean).join(", ");
   return (
     <section aria-label={`Followed flight ${journey.callsign}`} className={PANE}>
-      <SheetHead title={journey.callsign} sub={[journey.from && journey.to ? `${journey.from} to ${journey.to}` : journey.operator, flown].filter(Boolean).join(", ")}>
+      <SheetHead title={journey.callsign} sub={sub}>
         {cameras && height === "tucked" && !docked && <CamerasButton onPress={() => settle("half")} />}
         <FollowButton following onFollow={onStop} />
       </SheetHead>
       <SheetBody>
+        <CardPhoto key={journey.hex} hex={journey.hex} />
+        <AircraftLines aircraft={journey.aircraft} airline={journey.airline} registration={null} />
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className={`${BADGE} ${STATE_BADGE[PHASE_STATE[journey.phase]]}`}>{journey.phase}</span>
-          {journey.operator && <span className="text-sm text-muted">{journey.operator}</span>}
         </p>
         <Facts facts={facts} />
         {cameras && <EnRouteSwitch camera={camera} cameras={cameras} onChange={onCamera} />}

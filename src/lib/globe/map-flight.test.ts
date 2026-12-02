@@ -29,6 +29,11 @@ describe("mapFlightCard", () => {
     });
   });
 
+  it("names the aircraft on its own line's terms, and the airline apart", () => {
+    expect(mapFlightCard(flight)).toMatchObject({ aircraft: "Airbus A321", airline: "Delta" });
+    expect(mapFlightCard({ ...flight, typeCode: null }).aircraft).toBe("Type unknown");
+  });
+
   it("colours the badge by the phase, as the journey's card does", () => {
     expect(mapFlightCard({ ...flight, verticalRateFpm: 2000 }).state).toBe("departing");
     expect(mapFlightCard({ ...flight, verticalRateFpm: -2000 }).state).toBe("arriving");
