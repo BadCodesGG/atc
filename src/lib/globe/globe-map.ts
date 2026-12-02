@@ -48,6 +48,7 @@ const ADDRESS_MS = 300;
 const REGION_ZOOM = 5.5;
 /** At most this many region cells are read for one view; a view wider than that shows airports only. */
 const MAX_CELLS = 9;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The widest circle Overhead offers, miles: the feed reads the cells it covers. */
 const WIDEST_MI = Math.max(...RADII_MI);
 /** How often the aircraft and the airport counts are read again while the map is in view. */
@@ -975,11 +976,11 @@ export class GlobeMap {
     this.here = here;
     this.hereRadiusM = radiusM;
     if (!here) {
-      this.hereMarker?.remove();
+      if (!this.hereMarker) return;
+      this.hereMarker.remove();
       this.hereMarker = null;
       this.hereParts = null;
       this.map.off("zoom", this.sizeHere);
-      this.feedNow();
       return;
     }
     if (!this.hereMarker) {
@@ -1027,7 +1028,7 @@ export class GlobeMap {
     if (!this.here) return;
     this.select(null);
     const to = { center: [this.here.longitude, this.here.latitude] as [number, number], zoom: FOUND_ZOOM, bearing: 0, pitch: 0 };
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) this.map.jumpTo(to);
+    if (reducedMotion()) this.map.jumpTo(to);
     else this.map.flyTo({ ...to, duration: 2000 });
   }
 
@@ -1046,7 +1047,7 @@ export class GlobeMap {
         [west, south],
         [east, north],
       ],
-      { padding, maxZoom: FOUND_ZOOM + 1, bearing: 0, pitch: 0, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 },
+      { padding, maxZoom: FOUND_ZOOM + 1, bearing: 0, pitch: 0, duration: reducedMotion() ? 0 : 1200 },
     );
   }
 
@@ -1071,7 +1072,7 @@ export class GlobeMap {
     return this.parkedDriver !== null;
   }
 
-  /** The aircraft the map's feed holds now, where they are (degrees), and whether the filters show each, for the Overhead list. */
+  /** The aircraft as the map draws them now (PLAYBACK_DELAY behind the feed), where they are (degrees), and whether the filters show each, for the Overhead list. */
   aircraftNow(): (TrackedAircraft & Position & { shown: boolean })[] {
     const filtering = filtersActive(this.filters);
     return this.traffic.at(this.trafficTime()).map((a) => {
@@ -1353,7 +1354,8 @@ export class GlobeMap {
     const request = ++this.regionRequest;
     let cells = this.map.getZoom() >= REGION_ZOOM ? cellsCovering(this.visibleBounds()) : [];
     if (cells.length > MAX_CELLS) cells = [];
-    // Overhead's circle, at its widest: its cells are read even where the view does not show them (only cell centres are sent).
+    // Overhead's circle, at its widest: its cells are read even where the view does not show them (only cell centres
+    // are sent). A 50 mile circle spans under one cell, so it adds four cells at most to the view's.
     if (this.here) {
       for (const c of cellsCovering(circleBounds(this.here, WIDEST_MI))) if (!cells.some((d) => d.latitude === c.latitude && d.longitude === c.longitude)) cells.push(c);
     }
