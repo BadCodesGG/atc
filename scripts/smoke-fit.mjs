@@ -133,7 +133,8 @@ export async function fitChecks({ browser, base, check, themes = THEMES }) {
       await sleep(600);
       await judge(airport, "card");
       await press(airport, `${FOLLOW}[data-follow='off']`);
-      await airport.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 30_000 });
+      // In its own airport's Diorama a followed flight keeps its card (the Journey's card is the map's), its Follow on.
+      await airport.locator(`${FOLLOW}[data-follow='on']`).waitFor({ timeout: 30_000 });
       await sleep(600);
       await judge(airport, "following in the Diorama");
     } catch (error) {
