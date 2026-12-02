@@ -29,6 +29,7 @@ import { wideColumnChecks } from "./smoke-wide-column.mjs";
 import { trackerMotionChecks } from "./smoke-tracker-motion.mjs";
 import { sharedTrackerChecks } from "./smoke-shared-tracker.mjs";
 import { enRouteChaseChecks } from "./smoke-en-route-chase.mjs";
+import { resumeFollowChecks } from "./smoke-resume-follow.mjs";
 import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
 import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
@@ -1329,6 +1330,8 @@ try {
 
   // The En-route view: a followed flight in Chase, with terrain and its model, and back to Map with the terrain gone (scripts/smoke-en-route-chase.mjs).
   await enRouteChaseChecks({ browser, base: BASE, check });
+  // The Resume: a flight followed in Chase is followed again after a reload and from a share link; one gone from the feed is said so (scripts/smoke-resume-follow.mjs).
+  await resumeFollowChecks({ browser, base: BASE, check });
 
   // The En-route view's cameras: Chase, Cockpit, Side and Top by button and key, held across reads, and a drag that eases back (scripts/smoke-en-route-cameras.mjs).
   await enRouteCameraChecks({ browser, base: BASE, check });

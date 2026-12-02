@@ -75,7 +75,8 @@ import type { Replay, ReplayRate } from "@/lib/replay";
 import { useSearch } from "./use-search";
 import type { SearchProps } from "./search-box";
 import type { FlightAnswer } from "@/lib/flight-lookup";
-import type { RemoteSummary } from "@/lib/search";
+import { remoteSummary, type RemoteSummary } from "@/lib/search";
+import { asksToFollow, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, withFollow } from "@/lib/follow-link";
 import { type RadarControl, useRadar } from "./use-radar";
 // alerts
 import { inBounds } from "@/lib/alerts";
@@ -129,6 +130,8 @@ const FOLLOW_NEAR_M = 150_000;
  * ms: the fly there, and a few reads of its traffic.
  */
 const FOUND_WAIT_MS = 40_000;
+/** A Resume's flight found on the feed but not followed this long after the search's own wait is said to be gone. */
+const RESUME_GRACE_MS = 2_000;
 /** How soon to look again for a found flight selected on the map but not drawn yet, ms. */
 const FOUND_RETRY_MS = 250;
 /**
@@ -210,6 +213,15 @@ interface World {
   chooseEnRoute: (camera: EnRouteCamera) => void;
   /** The short notice that the 3D view gave way to Map by itself; null with none. */
   enRouteNotice: string | null;
+  /** A Resume (follow-link.ts): the follow the address the page opened on asks for, handed out once; null when there is none or it was taken. */
+  takeResume: () => FollowLink | null;
+  /** The En-route camera a resumed flight is followed in once its Journey starts, with the flight's name and hex; null with none waiting. */
+  resumeCameraRef: RefObject<ResumeCamera | null>;
+  /** The flight a Resume named cannot be followed again: the page says so; gone, the address lets go of the follow (unknown, a reload asks again). */
+  resumeFailed: (name: string, kind: ResumeMiss) => void;
+  /** What the page says of a Resume that could not follow its flight again; null with nothing to say. */
+  resumeNote: string | null;
+  dismissResume: () => void;
 }
 
 let webgl2: boolean | null = null;
@@ -548,6 +560,41 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     },
     [],
   );
+  // resume
+  /** The follow the address the page opened on asks for (follow-link.ts): read once, before anything writes the address. */
+  const resumeRef = useRef<FollowLink | null | undefined>(undefined);
+  const readResume = () => {
+    if (resumeRef.current === undefined) resumeRef.current = readFollow(window.location.href);
+  };
+  const takeResume = () => {
+    readResume();
+    const resume = resumeRef.current ?? null;
+    resumeRef.current = null;
+    return resume;
+  };
+  // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already.
+  useEffect(readResume, []);
+  const resumeCameraRef = useRef<ResumeCamera | null>(null);
+  const [resumeNote, setResumeNote] = useState<string | null>(null);
+  const resumeFailed = (name: string, kind: ResumeMiss) => {
+    setResumeNote(resumeNotice(name, kind));
+    if (kind === "gone") pageAddress().write(withFollow(window.location.href, null));
+  };
+  // The address names the followed flight and its camera while the Journey is on the map (a reload or a fresh open
+  // follows it again: in a Diorama it is on the ground, which the feed's lookup does not find), and lets go of both
+  // once it is not. Written again on an airport switch, which rewrites `flight=`.
+  const followedRef = useRef(false);
+  const followedName = journey?.stage === "map" ? journey.callsign : null;
+  useEffect(() => {
+    if (followedName) {
+      followedRef.current = true;
+      pageAddress().write(withFollow(window.location.href, { flight: followedName, camera: enRoute }));
+    } else if (followedRef.current) {
+      followedRef.current = false;
+      pageAddress().write(withFollow(window.location.href, null));
+    }
+  }, [followedName, enRoute, airport.code]);
+  // /resume
   // /journey
 
   /** A tap on the map, at an aircraft or at none: whether the map selects that (null lets go). Read by the map through a ref, as it is made once. */
@@ -641,7 +688,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       });
       if (named) {
         // A link's flight is selected on the map once the traffic shows it, and taken out of the address so the diorama does not go looking for it too.
-        const wanted = params.get("flight")?.trim();
+        const wanted = asksToFollow(params) ? null : params.get("flight")?.trim();
         if (wanted) {
           globe.selectCallsign(wanted);
           pageAddress().drop("flight");
@@ -744,7 +791,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     setSwitched(true);
   };
 
-  const world: World = { mapStart, mapFailed, addMapRoutes, quality, globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, mapLinked, globeReady, sheet, enRoute, chooseEnRoute, enRouteNotice };
+  const world: World = { mapStart, mapFailed, addMapRoutes, quality, globeRef, leadRef, mapRef, setLead, onMap, source, sky, journeyRef, journey, journeyHexRef, startJourney, stopJourney, journeyToMap, journeyLanded, showMap: setOnMap, radar, alerts, mapFlight, mapLinked, globeReady, sheet, enRoute, chooseEnRoute, enRouteNotice, takeResume, resumeCameraRef, resumeFailed, resumeNote, dismissResume: () => setResumeNote(null) };
   return (
     <main data-theme={theme} data-on-map={onMap || undefined} className="@container/page relative h-dvh w-full overflow-clip bg-paper font-sans text-ink">
       {/* The world map, under the diorama; shown once the page knows which of the two leads. MapLibre's
@@ -960,6 +1007,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // share
   /** The flight a share link names, by its hex and the name the link carries: the map's selection where the map leads, else the Diorama's card. */
   const sharedFlight = (): { id: string; name: string } | null => {
+    // A followed flight is shared followed, with its camera (follow-link.ts).
+    if (journey) return { id: journey.hex, name: journey.callsign };
     if (onMap) return mapFlight ? { id: mapFlight.id, name: mapFlight.callsign ?? mapFlight.id.toUpperCase() } : null;
     return chrome.card?.callsign ? { id: chrome.card.id, name: chrome.card.callsign } : null;
   };
@@ -973,7 +1022,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const view = !onMap ? null : frozen ? (flight ? null : parseMapHash(window.location.hash)) : globe ? mapHashOf(globe.addressCamera) : parseMapHash(window.location.hash);
     // Whichever it is, none within Overhead's widest circle of a position read: the rule the address is written by (shareableMap).
     const map = shareableMap(view, lastFixRef.current);
-    const link = shareLink(window.location.href, { airport: airport.code, theme, flight, camera: chrome.camera, filters, map }).href;
+    const link = shareLink(window.location.href, { airport: airport.code, theme, flight, camera: chrome.camera, filters, map, follow: journey?.stage === "map" ? world.enRoute : null }).href;
     return stripPosition(link, lastFixRef.current);
   };
   // /share
@@ -1002,6 +1051,12 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       // The page's diorama is the origin's while the flight is still near it, as it is when a flight climbs out of its own: the map's camera and the diorama's metres then agree.
       if (near) onAirport(origin.code, undefined, "landing");
       world.journeyToMap(globe.view, airportByCode(globe.airportCode) ?? origin, performance.now());
+      // A Resume's flight goes back into the camera it was followed in.
+      const resumed = world.resumeCameraRef.current;
+      if (resumed && (resumed.hex === hex || resumed.name === flight.callsign?.toUpperCase())) {
+        world.resumeCameraRef.current = null;
+        if (resumed.camera !== "map") world.chooseEnRoute(resumed.camera);
+      }
     });
   };
 
@@ -1179,6 +1234,44 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     globe.handBack(scene.currentView);
     refreshRef.current = true;
   };
+  /**
+   * A Resume (follow-link.ts): once the map can take the camera, the flight the address follows is looked up on the
+   * feed and followed again as a flight the search found is (followOnMap), in its camera; gone from the feed, the page
+   * says so and stays where it opened, on the map where the flight last was when the address carries that.
+   */
+  const resumeRef = useRef({ followOnMap, world, airport: airport.code });
+  useEffect(() => {
+    resumeRef.current = { followOnMap, world, airport: airport.code };
+  });
+  /** This Diorama is still the page's: an airport switch (the reader's) makes another, and the Resume is let go. */
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!mapFollows) return;
+    const resume = resumeRef.current.world.takeResume();
+    if (!resume) return;
+    void lookupFollowed(resume.flight).then((found) => {
+      const { followOnMap: follow, world: now, airport: here } = resumeRef.current;
+      // The reader followed another flight, or picked another airport, while the feed was asked: theirs wins.
+      if (!liveRef.current || now.journeyHexRef.current !== null) return;
+      if (found.kind !== "found") return now.resumeFailed(resume.flight, found.kind);
+      const waiting: ResumeCamera = { name: resume.flight, hex: found.flight.hex, camera: resume.camera };
+      now.resumeCameraRef.current = waiting;
+      follow(found.flight, remoteSummary(found.flight, here));
+      // Found, but never drawn on the map for followOnMap to follow (its search lets go after FOUND_WAIT_MS): said as gone.
+      window.setTimeout(() => {
+        const later = resumeRef.current.world;
+        if (later.resumeCameraRef.current !== waiting) return;
+        later.resumeCameraRef.current = null;
+        if (later.journeyHexRef.current === null) later.resumeFailed(resume.flight, "gone");
+      }, FOUND_WAIT_MS + RESUME_GRACE_MS);
+    });
+  }, [mapFollows]);
   // my-location
   /**
    * My location and Overhead (one-sheet grill, PR 2). The position is in memory only, here and in the map. The tap
@@ -2554,7 +2647,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const showing: Showing = sheet.over ?? (overheadOpen && !mapCard ? "overhead" : onMap && journeyPanel && !overheadOpen ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
   const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
   const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
-  const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });
+  const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar, resume: world.resumeNote, dismissResume: world.dismissResume });
   const airportTraffic = { airport, counts: chrome.counts, note: traffic?.notice ?? null, readout, metar, movements: chrome.movements, ops, column, onColumn: setColumn, filtered: filtersActive(filters), onSelect: selectFlight };
   const pane = () => {
     if (sheet.over === "search") return <SearchPane {...searchProps} />;

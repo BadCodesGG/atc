@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Airport } from "@/lib/airports";
 import type { FlightAnswer } from "@/lib/flight-lookup";
+import { isFlightAnswer } from "@/lib/follow-link";
 import { type AirportHit, type FlightHit, type PlaceDoc, type PlaceHit, type RemoteOffer, type RemoteSummary, remoteOffer, remoteSummary, search, type SearchData } from "@/lib/search";
 import { STATE_INK, STATE_LABEL, STATE_SWATCH } from "./chrome";
 import { PANE, SheetBody, SheetHead, useInSheet } from "./sheet";
@@ -45,11 +46,6 @@ interface Section {
 }
 
 const PLACE_TAG = { gate: "Gate", stand: "Stand", runway: "Runway" } as const;
-
-function isFlightAnswer(v: unknown): v is FlightAnswer {
-  const f = v as Partial<FlightAnswer> | null;
-  return typeof f === "object" && f !== null && typeof f.latitude === "number" && typeof f.longitude === "number" && typeof f.altitudeFt === "number";
-}
 
 /** Whether a key press belongs to a field the reader is typing in (the page's own shortcuts leave it alone). */
 export function isTypingTarget(target: EventTarget | null): boolean {
