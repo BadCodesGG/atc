@@ -237,7 +237,7 @@ export class GlobeMap {
   /** The Sheet's box on screen, for keeping the selected aircraft clear of it. */
   private cardRect: (() => DOMRect | null) | null = null;
   /** On a phone, the journey's card and the controls round the foot of the map (null elsewhere): the band between them is where the flight is kept. */
-  private frameBand: (() => { card: DOMRect | null; controls: DOMRect[] } | null) | null = null;
+  private frameBand: (() => DOMRect | null) | null = null;
   /** The padding that puts the map's centre where the diorama draws the point it looks at (setAnchor): the map's own, which a 3D camera eases from. */
   private anchorPadding: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
   /**
@@ -464,8 +464,8 @@ export class GlobeMap {
     this.map.flyTo({ center: [flight.longitude, flight.latitude], zoom: FOUND_ZOOM, bearing: 0, pitch: 45, duration: 2500 });
   }
 
-  /** Where the top bar and the Sheet are on a phone, so the followed aircraft is kept between them; null where the Sheet is docked. */
-  setFrameBand(band: (() => { card: DOMRect | null; controls: DOMRect[] } | null) | null): void {
+  /** The strip of map the Sheet leaves, on screen (lib/sheet.ts freeStrip): the followed aircraft is kept in it. */
+  setFrameBand(band: (() => DOMRect | null) | null): void {
     this.frameBand = band;
   }
 
@@ -708,13 +708,12 @@ export class GlobeMap {
     if (!this.enRoute.in3D) this.keepInBand();
   }
 
-  /** On a phone or tablet, the free band between the journey's card and the controls at the foot, in the map's own pixels; null on a wide screen. */
+  /** The free band in the strip of map the Sheet leaves, in the map's own pixels; null with no strip given. */
   private band(): Rect | null {
-    const rects = this.frameBand?.();
-    if (!rects) return null;
+    const strip = this.frameBand?.();
+    if (!strip) return null;
     const box = this.container.getBoundingClientRect();
-    const within = (r: DOMRect) => ({ left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top });
-    return freeBand({ width: box.width, height: box.height }, rects.card && within(rects.card), rects.controls.filter((r) => r.width > 0 && r.height > 0).map(within));
+    return freeBand({ left: strip.left - box.left, right: strip.right - box.left, top: strip.top - box.top, bottom: strip.bottom - box.top });
   }
 
   /**

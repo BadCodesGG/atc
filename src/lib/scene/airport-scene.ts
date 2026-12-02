@@ -660,6 +660,8 @@ export class AirportScene {
   private closeHeight = 1;
   private width = 1;
   private height = 1;
+  /** Framed in a band between the top bar and the Sheet (a phone held upright), not fitted into an area beside it. */
+  private banded = false;
   /** The framed view for the current shape of the frame, and where the reader has moved to from it (null: still home). */
   private home: OrbitView = { azimuthDeg: DEFAULT_VIEW.azimuthDeg, elevationDeg: DEFAULT_VIEW.elevationDeg, target: [0, 0], height: 0, distance: 1 };
   private view: OrbitView | null = null;
@@ -1196,20 +1198,21 @@ export class AirportScene {
   }
 
   /**
-   * Sizes the drawing buffer to the container and re-frames the model for the new shape. On a wide
-   * screen the whole field is fitted into `area` (CSS pixels from the frame's top left: what the
-   * interface leaves free, default the whole frame); a phone shows the concourses, centred in the band
-   * `area` leaves between its controls and the flight card (setFreeArea). The framing depends on the
-   * shape and the area only, never on the theme.
+   * Sizes the drawing buffer to the container and re-frames the model for the new shape. Where the Sheet is
+   * docked the whole field is fitted into `area` (CSS pixels from the frame's top left: what the interface
+   * leaves free, default the whole frame); a phone held upright (`banded`, a portrait frame unless told)
+   * shows the concourses, centred in the band `area` leaves between its top bar and the Sheet
+   * (setFreeArea). The framing depends on the shape and the area only, never on the theme.
    */
-  resize(width: number, height: number, pixelRatio: number, area?: Area): void {
+  resize(width: number, height: number, pixelRatio: number, area?: Area, banded = width < height): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.deviceRatio = pixelRatio;
     this.applyPixelRatio();
     this.camera.aspect = this.width / this.height;
     this.camera.clearViewOffset();
-    const portrait = this.width < this.height;
+    this.banded = banded;
+    const portrait = banded;
     let distance: number;
     let framed: Point[];
     if (portrait) {
@@ -1232,14 +1235,14 @@ export class AirportScene {
   }
 
   /**
-   * On a portrait frame, where the controls stand in rows above the model and the flight card below it:
+   * On a phone held upright, where the top bar stands above the model and the Sheet below it:
    * what they leave free, so what the camera looks at (the framed field, a followed aircraft) is drawn
    * in the middle of that band rather than of the whole frame, behind the rows. The page measures the
    * band as the chrome changes (a card opening, the tabs folding) and calls this again; it moves the
    * picture without refitting it. A landscape frame is framed into its area by `resize`.
    */
   setFreeArea(area: Area): void {
-    if (this.width >= this.height) return;
+    if (!this.banded) return;
     const offset = { x: 0, y: bandOffsetY(this.height, area) };
     this.offsets = { orbit: offset, eye: offset };
     this.applyView(this.view ?? this.home);

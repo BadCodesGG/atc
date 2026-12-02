@@ -49,7 +49,7 @@ import { AirportPane, type AirportRow, AirportTraffic, MapPane, MenuPane } from 
 import { NoticeStrip, useNotices } from "./notice-strip";
 import { Sheet } from "./sheet";
 import { Credits, MapButtons, ShowPanel, TopBar } from "./top-bar";
-import { type SheetControl, useSheet } from "./use-sheet";
+import { type SheetControl, type Showing, useSheet } from "./use-sheet";
 import { graphics, useGraphics } from "./use-graphics";
 import { useCameraLayer, useCardLayer, usePageLayers } from "./use-layers";
 import { type CardLayer, cardOf } from "@/lib/layers";
@@ -628,9 +628,11 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
         return box && new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
       };
       globe.setCardRect(sheetRect);
+      // A followed one stays in the strip of map the Sheet leaves: under the top bar and above the Sheet, or beside the docked panel.
       globe.setFrameBand(() => {
-        const over = sheetRect();
-        return frameRef.current.docked || !over ? null : { card: new DOMRect(0, 0, container.clientWidth, frameRef.current.top), controls: [over] };
+        const free = freeStrip(frameRef.current, { width: container.clientWidth, height: container.clientHeight });
+        const box = container.getBoundingClientRect();
+        return new DOMRect(box.left + free.left, box.top + free.top, free.right - free.left, free.bottom - free.top);
       });
       if (named) {
         // A link's flight is selected on the map once the traffic shows it, and taken out of the address so the diorama does not go looking for it too.
@@ -1619,7 +1621,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       let controls: Rect[] = [];
       let bounds: Rect = { left: 0, top: 0, right: 0, bottom: 0 };
 
-      /** The strip of map the Sheet leaves, as it last settled, in a window taller than it is wide; a wider one is framed beside it with room to spare. */
+      /** The strip of map the Sheet leaves, as it last settled, on a phone held upright; where it is docked the field is framed beside it with room to spare. */
       const strip = () => freeStrip(sheetFrame.current, { width: host.clientWidth, height: host.clientHeight });
       let free: Area;
 
@@ -1627,7 +1629,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         const width = host.clientWidth;
         const height = host.clientHeight;
         free = strip();
-        scene.resize(width, height, window.devicePixelRatio, width < height ? free : { left: FIELD_MARGIN.x, top: FIELD_MARGIN.top, right: free.right - FIELD_MARGIN.x, bottom: height - FIELD_MARGIN.bottom });
+        const docked = sheetFrame.current.docked;
+        scene.resize(width, height, window.devicePixelRatio, !docked ? free : { left: FIELD_MARGIN.x, top: FIELD_MARGIN.top, right: free.right - FIELD_MARGIN.x, bottom: height - FIELD_MARGIN.bottom }, !docked);
         bounds = { left: 8, top: 8, right: free.right - 8, bottom: height - 8 };
       };
       resize();
@@ -2112,10 +2115,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             .filter((r) => r.width > 0 && r.height > 0)
             .map((r) => ({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top }));
           if (over) controls.push(over);
-          // The frame follows the strip of map as the Sheet settles: a portrait one keeps what it looks at in the middle of it.
+          // The frame follows the strip of map as the Sheet settles: on a phone it keeps what it looks at in the middle of it.
           const left = strip();
           if (Math.abs(left.top - free.top) > 4 || Math.abs(left.bottom - free.bottom) > 4 || Math.abs(left.right - free.right) > 4) {
-            if (screen.width >= screen.height) {
+            if (sheetFrame.current.docked) {
               if (Math.abs(left.right - free.right) > 4) resize();
             } else {
               free = left;
@@ -2356,7 +2359,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const dioramaCard = !onMap && (chrome.pick.id !== null || chrome.following) ? chrome.card : null;
   const onCard = dioramaCard && journey?.hex === dioramaCard.id ? journey : null;
   const mapCard = onMap && !journeyPanel ? mapFlight : null;
-  const showing = sheet.over ?? (onMap && journeyPanel ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
+  const showing: Showing = sheet.over ?? (onMap && journeyPanel ? "journey" : mapCard ? `card ${mapCard.id}` : dioramaCard ? `card ${dioramaCard.id}` : onMap ? "map" : "airport");
   const cameras = { camera: chrome.camera, available: chrome.cameras, onChange: chooseCamera };
   const total = readout === "ready" && chrome.counts && chrome.total !== null ? { shown: chrome.counts.tracked, total: chrome.total } : null;
   const notices = useNotices({ alerts, channel: onMap ? "map" : "airport", replaying: !onMap && !!chrome.replay && !chrome.replay.live, camera: world.enRouteNotice, traffic: traffic?.notice ?? null, radar });

@@ -1,29 +1,27 @@
 import type { Rect } from "./clear-of-card";
 
 /**
- * Where a followed flight and the end of its approach stand on a phone. The journey's card sits across the
- * top of the map and its controls across the foot, which leaves a band between them; the camera keeps the
- * aircraft and the approach's threshold inside it, wherever the journey's own shot would put them. The
- * arithmetic only: the map projects the points and applies what this asks for.
+ * Where a followed flight and the end of its approach stand on screen. The Sheet leaves a strip of map: between
+ * the top bar and the Sheet on a phone held upright, beside the panel where it is docked (lib/sheet.ts freeStrip);
+ * the camera keeps the aircraft and the approach's threshold inside it, wherever the journey's own shot would put
+ * them. The arithmetic only: the map projects the points and applies what this asks for.
  */
 
 export type { Rect };
 
-/** Air between the band and the card above it or the controls below it. */
+/** Air between the band and the top bar above it or the Sheet below it. */
 const GAP_PX = 12;
-/** And between it and the edges of the screen. */
+/** And between it and the edges of the screen, or the docked panel. */
 const EDGE_PX = 16;
 /** Half a mark (the aircraft's ring): the whole ring stays in the band, not just its centre. */
 const MARK_PX = 22;
-/** The band is never shallower than this, whatever the controls do. */
+/** The band is never shallower or narrower than this, however little map the Sheet leaves. */
 const MIN_DEPTH_PX = 120;
 
-/** The strip between the card's foot (or the screen's top with no card) and the highest control below it. */
-export function freeBand(screen: { width: number; height: number }, card: Rect | null, controls: readonly Rect[]): Rect {
-  const top = card ? card.bottom + GAP_PX : EDGE_PX;
-  const below = controls.filter((c) => c.top > top).map((c) => c.top - GAP_PX);
-  const bottom = Math.max(top + MIN_DEPTH_PX, below.length ? Math.min(...below) : screen.height - EDGE_PX);
-  return { left: EDGE_PX, right: screen.width - EDGE_PX, top, bottom };
+/** The band inside the strip of map the Sheet leaves, with air at each edge. */
+export function freeBand(strip: Rect): Rect {
+  const [top, left] = [strip.top + GAP_PX, strip.left + EDGE_PX];
+  return { left, right: Math.max(left + MIN_DEPTH_PX, strip.right - EDGE_PX), top, bottom: Math.max(top + MIN_DEPTH_PX, strip.bottom - GAP_PX) };
 }
 
 /**
