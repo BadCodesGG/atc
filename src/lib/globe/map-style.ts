@@ -66,6 +66,12 @@ export interface MapPalette {
   reliefLight: string;
   /** The slopes facing the light from cruise heights (zoom RELIEF_CRUISE_ZOOM and down), blended from reliefLight between: Dark's lifts its relief out of the night there. */
   reliefCruiseLight: string;
+  /**
+   * The slopes facing the light from cruise heights on a look near level (Side, Cockpit; by hazeStrength's share,
+   * reliefLevel), in place of reliefCruiseLight: such a look sees only far ground, at a grazing angle, where the
+   * relief reads flattest (#28). Chase and Top keep reliefCruiseLight, so their night is as it was.
+   */
+  reliefLevelLight: string;
   /** How strongly it shades (MapLibre's hillshade exaggeration, 0 to 1) from 11,000 ft and lower (the map's zoom RELIEF_LOW_ZOOM and up). */
   reliefStrength: number;
   /** How strongly it shades from cruise heights (zoom RELIEF_CRUISE_ZOOM and down), where the relief faded at reliefStrength. */
@@ -117,6 +123,7 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#7a7468",
     reliefLight: "#ffffff",
     reliefCruiseLight: "#ffffff",
+    reliefLevelLight: "#ffffff",
     reliefStrength: 0.35,
     reliefCruiseStrength: 0.65,
     hazeFloorHeights: 4.8,
@@ -156,6 +163,8 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#000000",
     reliefLight: "#2a4468",
     reliefCruiseLight: "#6a94d0",
+    // Brighter on a level look only: from Top at FL510 this blue read as day, but Top never takes it.
+    reliefLevelLight: "#87b8ff",
     reliefStrength: 0.7,
     reliefCruiseStrength: 1,
     hazeFloorHeights: 4.8,
@@ -194,6 +203,7 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#000000",
     reliefLight: "#ffffff",
     reliefCruiseLight: "#ffffff",
+    reliefLevelLight: "#ffffff",
     reliefStrength: 0.15,
     reliefCruiseStrength: 0.15,
     hazeFloorHeights: 0,
@@ -523,8 +533,46 @@ export function hillshadeLayer(key: ThemeKey): LayerSpecification {
     id: HILLSHADE,
     type: "hillshade",
     source: TERRAIN_SOURCE,
-    paint: { "hillshade-shadow-color": p.reliefShadow, "hillshade-accent-color": p.reliefShadow, "hillshade-highlight-color": ramp(p.reliefCruiseLight, p.reliefLight), "hillshade-exaggeration": strength },
+    paint: { "hillshade-shadow-color": p.reliefShadow, "hillshade-accent-color": p.reliefShadow, "hillshade-highlight-color": hillshadeHighlight(key, 0), "hillshade-exaggeration": strength },
   };
+}
+
+/** How many steps the level look's share takes from none to all (reliefLevel): each one is a paint change on the map. */
+const RELIEF_LEVEL_STEPS = 20;
+
+/** The level look's share of the relief's light for a camera tilted `pitchDeg` (hazeStrength's), in RELIEF_LEVEL_STEPS even steps. */
+export const reliefLevel = (pitchDeg: number): number => Math.round(hazeStrength(pitchDeg) * RELIEF_LEVEL_STEPS) / RELIEF_LEVEL_STEPS;
+
+/** A #rrggbb or rgb(r, g, b) colour's channels. */
+const channels = (colour: string): number[] => (colour.startsWith("#") ? [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) : colour.slice(4, -1).split(",").map(Number));
+
+/** `a` toward `b` by `t`, as an rgb() colour. */
+function mixRgb(a: string, b: string, t: number): string {
+  const [x, y] = [channels(a), channels(b)];
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(", ")})`;
+}
+
+/**
+ * The zoom a level look holds its light to before easing to reliefLight: the map's zoom at FL400 is 13.3 to 13.7,
+ * where the plain ramp from RELIEF_CRUISE_ZOOM would already be a third of the way to the low navy.
+ */
+const RELIEF_LEVEL_HOLD_ZOOM = 14;
+
+/**
+ * The relief's lit slopes (the hillshade's highlight colour) over the map's zoom: reliefLight from zoom
+ * RELIEF_LOW_ZOOM up (11,000 ft and lower), and from cruise heights reliefCruiseLight. A look near level
+ * (`level`, reliefLevel: none for Chase and Top, all of it for Side and Cockpit) moves the cruise light toward
+ * the theme's reliefLevelLight and holds it to RELIEF_LEVEL_HOLD_ZOOM, so FL400 has it whole; from
+ * RELIEF_LOW_ZOOM up it is reliefLight still.
+ */
+export function hillshadeHighlight(key: ThemeKey, level: number): ExpressionSpecification {
+  const p = PALETTES[key];
+  const t = Math.max(0, Math.min(1, level));
+  if (t <= 0 || p.reliefLevelLight === p.reliefCruiseLight) return ["interpolate", ["linear"], ["zoom"], RELIEF_CRUISE_ZOOM, p.reliefCruiseLight, RELIEF_LOW_ZOOM, p.reliefLight];
+  // At the hold zoom the plain ramp is this far from the cruise light to reliefLight; a level look moves it toward the level light by `t`.
+  const along = (RELIEF_LEVEL_HOLD_ZOOM - RELIEF_CRUISE_ZOOM) / (RELIEF_LOW_ZOOM - RELIEF_CRUISE_ZOOM);
+  const plainAtHold = mixRgb(p.reliefCruiseLight, p.reliefLight, along);
+  return ["interpolate", ["linear"], ["zoom"], RELIEF_CRUISE_ZOOM, mixRgb(p.reliefCruiseLight, p.reliefLevelLight, t), RELIEF_LEVEL_HOLD_ZOOM, mixRgb(plainAtHold, p.reliefLevelLight, t), RELIEF_LOW_ZOOM, p.reliefLight];
 }
 
 /**

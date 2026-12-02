@@ -1,7 +1,8 @@
-import { turn, wrap360 } from "../geo";
+import { toLocal, turn, wrap360 } from "../geo";
 import type { JourneyStage } from "../journey-follow";
 import type { CameraMode } from "../scene/cameras";
-import type { EnRouteCamera, EnRoutePlacement } from "./en-route";
+import type { Lens } from "./camera";
+import { blendPadding, type EnRouteCamera, type EnRoutePlacement, type EnRouteShot, eyeOf, type Insets, sightPlacement } from "./en-route";
 import type { Band } from "./handover";
 
 /**
@@ -150,18 +151,56 @@ export const FALLBACK_NOTICE: Record<FallbackCause, string> = {
 
 /**
  * The camera `share` of the way from the flat Map shot `flat` to the 3D camera's placement `threeD`: the
- * point looked at and its height moved between the two, the distance closed evenly in scale, the bearing
- * turned the short way round, the tilt between the two.
+ * distance closed evenly in scale, the bearing turned the short way round, the tilt between the two, and the
+ * point looked at (and its height) moved as the distance closes: what is left of its way is what is left of
+ * the distance's. Moved by the share while the distance closes in log (#28), it lagged: from the flat shot at
+ * FL390 halfway through the share the camera stood 2% of the way out from the aircraft while still looking at
+ * a point half its 12 km height below it, and on a phone the aircraft went off the side of the screen for
+ * about 0.4 s. This way the aircraft's offset from the point looked at, over the distance, only shrinks. With
+ * no change of distance to go by, the point moves by the share.
  */
 export function blendPlacement(flat: EnRoutePlacement, threeD: EnRoutePlacement, share: number): EnRoutePlacement {
   if (share <= 0) return flat;
   if (share >= 1) return threeD;
   const mix = (a: number, b: number) => a + (b - a) * share;
+  const distanceM = flat.distanceM * (threeD.distanceM / flat.distanceM) ** share;
+  const closing = flat.distanceM - threeD.distanceM;
+  // What is left of the point's way: the share of the distance still to close (1 - share with none to close).
+  const left = Math.abs(closing) > 1e-6 * Math.max(flat.distanceM, threeD.distanceM) ? (distanceM - threeD.distanceM) / closing : 1 - share;
+  const toward = (a: number, b: number) => b + (a - b) * left;
   return {
-    center: { latitude: mix(flat.center.latitude, threeD.center.latitude), longitude: mix(flat.center.longitude, threeD.center.longitude) },
-    elevationM: mix(flat.elevationM, threeD.elevationM),
-    distanceM: flat.distanceM * (threeD.distanceM / flat.distanceM) ** share,
+    center: { latitude: toward(flat.center.latitude, threeD.center.latitude), longitude: toward(flat.center.longitude, threeD.center.longitude) },
+    elevationM: toward(flat.elevationM, threeD.elevationM),
+    distanceM,
     bearingDeg: wrap360(flat.bearingDeg + turn(flat.bearingDeg, threeD.bearingDeg) * share),
     pitchDeg: mix(flat.pitchDeg, threeD.pitchDeg),
   };
+}
+
+/** What the En-route view places on the map for one frame (enRouteFrame). */
+export interface EnRouteFrame {
+  /** The camera blended between the flat shot and the 3D framing, centred on what it looks at: another 3D camera eases in from it. */
+  eased: EnRoutePlacement;
+  /** The same eye and look with the map's centre out along the line of sight (sightPlacement): what the map is handed. */
+  placed: EnRouteShot;
+  /** The map's padding: its own eased into the band's by the same share. */
+  padding: Insets;
+}
+
+/**
+ * One frame of the En-route view (EnRouteController.steer, pure): the 3D camera's eased framing `framed` blended
+ * into the journey's flat shot `flat` by `blend` (the share, smoothed by shareBlend), its centre moved out along
+ * the line of sight over `groundM` without the near plane clipping the nearest thing drawn (the aircraft at
+ * `aircraft`, when `drawsModel`, or the ground under the eye), and the padding eased from the map's `own` into
+ * the band's (`band`, null for none) by the same blend.
+ */
+export function enRouteFrame({ flat, framed, blend, aircraft, drawsModel, groundM, lens, own, band }: { flat: EnRoutePlacement; framed: EnRoutePlacement; blend: number; aircraft: { latitude: number; longitude: number; altitudeM: number }; drawsModel: boolean; groundM: number; lens: Lens; own: Insets; band: Insets | null }): EnRouteFrame {
+  const eased = blendPlacement(flat, framed, blend);
+  const eye = eyeOf(eased);
+  const overGround = eye.altitudeM - groundM;
+  const [east, north] = toLocal(eye, aircraft.latitude, aircraft.longitude);
+  const toModel = Math.hypot(east, north, aircraft.altitudeM - eye.altitudeM);
+  const nearestM = drawsModel ? Math.min(toModel, overGround) : overGround;
+  const placed = sightPlacement({ ...eased, eye }, { groundM, nearestM, fovDeg: lens.fovDeg });
+  return { eased, placed, padding: band ? blendPadding(own, band, blend) : own };
 }
