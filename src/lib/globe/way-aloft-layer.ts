@@ -1,8 +1,9 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from "maplibre-gl";
-import { EARTH_RADIUS_M } from "../geo";
 import type { AloftPoint, WayAloft } from "../journey-aloft";
 import { metres } from "../journey-procedure";
 import { THEMES, type ThemeKey } from "../scene/theme";
+import { mercator, mercatorPerMetre } from "./camera";
+import { linkProgram, multiply, rgba } from "./gl";
 import { PALETTES } from "./map-style";
 
 /**
@@ -39,16 +40,6 @@ const ALPHA: Record<Part, number> = { left: 0.85, climbOut: 0.95, approach: 0.95
 const HALO_ALPHA = 0.7;
 /** The estimate's dashes: one dash and gap this long on screen, CSS px, near and far. */
 export const DASH_PX = 16;
-
-/** MapLibre's Earth (geo.ts's radius is its earthRadius), which its Mercator units are measured on. */
-const CIRCUMFERENCE_M = 2 * Math.PI * EARTH_RADIUS_M;
-
-/** MapLibre's Mercator coordinates of a point (MercatorCoordinate.fromLngLat): x east and y south across the world's 1, z its height in the same units there. */
-export function mercator([lon, lat, alt]: readonly number[]): [number, number, number] {
-  const x = (180 + lon) / 360;
-  const y = (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / 360;
-  return [x, y, alt / (CIRCUMFERENCE_M * Math.cos((lat * Math.PI) / 180))];
-}
 
 /** Floats per vertex: position and the points before and after it (all three in metres from the anchor), side, part. */
 const STRIDE = 11;
@@ -108,7 +99,7 @@ export function ribbon(way: WayAloft): Ribbon | null {
     return { part, line: cut };
   });
   const anchor = mercator(first);
-  const metre = 1 / (CIRCUMFERENCE_M * Math.cos((first[1] * Math.PI) / 180));
+  const metre = mercatorPerMetre(first[1]);
   const local = (p: AloftPoint): [number, number, number] => {
     const m = mercator(p);
     return [(m[0] - anchor[0]) / metre, (m[1] - anchor[1]) / metre, (m[2] - anchor[2]) / metre];
@@ -239,42 +230,10 @@ void main() {
   fragColor = vec4(mix(u_halo.rgb, u_colour[part], line), alpha);
 }`;
 
-/** A CSS colour (#rrggbb, or rgba()/rgb()) as RGB 0 to 1 and its alpha. */
-export function rgba(css: string): [number, number, number, number] {
-  const m = /^rgba?\(([^)]+)\)$/.exec(css.trim());
-  if (m) {
-    const [r, g, b, a = "1"] = m[1].split(",").map((s) => s.trim());
-    return [Number(r) / 255, Number(g) / 255, Number(b) / 255, Number(a)];
-  }
-  const n = parseInt(css.replace("#", ""), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1];
-}
-
 /** Each part's colour in `key`'s theme, as Map draws the way left: the estimate in the followed flight's dot colour, the climb-out departing, the approach arriving; the halo is Map's casing. */
 export function wayColours(key: ThemeKey): { parts: Record<Part, string>; halo: string } {
   const aircraft = THEMES[key].aircraft;
   return { parts: { left: PALETTES[key].dot, climbOut: aircraft.departing, approach: aircraft.arriving }, halo: PALETTES[key].halo };
-}
-
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type)!;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`way aloft: shader failed: ${gl.getShaderInfoLog(shader)}`);
-  return shader;
-}
-
-function link(gl: WebGL2RenderingContext): WebGLProgram {
-  const program = gl.createProgram()!;
-  const vs = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`way aloft: program failed: ${gl.getProgramInfoLog(program)}`);
-  return program;
 }
 
 const UNIFORMS = ["matrix", "viewport", "half", "colour", "alpha", "inner", "halo", "dash"] as const;
@@ -360,7 +319,7 @@ export class WayAloftLayer implements CustomLayerInterface {
 
   onAdd(map: MapLibreMap, gl: WebGL2RenderingContext): void {
     this.map = map;
-    const program = link(gl);
+    const program = linkProgram(gl, VERTEX, FRAGMENT, "way aloft");
     this.program = program;
     this.uniforms = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, `u_${name}`)])) as WayAloftLayer["uniforms"];
   }
@@ -481,17 +440,4 @@ export class WayAloftLayer implements CustomLayerInterface {
     gl.disable(gl.BLEND);
     this.drawnFrames++;
   }
-}
-
-/** a * b, 4x4 column-major, in doubles. */
-function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
-  const out = new Array<number>(16);
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      let s = 0;
-      for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-      out[c * 4 + r] = s;
-    }
-  }
-  return out;
 }

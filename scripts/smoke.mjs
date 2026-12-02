@@ -862,12 +862,8 @@ try {
     const API = "/api/photo/";
     const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
     const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
-    // The route's answer: the first photo's five fields, or none.
-    const stub = (page, photos) =>
-      page.route(`**${API}*`, (route) => {
-        const p = photos[0];
-        return route.fulfill({ json: { photo: p ? { src: p.thumbnail_large.src, width: p.thumbnail_large.size.width, height: p.thumbnail_large.size.height, link: p.link, photographer: p.photographer } : null } });
-      });
+    // The route's answer (src/app/api/photo/[hex]/route.ts): `{ photo }`, the five fields the card shows, or null for none.
+    const stub = (page, photo) => page.route(`**${API}*`, (route) => route.fulfill({ json: { photo } }));
     const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
     const asked = [];
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -875,7 +871,7 @@ try {
       if (new URL(r.url()).pathname.startsWith(API) || r.url().includes("api.planespotters.net")) asked.push(r.url());
     });
     await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
-    await stub(page, [{ id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" }]);
+    await stub(page, { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" });
 
     // A fixture does not ask a third party unless `&photos=1` says so.
     // The page opens with nothing picked: a flight's card is a pick of a movement's row.
@@ -902,7 +898,7 @@ try {
 
     // No photo: no figure, and no gap where one would go.
     await page.unroute(`**${API}*`);
-    await stub(page, []);
+    await stub(page, null);
     const before = await card.boundingBox();
     await page.goto(`${BASE}/?fixture=1&photos=1`);
     await pickRow();

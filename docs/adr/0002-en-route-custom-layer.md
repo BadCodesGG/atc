@@ -96,6 +96,8 @@ it, with no second canvas.
   ground band 720 to 840 px down (whose before numbers, Chase 7.1, Cockpit 4.5, Side 2.8, Top 11.7 to 13.1,
   are closest to the issue's): Side 2.8 to 4.2, Cockpit 4.5 to 7.6, Chase 7.1 to 7.4 against 7.2, Top 11.7
   to 13.1 against 12.5, the ground's mean luminance 24 to 26 of 255 in Side and 25 to 28 in Cockpit.
+  `scripts/measure-relief.mjs` takes this measurement again against a running server (on an RTX 4070 Ti,
+  D3D11: Chase 8.5, Cockpit 7.4, Side 4.2, Top 13.6, the mean 26 to 29).
 - **On a phone or tablet the aircraft is framed in the free band** below the Journey card (ticket #23's
   review: the card covered it). Below xl the map's padding in a 3D camera is the band's
   (`bandPadding`, from `freeBand`, the band the flat shot keeps the aircraft in), eased in from the map's

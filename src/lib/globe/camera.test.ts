@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { finiteCamera, groundView, liftView, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, seenOnGround, shotBounds, viewArea, withoutBadMapHash, worldFloor } from "./camera";
+import { EARTH_RADIUS_M } from "../geo";
+import { finiteCamera, groundView, liftView, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, mercator, mercatorPerMetre, mercatorY, orbitToMap, paddingFor, seenOnGround, shotBounds, viewArea, withoutBadMapHash, worldFloor } from "./camera";
 
 const equator = { latitude: 0, longitude: 0 };
 const atl = { latitude: 33.6367, longitude: -84.4281 };
@@ -230,5 +231,23 @@ describe("viewArea", () => {
       expect(inside(a, near)).toBe(true);
       expect(inside(a, far)).toBe(false);
     }
+  });
+});
+
+describe("mercator", () => {
+  const CIRCUMFERENCE_M = 2 * Math.PI * EARTH_RADIUS_M;
+
+  it("is MapLibre's Web Mercator, its heights in the same units at the point's latitude", () => {
+    expect(mercator([0, 0, 0])).toEqual([0.5, 0.5, 0]);
+    expect(mercator([-180, 0, 1000])[0]).toBe(0);
+    expect(mercator([0, 0, 1000])[2]).toBeCloseTo(1000 / CIRCUMFERENCE_M, 15);
+    expect(mercator([0, 60, 1000])[2]).toBeCloseTo(2000 / CIRCUMFERENCE_M, 15);
+    // North is up the world: a smaller y.
+    expect(mercator([0, 34, 0])[1]).toBeLessThan(0.5);
+  });
+
+  it("gives the y and the metre it is made of on their own", () => {
+    expect(mercatorY(34)).toBe(mercator([0, 34, 0])[1]);
+    expect(mercatorPerMetre(60)).toBeCloseTo(2 / CIRCUMFERENCE_M, 18);
   });
 });

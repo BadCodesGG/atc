@@ -1,22 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { EN_ROUTE_LAYER } from "./en-route-layer";
 import { metres } from "../journey-procedure";
-import { ABOVE_WAY_ALOFT, mercator, PARTS, pieces, rgba, ribbon, screenAlong, wayColours } from "./way-aloft-layer";
+import { mercator } from "./camera";
+import { ABOVE_WAY_ALOFT, PARTS, pieces, ribbon, screenAlong, wayColours } from "./way-aloft-layer";
 import { PALETTES } from "./map-style";
 import { THEMES } from "../scene/theme";
-
-const CIRCUMFERENCE_M = 2 * Math.PI * 6_371_008.8;
-
-describe("mercator", () => {
-  it("is MapLibre's Web Mercator, its heights in the same units at the point's latitude", () => {
-    expect(mercator([0, 0, 0])).toEqual([0.5, 0.5, 0]);
-    expect(mercator([-180, 0, 1000])[0]).toBe(0);
-    expect(mercator([0, 0, 1000])[2]).toBeCloseTo(1000 / CIRCUMFERENCE_M, 15);
-    expect(mercator([0, 60, 1000])[2]).toBeCloseTo(2000 / CIRCUMFERENCE_M, 15);
-    // North is up the world: a smaller y.
-    expect(mercator([0, 34, 0])[1]).toBeLessThan(0.5);
-  });
-});
 
 describe("ribbon", () => {
   const way = {
@@ -68,11 +56,6 @@ describe("the way's colours", () => {
   it("are Map's: the estimate in the followed flight's dot colour, the climb-out departing, the approach arriving, the casing's halo", () => {
     expect(wayColours("dark")).toEqual({ parts: { left: PALETTES.dark.dot, climbOut: THEMES.dark.aircraft.departing, approach: THEMES.dark.aircraft.arriving }, halo: PALETTES.dark.halo });
     expect(PARTS).toEqual(["left", "climbOut", "approach"]);
-  });
-
-  it("read a hex colour or an rgba() one, the halo of Satellite", () => {
-    expect(rgba("#ff8000")).toEqual([1, 128 / 255, 0, 1]);
-    expect(rgba("rgba(0,0,0,0.55)")).toEqual([0, 0, 0, 0.55]);
   });
 });
 

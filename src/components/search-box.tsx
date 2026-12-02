@@ -1,7 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Airport } from "@/lib/airports";
-import type { FlightAnswer } from "@/lib/flight-lookup";
-import { isFlightAnswer } from "@/lib/follow-link";
+import { type FlightAnswer, isFlightAnswer } from "@/lib/flight-lookup";
 import { type AirportHit, type FlightHit, type PlaceDoc, type PlaceHit, type RemoteOffer, type RemoteSummary, remoteOffer, remoteSummary, search, type SearchData } from "@/lib/search";
 import { STATE_INK, STATE_LABEL, STATE_SWATCH } from "./chrome";
 import { PANE, SheetBody, SheetHead, useInSheet } from "./sheet";

@@ -27,7 +27,8 @@ const API = "/api/photo/";
 const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
 const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
-const PHOTO = { id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" };
+/** Our photo route's answer for an aircraft with one (src/app/api/photo/[hex]/route.ts): the five fields the card shows. */
+const PHOTO = { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" };
 /** How late the picture comes, ms: well after the card has opened and settled. */
 const LATE_MS = 2500;
 const SELECTED = "section[aria-label^='Selected flight']";
@@ -58,17 +59,14 @@ async function aircraftAt(page) {
   return null;
 }
 
-/** A page whose photo API answers `photos`, and whose picture answers after `delay` ms (or fails with `broken`). */
-async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false, setup = async () => {}, ready = "main[data-on-map]" } = {}) {
+/** A page whose photo route answers `photo` (null for none), and whose picture answers after `delay` ms (or fails with `broken`). */
+async function opened(browser, url, size, { photo = PHOTO, delay = 0, broken = false, setup = async () => {}, ready = "main[data-on-map]" } = {}) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
   const asked = [];
   page.on("request", (r) => {
     if (new URL(r.url()).pathname.startsWith(API)) asked.push(r.url());
   });
   await setup(page);
-  // The route's answer: the first photo's five fields, or none.
-  const first = photos[0];
-  const photo = first ? { src: first.thumbnail_large.src, width: first.thumbnail_large.size.width, height: first.thumbnail_large.size.height, link: first.link, photographer: first.photographer } : null;
   await page.route(`**${API}*`, (route) => route.fulfill({ json: { photo } }));
   await page.route(PIC, async (route) => {
     if (delay) await sleep(delay);
@@ -164,7 +162,7 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     }
     // No photo, and a photo that will not load: no box, and the type first in the card.
     for (const [label, options] of [
-      ["no photo", { photos: [] }],
+      ["no photo", { photo: null }],
       ["a broken image", { broken: true }],
     ]) {
       const { page } = await opened(browser, `${base}/?fixture=1&photos=1${VIEW}`, size, options);

@@ -22,9 +22,9 @@ import { readHex } from "./hex";
 
 const ENDPOINT = "https://api.planespotters.net/pub/photos/hex";
 /** How long an answer is kept, ms: a quarter of the 24 hours the terms allow. */
-export const KEEP_MS = 6 * 3_600_000;
+const KEEP_MS = 6 * 3_600_000;
 /** How long a failed request is remembered, ms, so a refusing API is not asked again at once. */
-export const RETRY_MS = 5 * 60_000;
+const RETRY_MS = 5 * 60_000;
 
 export interface AircraftPhoto {
   /** The image, from Planespotters' CDN: used unchanged. */

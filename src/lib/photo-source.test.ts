@@ -67,7 +67,7 @@ describe("PhotoSource: the server's reads of Planespotters", () => {
   it("caps the new aircraft it asks about: past the burst it says busy and asks nothing, and earns requests back", async () => {
     const { source, asked, advance } = harness(undefined, { burst: 3, perSecond: 1 });
     for (const hex of ["a00001", "a00002", "a00003"]) expect((await source.read(hex)).kind).toBe("answer");
-    expect(await source.read("a00004")).toEqual({ kind: "busy", retryAfterS: 1 });
+    expect(await source.read("a00004")).toEqual({ kind: "busy" });
     expect(asked).toHaveLength(3);
     // An aircraft already held still answers from memory.
     expect((await source.read("a00001")).kind).toBe("answer");

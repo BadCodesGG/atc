@@ -2,6 +2,7 @@ import { type CustomLayerInterface, type CustomRenderMethodInput, type Map as Ma
 import { type AircraftModel, MODEL_LENGTH } from "../aircraft-class";
 import { modelGeometry } from "../scene/aircraft-model";
 import { aircraftMatrix, type AircraftPose, type EnRouteShot } from "./en-route";
+import { linkProgram, multiply, rgb } from "./gl";
 import { hazeShells } from "./map-style";
 
 /**
@@ -97,32 +98,6 @@ const LIGHT = (() => {
   return v.map((x) => x / n);
 })();
 
-const hexToRgb = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.replace("#", ""), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-};
-
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type)!;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`en-route: shader failed: ${gl.getShaderInfoLog(shader)}`);
-  return shader;
-}
-
-function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
-  const program = gl.createProgram()!;
-  const vs = compile(gl, gl.VERTEX_SHADER, vertex);
-  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`en-route: program failed: ${gl.getProgramInfoLog(program)}`);
-  return program;
-}
-
 /** The unit sphere the haze's shells are drawn from, as indexed triangles: its points are its directions. */
 function unitSphere(gl: WebGL2RenderingContext, program: WebGLProgram): { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number } {
   const points: number[] = [];
@@ -176,7 +151,7 @@ export class EnRouteLayer implements CustomLayerInterface {
   private pose: AircraftPose | null = null;
   private model: AircraftModel = "narrow";
   private lengthM = MODEL_LENGTH.narrow;
-  private colours = { body: hexToRgb("#eeeeea"), paint: hexToRgb("#6d28d9") };
+  private colours = { body: rgb("#eeeeea"), paint: rgb("#6d28d9") };
   /**
    * The far ground's haze: its program and uniforms, the unit sphere its shells are drawn from (built on the
    * first frame that draws it, inside render, so MapLibre resets the buffer it leaves bound), this frame's haze
@@ -207,19 +182,19 @@ export class EnRouteLayer implements CustomLayerInterface {
 
   /** Its colours: the metal, and the paint on tail, wings and engines. */
   setColours(body: string, paint: string): void {
-    this.colours = { body: hexToRgb(body), paint: hexToRgb(paint) };
+    this.colours = { body: rgb(body), paint: rgb(paint) };
     this.map?.triggerRepaint();
   }
 
   /** The far ground's haze this frame (HazeFrame); null draws none. */
   setHaze(haze: HazeFrame | null): void {
-    this.haze = haze && { ...haze, colour: hexToRgb(haze.colour) };
+    this.haze = haze && { ...haze, colour: rgb(haze.colour) };
   }
 
   onAdd(map: MapLibreMap, gl: WebGL2RenderingContext): void {
     this.map = map;
     this.gl = gl;
-    const program = link(gl, VERTEX, FRAGMENT);
+    const program = linkProgram(gl, VERTEX, FRAGMENT, "en-route");
     this.program = program;
     const at = (name: string) => gl.getUniformLocation(program, name);
     this.uniforms = { matrix: at("u_matrix"), turn: at("u_turn"), body: at("u_body"), paint: at("u_paint"), light: at("u_light") };
@@ -228,7 +203,7 @@ export class EnRouteLayer implements CustomLayerInterface {
     if (!this.stencil) return;
     let haze: WebGLProgram;
     try {
-      haze = link(gl, HAZE_VERTEX, HAZE_FRAGMENT);
+      haze = linkProgram(gl, HAZE_VERTEX, HAZE_FRAGMENT, "en-route");
     } catch (error) {
       // onRemove never runs for a layer whose onAdd threw: the aircraft's program goes with it.
       gl.deleteProgram(program);
@@ -410,17 +385,4 @@ export class EnRouteLayer implements CustomLayerInterface {
     gl.bindVertexArray(null);
     this.drawnFrames++;
   }
-}
-
-/** a * b, 4x4 column-major, in doubles. */
-function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
-  const out = new Array<number>(16);
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      let s = 0;
-      for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-      out[c * 4 + r] = s;
-    }
-  }
-  return out;
 }

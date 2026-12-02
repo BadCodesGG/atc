@@ -1,4 +1,4 @@
-import { journeyLines, metres } from "./journey-procedure";
+import { groundOf, journeyLines, metres } from "./journey-procedure";
 
 /** A point of the way left in the air: [longitude, latitude, metres above sea level]. */
 export type AloftPoint = [number, number, number];
@@ -16,8 +16,6 @@ export interface WayAloft {
 /** The estimate comes down to the approach (or the field) on this path, degrees: the usual descent. */
 export const DESCENT_DEG = 3;
 const SLOPE = Math.tan((DESCENT_DEG * Math.PI) / 180);
-
-const ground = (p: readonly number[]): [number, number] => [p[0], p[1]];
 
 /** Each height no lower (`up`) or no higher than every one before it. */
 function monotone(heights: number[], up: boolean): number[] {
@@ -77,7 +75,7 @@ export function wayAloft({
   approach: readonly AloftPoint[];
   onApproach: boolean;
 }): WayAloft {
-  const lines = journeyLines(ground(aircraft), ground(destination), climbOut.map(ground), approach.map(ground), onApproach);
+  const lines = journeyLines(groundOf(aircraft), groundOf(destination), climbOut.map(groundOf), approach.map(groundOf), onApproach);
   const climbHeights = lines.climbOut.length ? monotone([aircraft[2], ...climbOut.map((p) => p[2])], true) : [];
   const out: AloftPoint[] = lines.climbOut.map(([lon, lat], i) => [lon, lat, climbHeights[i]]);
   const start = climbHeights.at(-1) ?? aircraft[2];

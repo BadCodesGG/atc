@@ -6,8 +6,9 @@ import { FEET, type Origin, toGeo, toLocal } from "./geo";
 import { MAP_ORIGIN, mergeRegions } from "./globe/map-traffic";
 import type { EndsFix, EndsPlan, JourneyEnds } from "./journey-ends";
 import { type WayAloft, wayAloft } from "./journey-aloft";
-import { Held, type Landing, landing, lineMetres } from "./journey-card";
-import { journeyLines } from "./journey-procedure";
+import { Held } from "./held";
+import { type Landing, landing, lineMetres } from "./journey-card";
+import { groundOf, journeyLines } from "./journey-procedure";
 import type { HexSnapshot } from "./hex";
 import { type JourneyEnd, journeyEnd, journeyProgress, type JourneyProgress, type JourneyShot, journeyShot } from "./journey";
 import type { FlightRoute } from "./routes";
@@ -423,8 +424,7 @@ export class Journey {
    * still ahead, the estimate and the approach, each published line on the ground track it flies; and what the card cites of it.
    */
   private wayLeft(fix: JourneyFix, aircraft: [number, number], dest: Origin, plan = this.ends?.plan(fix)): { lines: ReturnType<typeof journeyLines>; cites: string[] } {
-    const onGround = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
-    const lines = journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(onGround) ?? [], plan?.approach.map(onGround) ?? [], plan?.onApproach ?? false);
+    const lines = journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(groundOf) ?? [], plan?.approach.map(groundOf) ?? [], plan?.onApproach ?? false);
     return { lines, cites: plan?.cites ?? [] };
   }
 
@@ -433,7 +433,7 @@ export class Journey {
    * own fields (the origin's for the climb-out, the destination's for the approach), and a destination that is not
    * built, whose height is not known, is taken at sea level.
    */
-  private wayAloft(fix: JourneyFix, dest: Origin, plan: EndsPlan | undefined): WayAloft {
+  private aloftOf(fix: JourneyFix, dest: Origin, plan: EndsPlan | undefined): WayAloft {
     const originM = this.origin.elevationFt * FEET;
     const fieldM = this.destination ? this.destination.elevationFt * FEET : 0;
     return wayAloft({
@@ -556,7 +556,7 @@ export class Journey {
     const plan = fix && aircraft && dest ? this.ends?.plan(fix) : undefined;
     const ahead = fix && aircraft && dest ? this.wayLeft(fix, aircraft, dest, plan) : null;
     // The 3D cameras draw it in the air from where the aircraft truly is, on the same plan.
-    const aloft = fix && dest && !fix.onGround ? this.wayAloft(fix, dest, plan) : null;
+    const aloft = fix && dest && !fix.onGround ? this.aloftOf(fix, dest, plan) : null;
     // The card cites what the map is given: no lines drawn (no aircraft, or nowhere known to go) is nothing cited.
     const cited = ahead?.cites ?? [];
     const changed = cited.length !== this.cited.length || cited.some((line, i) => line !== this.cited[i]);

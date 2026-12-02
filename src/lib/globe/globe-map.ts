@@ -732,9 +732,12 @@ export class GlobeMap {
     this.journeyData = { type: "FeatureCollection", features: out };
     this.map.getSource<GeoJSONSource>("journey")?.setData(this.journeyData);
     // Wider in a 3D camera, where the way left lies far below on the ground; set when the camera changes, not each frame.
-    if (this.enRoute.in3D !== this.journeyWide) {
+    // Not before the style has its lines: MapLibre throws on a paint property set while the style loads (a map made
+    // for a search's Follow on map is told of the journey's end at once), and its load sets the widths afresh (forgetReveal).
+    const widths = journeyLineWidths(this.enRoute.in3D);
+    if (this.enRoute.in3D !== this.journeyWide && widths.every(([id]) => this.map.getLayer(id))) {
       this.journeyWide = this.enRoute.in3D;
-      for (const [id, width] of journeyLineWidths(this.journeyWide)) this.map.setPaintProperty(id, "line-width", width);
+      for (const [id, width] of widths) this.map.setPaintProperty(id, "line-width", width);
     }
     // It gives way to the destination's Diorama as the map's lines do (setReveal).
     this.aloft.draw({ in3D: this.enRoute.in3D, theme: this.theme, opacity: this.reveal < 0 ? 1 : 1 - this.reveal, way: features?.aloft ?? null });

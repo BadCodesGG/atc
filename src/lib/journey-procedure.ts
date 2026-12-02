@@ -135,6 +135,9 @@ function nearestOn(line: readonly LinePoint[], x: number, y: number): { at: numb
 
 type Coord = [number, number];
 
+/** A point's place on the ground, [longitude, latitude], its height (a third number) left out. */
+export const groundOf = (p: readonly number[]): Coord => [p[0], p[1]];
+
 /** Metres between two [longitude, latitude] points. */
 export const metres = (a: readonly number[], b: readonly number[]) => Math.hypot(...toLocal({ latitude: a[1], longitude: a[0] }, b[1], b[0]));
 

@@ -1,4 +1,4 @@
-import { type Origin, toGeo, toLocal, wrap360 } from "../geo";
+import { EARTH_RADIUS_M, type Origin, toGeo, toLocal, wrap360 } from "../geo";
 import type { OrbitView } from "../scene/orbit";
 import type { Insets } from "./en-route";
 
@@ -33,6 +33,17 @@ export interface Lens {
 export const TILE = 512;
 export const CIRCUMFERENCE = 2 * Math.PI * 6_378_137;
 const RAD = Math.PI / 180;
+
+/** MapLibre's Mercator y of a latitude (MercatorCoordinate's): 0 at the world's top, 1 at its foot, so north is a smaller y. */
+export const mercatorY = (lat: number): number => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2))) / 360;
+
+/** MapLibre's Mercator units in a metre at `lat` (its mercatorZfromAltitude of one metre), on its Earth: geo.ts's radius. */
+export const mercatorPerMetre = (lat: number): number => 1 / (2 * Math.PI * EARTH_RADIUS_M * Math.cos(lat * RAD));
+
+/** MapLibre's Mercator coordinates of a point (MercatorCoordinate.fromLngLat): x east and y south across the world's 1, z its height in the same units there. */
+export function mercator([lon, lat, alt]: readonly number[]): [number, number, number] {
+  return [(180 + lon) / 360, mercatorY(lat), alt * mercatorPerMetre(lat)];
+}
 
 const wrap180 = (deg: number) => wrap360(deg + 180) - 180;
 
@@ -112,7 +123,7 @@ export function shotBounds(cam: MapCamera, frame: ShotFrame, padding: Insets): G
   const eyeZ = d * Math.cos(pitch);
   const worldPx = TILE * 2 ** cam.zoom;
   const centreX = ((cam.lng + 180) / 360) * worldPx;
-  const centreY = ((180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (cam.lat * RAD) / 2))) / 360) * worldPx;
+  const centreY = mercatorY(cam.lat) * worldPx;
   const bearing = cam.bearing * RAD;
   const out = { west: Infinity, east: -Infinity, south: Infinity, north: -Infinity };
   for (const [x, y] of [[0, top], [frame.width, top], [frame.width, frame.height], [0, frame.height]]) {

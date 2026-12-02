@@ -1,7 +1,7 @@
 import type { Airport } from "./airports";
 import { airportFromParam, withAirport } from "./airport-url";
 import { type Filters, readFilters, withFilters } from "./filters";
-import { asksToFollow, FOLLOW_PARAM, followCamera } from "./follow-link";
+import { asksToFollow, FLIGHT_PARAM, FOLLOW_PARAM, followCamera } from "./follow-link";
 import type { EnRouteCamera } from "./globe/en-route";
 import { type CameraMode, MODES } from "./scene/cameras";
 import { type ThemeKey, themeKey } from "./scene/theme";
@@ -95,7 +95,7 @@ export function shareLink(href: string, view: ShareView): URL {
   const url = withFilters(withAirport(href, view.airport).href, view.filters);
   const set = (key: string, value: string | null) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
   set("theme", view.theme === "light" ? null : view.theme);
-  set("flight", view.flight);
+  set(FLIGHT_PARAM, view.flight);
   set("camera", view.map || view.camera === "orbit" ? null : view.camera);
   set(FOLLOW_PARAM, view.flight ? view.follow : null);
   url.hash = view.map ? formatMapHash(view.map) : "";
@@ -106,7 +106,7 @@ export function shareLink(href: string, view: ShareView): URL {
 export function readShareView(href: string): ShareView {
   const url = new URL(href);
   const camera = url.searchParams.get("camera");
-  const flight = url.searchParams.get("flight")?.trim().toUpperCase() || null;
+  const flight = url.searchParams.get(FLIGHT_PARAM)?.trim().toUpperCase() || null;
   return {
     airport: airportFromParam(url.searchParams.get("airport")).code,
     theme: themeKey(url.searchParams.get("theme")),

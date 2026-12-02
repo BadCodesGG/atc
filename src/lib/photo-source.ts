@@ -19,7 +19,7 @@ export const PHOTO_PER_S = 2;
 const TIMEOUT_MS = 8_000;
 
 /** What the route answers: the photo (null for none), the API failed or refused, or the cap is spent. */
-export type PhotoRead = { kind: "answer"; photo: AircraftPhoto | null } | { kind: "unavailable" } | { kind: "busy"; retryAfterS: number };
+export type PhotoRead = { kind: "answer"; photo: AircraftPhoto | null } | { kind: "unavailable" } | { kind: "busy" };
 
 export const fetchPhotoJson: PhotoFetch = async (url) => {
   const res = await fetch(url, {
@@ -54,7 +54,7 @@ export class PhotoSource {
       const now = this.now();
       this.tokens = Math.min(this.burst, this.tokens + ((now - this.refilledAt) / 1000) * this.perSecond);
       this.refilledAt = now;
-      if (this.tokens < 1) return { kind: "busy", retryAfterS: Math.max(1, Math.ceil((1 - this.tokens) / this.perSecond)) };
+      if (this.tokens < 1) return { kind: "busy" };
       this.tokens -= 1;
     }
     try {

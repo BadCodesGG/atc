@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FlightCard } from "./traffic-view";
-import { arrivedCard, Held, landing, landingLine, lineMetres, selectedOf } from "./journey-card";
+import { arrivedCard, landing, landingLine, lineMetres, selectedOf } from "./journey-card";
 
 const entry = (id: string) => ({ aircraft: { id } });
 const [a, b, c] = [entry("aaaaaa"), entry("bbbbbb"), entry("cccccc")];
@@ -121,18 +121,5 @@ describe("landing", () => {
     const l = landing({ ...cruise, remainingM: 2 * MI, groundSpeedKt: 140, nowMs: now })!;
     expect(l.line).toBe("Landing soon at CLT, likely runway 18C");
     expect(l.arrivalMs).toBeGreaterThan(now);
-  });
-});
-
-describe("Held", () => {
-  it("works the value out again only once it has been held a second, so the card's line changes at most once a second", () => {
-    const held = new Held<string | null>(1000);
-    let n = 0;
-    const next = () => `line ${++n}`;
-    expect(held.get(0, next)).toBe("line 1");
-    expect(held.get(400, next)).toBe("line 1");
-    expect(held.get(999, next)).toBe("line 1");
-    expect(held.get(1000, next)).toBe("line 2");
-    expect(held.get(1500, next)).toBe("line 2");
   });
 });

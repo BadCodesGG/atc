@@ -256,15 +256,20 @@ export async function mapFollowChecks({ browser, base, check }) {
     await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click();
     await page.locator("[data-journey]").first().waitFor({ timeout: 60_000 }).catch(() => {});
     if (learned) await page.waitForFunction((code) => document.querySelector("[data-journey]")?.textContent?.startsWith(code), learned.origin.code, { timeout: 30_000 }).catch(() => {});
-    const panel = (await page.locator("[data-journey]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
-    // The whole card: in the air with a destination the distance to go is on its Landing line, not in the panel.
-    const followed = (await page.locator("section[aria-label^='Followed flight']").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+    // The panel and, where the card has one, its Landing line, read together: the flight may be on the Journey card on
+    // the map or on the flight card in a Diorama (Dallas-Fort Worth's here, the flight a mile out), which has no Landing line.
+    // With a Landing line the distance to go is on it, not in the panel; with none, the panel says it.
+    const { panel, landing } = await page.evaluate(() => {
+      const text = (el) => (el ? el.innerText.replace(/\s+/g, " ") : "");
+      const journey = document.querySelector("[data-journey]");
+      return { panel: text(journey), landing: text(journey?.closest("section")?.querySelector("[data-landing]")) };
+    });
     check(`journey from: a flight followed from the map with ${name}: the panel's "from" is ${from}, not the nearest built airport`, panel.startsWith(`${from} `) && (learned || !panel.includes("DFW")), panel);
     if (learned) {
       // Measured from Austin, where the route says it set out: about 190 NM flown and a few to go, not the same distance from Dallas-Fort Worth twice.
       const flown = Number(/([\d,]+) NM flown/.exec(panel)?.[1].replace(/,/g, ""));
-      const toGo = cardToGoNm(followed);
-      check("journey progress: a flight whose route is learned after the map pick is measured from the route's origin, not from the nearest built airport", flown > 100 && flown > toGo + 50, followed);
+      const toGo = cardToGoNm(`${panel} ${landing}`);
+      check("journey progress: a flight whose route is learned after the map pick is measured from the route's origin, not from the nearest built airport", flown > 100 && flown > toGo + 50, `${panel}${landing ? ` | ${landing}` : ""}`);
     }
     if (route) {
       // The wind at Austin is from the north, so its approach is to the south end of the runways: the line ends 1.7 km south of the field.

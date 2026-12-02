@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readViaLol } from "./__fixtures__/lol-read";
-import { findFlight, flightKey, lookupCallsign, lookupRegistration, parseCallsignResponse } from "./flight-lookup";
+import { findFlight, flightKey, isFlightAnswer, lookupCallsign, lookupRegistration, parseCallsignResponse } from "./flight-lookup";
 import { Upstream, UpstreamStatusError } from "./upstream";
 
 describe("lookupCallsign", () => {
@@ -232,5 +232,12 @@ describe("findFlight", () => {
       const { read } = chain(new UpstreamStatusError(429, null, "https://example.test"), new UpstreamStatusError(503, null, "https://example.test"));
       await expect(findFlight("DAL3104", read, noRoute)).rejects.toMatchObject({ status: 429 });
     });
+  });
+});
+
+describe("isFlightAnswer", () => {
+  it("takes a flight with a finite position and altitude, and nothing else", () => {
+    expect(isFlightAnswer({ latitude: 33.7, longitude: -85.4, altitudeFt: 11000 })).toBe(true);
+    for (const v of [null, {}, { latitude: Number.NaN, longitude: -85.4, altitudeFt: 0 }, { latitude: 33.7, longitude: "x", altitudeFt: 0 }]) expect(isFlightAnswer(v)).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import type { FlightAnswer } from "./flight-lookup";
+import { type FlightAnswer, isFlightAnswer } from "./flight-lookup";
 import { EN_ROUTE_OFFERED, type EnRouteCamera } from "./globe/en-route";
 import { readHex } from "./hex";
 
@@ -9,6 +9,8 @@ import { readHex } from "./hex";
  * a 3D camera), under the same My location rule (writableView, shareableMap): the follow itself holds no position.
  */
 
+/** The parameter naming a flight in the address: a selection's, or with FOLLOW_PARAM a Resume's. */
+export const FLIGHT_PARAM = "flight";
 /** The parameter that marks a flight in the address as followed, holding the En-route camera it was followed in. */
 export const FOLLOW_PARAM = "follow";
 
@@ -38,7 +40,7 @@ export const followCamera = (value: string | null): EnRouteCamera => EN_ROUTE_OF
 export function readFollow(href: string): FollowLink | null {
   const params = new URL(href).searchParams;
   const follow = params.get(FOLLOW_PARAM);
-  const flight = params.get("flight")?.trim().toUpperCase() ?? "";
+  const flight = params.get(FLIGHT_PARAM)?.trim().toUpperCase() ?? "";
   if (follow === null || !NAME.test(flight)) return null;
   return { flight, camera: followCamera(follow) };
 }
@@ -50,11 +52,11 @@ export function readFollow(href: string): FollowLink | null {
 export function withFollow(href: string, follow: FollowLink | null): URL {
   const url = new URL(href);
   if (follow) {
-    url.searchParams.set("flight", follow.flight);
+    url.searchParams.set(FLIGHT_PARAM, follow.flight);
     url.searchParams.set(FOLLOW_PARAM, follow.camera);
   } else if (url.searchParams.has(FOLLOW_PARAM)) {
     url.searchParams.delete(FOLLOW_PARAM);
-    url.searchParams.delete("flight");
+    url.searchParams.delete(FLIGHT_PARAM);
   }
   return url;
 }
@@ -64,16 +66,13 @@ export type FollowFetcher = (url: string) => Promise<{ status: number; body: unk
 /** Where the followed flight is now: found on the feed, gone from it, or unknown (the feed could not be asked). */
 export type FollowedLookup = { kind: "found"; flight: FlightAnswer } | { kind: "gone" } | { kind: "unknown" };
 
-/** Why a Resume did not follow its flight again. */
-export type ResumeMiss = Exclude<FollowedLookup["kind"], "found">;
+/**
+ * Why a Resume did not follow its flight again: gone from the feed, the feed not asked, or (`unshown`) found on the
+ * feed but never drawn on the map for the follow to start on.
+ */
+export type ResumeMiss = Exclude<FollowedLookup["kind"], "found"> | "unshown";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-
-/** Whether an answer of `/api/flight/` is a flight found: one with a position and an altitude. The search box reads it with this too. */
-export function isFlightAnswer(v: unknown): v is FlightAnswer {
-  const f = v as Partial<FlightAnswer> | null;
-  return typeof f === "object" && f !== null && finite(f.latitude) && finite(f.longitude) && finite(f.altitudeFt);
-}
 
 const pageFetcher: FollowFetcher = async (url) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
@@ -121,5 +120,7 @@ export async function lookupFollowed(name: string, fetcher: FollowFetcher = page
 
 /** What the notice strip says when a followed flight cannot be followed again. */
 export function resumeNotice(name: string, kind: ResumeMiss): string {
-  return kind === "gone" ? `${name} is no longer on the feed, so it is not being followed.` : `${name} could not be found on the feed just now, so it is not being followed.`;
+  if (kind === "gone") return `${name} is no longer on the feed, so it is not being followed.`;
+  if (kind === "unshown") return `${name} could not be shown, so it is not being followed.`;
+  return `${name} could not be found on the feed just now, so it is not being followed.`;
 }
