@@ -22,14 +22,17 @@ interface ShareControlProps {
   getLink: () => string;
   /** Replaying: the replay's time is not in the link, and the panel says so. */
   replaying: boolean;
+  /** After My location: what the link leaves out (the reader's position), made when the button is pressed. */
+  getNote?: () => string | null;
 }
 
-export function ShareControl({ getLink, replaying }: ShareControlProps) {
+export function ShareControl({ getLink, replaying, getNote }: ShareControlProps) {
   const { open, setOpen, buttonRef, rootProps } = usePopover();
   const panelId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState("");
   const [copy, setCopy] = useState<Copy | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   const copyLink = async (text: string) => {
     try {
@@ -48,6 +51,7 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
   const press = () => {
     if (open) return setOpen(false);
     const made = getLink();
+    setNote(getNote?.() ?? null);
     setLink(made);
     setCopy(null);
     setOpen(true);
@@ -95,6 +99,11 @@ export function ShareControl({ getLink, replaying }: ShareControlProps) {
               Copy
             </button>
           </div>
+          {note && (
+            <p data-share-location className="text-xs text-muted">
+              {note}
+            </p>
+          )}
           {replaying && (
             <p data-share-replay className="text-xs text-muted">
               Replay time can&apos;t be shared: the link opens live.

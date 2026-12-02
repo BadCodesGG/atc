@@ -15,7 +15,7 @@ export const TITLE = "[data-sheet-head] h2";
 export type Over = "search" | "menu";
 
 /** What the Sheet shows, under one name: the airport, the World map's airports, a flight's card (by its id), a Journey, or what is over them. */
-export type Showing = Over | "airport" | "map" | "journey" | `card ${string}`;
+export type Showing = Over | "airport" | "map" | "overhead" | "journey" | `card ${string}`;
 
 /** The Sheet as the page holds it: above every airport's Diorama, so a switch or a landing leaves it where it is. */
 export interface SheetControl {

@@ -32,6 +32,8 @@ export interface RegionAircraft {
   typeCode: string | null;
   /** Flagged military in adsb.lol's aircraft database (the first bit of dbFlags). */
   military: boolean;
+  /** The emitter category it broadcasts (A1 light to A7 rotorcraft), which Overhead groups by; absent in an answer a CDN still holds from before the field existed. */
+  category?: string | null;
   latitude: number;
   longitude: number;
   /** Feet above mean sea level; 0 on the ground, null when not broadcast. */
@@ -111,6 +113,7 @@ function parseAircraft(raw: unknown): RegionAircraft | null {
     callsign: str(r.flight),
     typeCode: str(r.t),
     military: ((num(r.dbFlags) ?? 0) & 1) === 1,
+    category: str(r.category),
     latitude,
     longitude,
     altitudeFt: onGround ? 0 : (num(r.alt_baro) ?? num(r.alt_geom)),

@@ -114,6 +114,8 @@ export function Sheet({ control, showing, foot, children }: { control: SheetCont
       const was = frameRef.current.measures;
       Object.assign(frameRef.current, { docked, hidden, top, left: docked ? el.offsetLeft : page.clientWidth, measures });
       page.style.setProperty("--sheet-tucked", `${measures.tucked}px`);
+      // What stands on the map above the Sheet (My location) stands above it at Half too.
+      page.style.setProperty("--sheet-half", `${measures.half}px`);
       if (docked) {
         stop();
         rest("full");
