@@ -323,6 +323,12 @@ export function JourneyCard({ journey, onStop, camera, cameras, onCamera }: { jo
         <Facts facts={facts} />
         {cameras && <EnRouteSwitch camera={camera} cameras={cameras} onChange={onCamera} />}
         <JourneyPanel journey={journey} />
+        {/* Where it is landing, and how long and how far it has along the line drawn ahead of it. */}
+        {journey.landing && (
+          <p data-landing className="text-[13px] leading-[1.45]">
+            {journey.landing}
+          </p>
+        )}
         {/* What the map draws of the way ahead that is published, cited as the diorama's flight card cites its own. */}
         {journey.procedures.map((line) => (
           <p key={line} data-journey-procedure className="text-xs text-muted">

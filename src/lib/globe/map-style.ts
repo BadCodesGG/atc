@@ -217,6 +217,19 @@ const JOURNEY_ICON: [number, number][] = [
   [13, 1.5],
 ];
 
+/**
+ * The widths, px, of the followed flight's way flown: `flat` as Map draws it, `wide` in a 3D camera, where it lies on
+ * the ground far under the aircraft, seen at a slant, and the flat width reads as a hairline. (The way left is drawn
+ * in the air there, way-aloft-layer.ts.)
+ */
+export const JOURNEY_LINE_WIDTHS = {
+  "journey-flown": { flat: 2.4, wide: 3.2 },
+} as const;
+
+/** Each of the journey's lines with its width, wide in a 3D camera (`in3D`) or flat on Map. */
+export const journeyLineWidths = (in3D: boolean): [id: keyof typeof JOURNEY_LINE_WIDTHS, width: number][] =>
+  Object.entries(JOURNEY_LINE_WIDTHS).map(([id, w]) => [id as keyof typeof JOURNEY_LINE_WIDTHS, in3D ? w.wide : w.flat]);
+
 /** The followed flight's icon size at `zoom`, as the map's layer interpolates it: linear between the rows, held past either end. */
 export function journeyIconSize(zoom: number): number {
   if (zoom <= JOURNEY_ICON[0][0]) return JOURNEY_ICON[0][1];
@@ -813,7 +826,7 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": ["match", ["get", "part"], "approach", theme.aircraft.arriving, theme.aircraft.departing], "line-opacity": 0.95, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.6, 12, 3.2] },
     },
-    { id: "journey-flown", type: "line", source: "journey", filter: ["==", ["get", "part"], "flown"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.9, "line-width": 2.4 } },
+    { id: "journey-flown", type: "line", source: "journey", filter: ["==", ["get", "part"], "flown"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.9, "line-width": JOURNEY_LINE_WIDTHS["journey-flown"][terrain ? "wide" : "flat"] } },
     {
       id: "journey-aircraft",
       type: "symbol",

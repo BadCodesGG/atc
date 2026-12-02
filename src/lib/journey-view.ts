@@ -33,6 +33,8 @@ export interface JourneyView {
   procedures: string[];
   /** The map draws a dashed estimate of the way left, which the card says is one. */
   estimated: boolean;
+  /** "Landing CLT, likely runway 18C, about 14 min, 120 mi to go" (landingLine); null with no destination, or once the way is done. */
+  landing: string | null;
 }
 
 /** Climbing or descending faster than this, feet a minute, is not level flight. */
@@ -77,7 +79,11 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
   // Down at its destination, the way is done: what is left is the walk from the runway to the airport's reference point, which means nothing to a reader.
   const done = !!status.arrival || (status.stage === "destination" && fix.onGround);
   const altitude = formatAltitude(fix);
-  const arrival = progress.arrival === null ? null : status.timeZone ? clock(status.timeZone).format(new Date(progress.arrival)) : `${clock("UTC").format(new Date(progress.arrival))} UTC`;
+  // Where the card has a Landing line, it says how far there is to go along the line the map draws, and the ETA is
+  // its own estimate on from now: the card says one thing. With none, the straight way to the field as before.
+  const line = status.landing;
+  const arrivalMs = line ? line.arrivalMs : progress.arrival;
+  const arrival = arrivalMs === null ? null : status.timeZone ? clock(status.timeZone).format(new Date(arrivalMs)) : `${clock("UTC").format(new Date(arrivalMs))} UTC`;
   return {
     callsign: status.callsign,
     hex: status.hex,
@@ -87,7 +93,7 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
     to: status.to,
     share: done ? 1 : progress.share,
     flown: nm(progress.flownNm),
-    toGo: done || progress.toGoNm === null ? null : nm(progress.toGoNm),
+    toGo: done || line || progress.toGoNm === null ? null : nm(progress.toGoNm),
     arrival: done ? null : arrival,
     phase,
     speed: fix.groundSpeedKt === null ? "—" : `${Math.round(fix.groundSpeedKt)} kt`,
@@ -95,5 +101,6 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
     endLine: status.arrival ? arrivalLine(status.arrival) : status.endLine,
     procedures: status.procedures,
     estimated: status.estimated,
+    landing: done ? null : (line?.line ?? null),
   };
 }

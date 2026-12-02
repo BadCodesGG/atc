@@ -490,7 +490,8 @@ export function sampleDistance(rec: JourneyRecording, s: JourneySample): number 
 
 /**
  * The fixture's clock: wall seconds since the page opened to feed seconds in the recording, played at
- * paceAt's speed for where the flight is (times `speed`, below 1 to slow the whole of it for shots),
+ * paceAt's speed for where the flight is (times `speed`, below 1 to slow the whole of it for shots, or only
+ * from `paceFrom` seconds into the recording on, so a shot reaches cruise at full pace and lingers there),
  * starting `from` seconds into the recording. Past the end it runs on at real time.
  */
 export class WarpClock {
@@ -500,10 +501,10 @@ export class WarpClock {
 
   constructor(
     private readonly rec: JourneyRecording,
-    { from = 0, speed = 1 }: { from?: number; speed?: number } = {},
+    { from = 0, speed = 1, paceFrom = 0 }: { from?: number; speed?: number; paceFrom?: number } = {},
   ) {
     const s = rec.samples;
-    for (let i = 1; i < s.length; i++) this.wall.push(this.wall[i - 1] + 1 / (paceAt(sampleDistance(rec, s[i - 1])) * speed));
+    for (let i = 1; i < s.length; i++) this.wall.push(this.wall[i - 1] + 1 / (paceAt(sampleDistance(rec, s[i - 1])) * (i - 1 >= paceFrom ? speed : 1)));
     this.offset = this.wallAt(Math.max(0, Math.min(s.length - 1, from)));
   }
 

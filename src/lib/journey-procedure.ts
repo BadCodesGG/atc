@@ -135,7 +135,8 @@ function nearestOn(line: readonly LinePoint[], x: number, y: number): { at: numb
 
 type Coord = [number, number];
 
-const metres = (a: Coord, b: Coord) => Math.hypot(...toLocal({ latitude: a[1], longitude: a[0] }, b[1], b[0]));
+/** Metres between two [longitude, latitude] points. */
+export const metres = (a: readonly number[], b: readonly number[]) => Math.hypot(...toLocal({ latitude: a[1], longitude: a[0] }, b[1], b[0]));
 
 /**
  * What the map draws ahead of the aircraft, as [longitude, latitude] lines: the climb-out it is still on

@@ -4,7 +4,9 @@ import type { FeedSource } from "./feed-source";
 import { lookupCallsign } from "./flight-lookup";
 import { FEET, type Origin, toGeo, toLocal } from "./geo";
 import { MAP_ORIGIN, mergeRegions } from "./globe/map-traffic";
-import type { EndsFix, JourneyEnds } from "./journey-ends";
+import type { EndsFix, EndsPlan, JourneyEnds } from "./journey-ends";
+import { type WayAloft, wayAloft } from "./journey-aloft";
+import { Held, type Landing, landing, lineMetres } from "./journey-card";
 import { journeyLines } from "./journey-procedure";
 import type { HexSnapshot } from "./hex";
 import { type JourneyEnd, journeyEnd, journeyProgress, type JourneyProgress, type JourneyShot, journeyShot } from "./journey";
@@ -48,6 +50,8 @@ const SIGHTING_HOLD_MS = POLL_S * 1000;
 const TRAIL_S = 10;
 /** The most points the way flown holds: two hours of flight at TRAIL_S, which the map re-projects every frame while it leads. */
 export const TRAIL_MAX = 720;
+/** The Landing line is worked out again at most this often, ms of the wall's clock: the card never changes it faster. */
+const LANDING_HOLD_MS = 1000;
 
 /**
  * Keeps `points` (oldest first) to at most `max` by dropping every other point of the older half whenever
@@ -100,6 +104,8 @@ export interface JourneyStatus {
   procedures: string[];
   /** The map draws a dashed estimate of the way left now, which the card says is one. */
   estimated: boolean;
+  /** The card's Landing line (landingLine: where it is landing, the likely runway, about how long and how far along the way left) and the arrival on the same estimate; null with no destination or on the ground. */
+  landing: Landing | null;
   /** Where the journey ended, once the flight has parked (stage "arrived"); null before. */
   arrival: JourneyArrival | null;
   fix: JourneyFix | null;
@@ -118,6 +124,8 @@ export interface JourneyFeatures {
   approach: [number, number][];
   /** The flight as drawn, by the name its card has, for the map to label; null with none drawn. */
   flight: Pick<JourneyFix, "callsign" | "typeCode" | "altitudeFt" | "onGround"> | null;
+  /** The way left at height, from where the aircraft truly is (wayAloft), for the 3D cameras; null with no aircraft in the air, or nowhere known to go. */
+  aloft: WayAloft | null;
 }
 
 const wrap = (deg: number) => ((deg % 360) + 360) % 360;
@@ -142,6 +150,8 @@ export class Journey {
   private citedChanged = false;
   /** Whether the lines last given to the map included a dashed estimate of the way left. */
   private estimating = false;
+  /** The card's Landing line and its arrival, held a second at a time. */
+  private readonly landing = new Held<Landing | null>(LANDING_HOLD_MS);
   /** What the procedures' chunk has missed while it loaded: the first sightings of the aircraft on the ground and in the air, to replay. */
   private early: EndsFix[] = [];
   /** The page's one picture of the sky (docs/adr/0001-one-shared-tracker.md): its clock and its moment per frame. */
@@ -402,9 +412,58 @@ export class Journey {
       endLine: this.end.kind === "map" ? this.end.line : null,
       procedures: this.stage === "map" ? this.cited : [],
       estimated: this.stage === "map" && this.estimating,
+      landing: this.landing.get(performance.now(), () => this.landingOf(fix, nowMs)),
       arrival: this.arrived(),
       fix,
     };
+  }
+
+  /**
+   * The way left from `aircraft` (where it is drawn, [longitude, latitude]) to `dest`, as the map draws it: the climb-out
+   * still ahead, the estimate and the approach, each published line on the ground track it flies; and what the card cites of it.
+   */
+  private wayLeft(fix: JourneyFix, aircraft: [number, number], dest: Origin, plan = this.ends?.plan(fix)): { lines: ReturnType<typeof journeyLines>; cites: string[] } {
+    const onGround = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
+    const lines = journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(onGround) ?? [], plan?.approach.map(onGround) ?? [], plan?.onApproach ?? false);
+    return { lines, cites: plan?.cites ?? [] };
+  }
+
+  /**
+   * The way left at height from where the aircraft truly is (wayAloft): the published lines' heights are above their
+   * own fields (the origin's for the climb-out, the destination's for the approach), and a destination that is not
+   * built, whose height is not known, is taken at sea level.
+   */
+  private wayAloft(fix: JourneyFix, dest: Origin, plan: EndsPlan | undefined): WayAloft {
+    const originM = this.origin.elevationFt * FEET;
+    const fieldM = this.destination ? this.destination.elevationFt * FEET : 0;
+    return wayAloft({
+      aircraft: [fix.longitude, fix.latitude, fix.altitudeFt * FEET],
+      destination: [dest.longitude, dest.latitude, fieldM],
+      climbOut: plan?.climbOut.map(([lon, lat, h]): [number, number, number] => [lon, lat, h + originM]) ?? [],
+      approach: plan?.approach.map(([lon, lat, h]): [number, number, number] => [lon, lat, h + fieldM]) ?? [],
+      onApproach: plan?.onApproach ?? false,
+    });
+  }
+
+  /**
+   * The card's Landing line for `fix`: the way left measured along the lines the map draws ahead of the flight (the
+   * climb-out still ahead, the estimate and the approach), from where the aircraft truly is, not where the flat map
+   * draws it (features() moves it down its line of sight to the ground). With it, the arrival on the same estimate at
+   * `nowMs` (the feed's clock), which the card's ETA reads.
+   */
+  private landingOf(fix: JourneyFix | null, nowMs: number): Landing | null {
+    const dest = this.destinationPoint();
+    if (!fix || !dest || this.stage === "arrived") return null;
+    const { lines } = this.wayLeft(fix, [fix.longitude, fix.latitude], dest);
+    const named = this.route?.destination;
+    return landing({
+      nowMs,
+      destination: named ? named.code || named.city : null,
+      runway: this.ends?.runway() ?? null,
+      remainingM: lineMetres(lines.climbOut, lines.left, lines.approach),
+      groundSpeedKt: fix.groundSpeedKt,
+      onGround: fix.onGround,
+    });
   }
 
   /**
@@ -494,15 +553,16 @@ export class Journey {
     // placed by its height as the aircraft is, its far points would shift with every frame of the camera, and the
     // map's source, re-cut each frame in tiles that arrive one by one, would show the line stepped where two meet.
     // The aircraft stands where the diorama draws it; the line runs on from there. The rest of the way left is an estimate.
-    const plan = fix ? this.ends?.plan(fix) : undefined;
+    const plan = fix && aircraft && dest ? this.ends?.plan(fix) : undefined;
+    const ahead = fix && aircraft && dest ? this.wayLeft(fix, aircraft, dest, plan) : null;
+    // The 3D cameras draw it in the air from where the aircraft truly is, on the same plan.
+    const aloft = fix && dest && !fix.onGround ? this.wayAloft(fix, dest, plan) : null;
     // The card cites what the map is given: no lines drawn (no aircraft, or nowhere known to go) is nothing cited.
-    const cited = aircraft && dest ? (plan?.cites ?? []) : [];
+    const cited = ahead?.cites ?? [];
     const changed = cited.length !== this.cited.length || cited.some((line, i) => line !== this.cited[i]);
     this.cited = cited;
     if (changed) this.citedChanged = true;
-    const onGround = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
-    const lines =
-      aircraft && dest ? journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(onGround) ?? [], plan?.approach.map(onGround) ?? [], plan?.onApproach ?? false) : { left: [], climbOut: [], approach: [] };
+    const lines = ahead?.lines ?? { left: [], climbOut: [], approach: [] };
     this.estimating = lines.left.length > 0;
     return {
       aircraft,
@@ -510,6 +570,7 @@ export class Journey {
       flown: aircraft ? [[start.longitude, start.latitude], ...way, aircraft] : [],
       flight: fix && { ...fix, callsign: fix.callsign ?? this.callsign },
       ...lines,
+      aloft,
     };
   }
 
