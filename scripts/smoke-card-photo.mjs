@@ -84,21 +84,24 @@ async function pick(page) {
   return card;
 }
 
-/** Every button's and link's box in the card, outside the photo, by its name. */
+/** Every button's and link's box in the card, outside the photo, in order (by position only: a row's text changes as its flight moves). */
 const controlsOf = (card) =>
   card.evaluate((el) =>
     [...el.querySelectorAll("button, [role='radio'], a")]
       .filter((b) => !b.closest("[data-photo]") && b.getClientRects().length)
-      .map((b) => {
+      .map((b, i) => {
         const r = b.getBoundingClientRect();
-        return `${b.getAttribute("aria-label") ?? b.textContent?.trim()}@${Math.round(r.x)},${Math.round(r.y)}`;
+        return `${i}@${Math.round(r.x)},${Math.round(r.y)}`;
       })
       .join(" "),
   );
 
 /** The photo shows late without moving a control, credited and linked as given, on top of the type's bold line. */
 async function photoChecks(page, card, label, asked) {
-  await sleep(300);
+  // Measured once the Sheet stands still, and while the photo is still on its way (it comes LATE_MS after the pick).
+  await atRest(page).catch(() => {});
+  // A followed flight's card may have its photo from the page's cache already, so only a first pick proves "late".
+  if (asked) check(`${label}: the controls are measured before the photo shows`, !(await card.locator("[data-photo]").isVisible().catch(() => false)));
   const before = await controlsOf(card);
   const sheetTop = (await page.locator("[data-sheet]").boundingBox())?.y;
   await card.locator("[data-photo]").waitFor({ state: "visible", timeout: LATE_MS + 15_000 }).catch(() => {});

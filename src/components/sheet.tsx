@@ -355,7 +355,9 @@ export function CamerasButton({ onPress }: { onPress: () => void }) {
     onPress();
     let frames = 0;
     const reveal = () => {
-      if (sheet?.dataset.moving !== undefined && ++frames < REVEAL_FRAMES) return void requestAnimationFrame(reveal);
+      // Not until the Sheet stands at Half: before then the card's body is not the size it will be.
+      const standing = sheet?.dataset.height === "half" && sheet.dataset.moving === undefined;
+      if (!standing && ++frames < REVEAL_FRAMES) return void requestAnimationFrame(reveal);
       card?.querySelector(CAMERA_GROUPS)?.scrollIntoView({ block: "nearest" });
     };
     requestAnimationFrame(reveal);
