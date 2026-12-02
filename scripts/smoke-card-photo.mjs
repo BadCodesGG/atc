@@ -11,7 +11,7 @@
 
 import { launchChrome } from "./lib/chrome.mjs";
 import { sleep } from "./lib/page.mjs";
-import { CAMERAS, heightOf, sheetTo } from "./lib/sheet.mjs";
+import { atRest, CAMERAS, heightOf, sheetTo } from "./lib/sheet.mjs";
 
 /** AAL972 (hex adacfd), the fixture's routed aircraft in the air near Dallas-Fort Worth. */
 const HEX = "adacfd";
@@ -178,9 +178,16 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     const followed = page.locator(SELECTED).locator("visible=true").first();
     // The Diorama's card is a new one for the followed flight: its photo is asked for again, late again.
     await photoChecks(page, followed, at, null);
+    // On a phone, the title row's Cameras button at Tucked raises the card to Half with its cameras in view, the photo above them or not.
+    if ((await heightOf(page)) !== null) {
+      await sheetTo(page, "tucked");
+      await followed.getByRole("button", { name: "Cameras" }).click().catch(() => {});
+      await atRest(page);
+      await sleep(300);
+    }
     const cams = await followed.locator(CAMERAS).boundingBox().catch(() => null);
     const body = await followed.locator("[data-sheet-body]").boundingBox().catch(() => null);
-    check(`${at}: with the photo, the cameras are still in the card's view at Half`, cams !== null && body !== null && cams.y + cams.height <= body.y + body.height + 1, JSON.stringify({ cams, body }));
+    check(`${at}: with the photo, the cameras are in the card's view (on a phone, by the Cameras button)`, cams !== null && body !== null && cams.y >= body.y - 1 && cams.y + cams.height <= body.y + body.height + 1, `${await heightOf(page)} ${JSON.stringify({ cams, body })}`);
     await page.close();
   }
 }
