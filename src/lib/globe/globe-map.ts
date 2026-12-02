@@ -440,8 +440,7 @@ export class GlobeMap {
       this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);
       this.setSelection(null);
     }
-    if (this.active) this.drawProcedure();
-    else this.owed.procedure = true;
+    this.drawOrOweProcedure();
     this.applyDim();
   }
 
@@ -708,8 +707,7 @@ export class GlobeMap {
     const own = !!features && (features.climbOut.length > 1 || features.approach.length > 1);
     if (own !== this.journeyProcedure) {
       this.journeyProcedure = own;
-      if (this.active) this.drawProcedure();
-      else this.owed.procedure = true;
+      this.drawOrOweProcedure();
     }
     const end = features?.approach.at(-1);
     this.framing = features?.aircraft ? (end ? [features.aircraft, end] : [features.aircraft]) : [];
@@ -755,8 +753,13 @@ export class GlobeMap {
    */
   setProcedure(path: Parameters<typeof procedureFeatures>[0], origin: Origin, owner: string | null = null): void {
     this.procedureOf = { path, origin, owner };
-    this.owed.procedure = !this.active;
+    this.drawOrOweProcedure();
+  }
+
+  /** Draws the procedure now, or, while the map is hidden, owes it to the reveal (drawOwed). */
+  private drawOrOweProcedure(): void {
     if (this.active) this.drawProcedure();
+    else this.owed.procedure = true;
   }
 
   /** The procedure, drawn as the selected flight's path when it belongs to the flight selected on the map, and as a line of its own state's colour otherwise. */

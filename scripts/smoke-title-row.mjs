@@ -72,6 +72,11 @@ export async function titleRowPointerChecks({ browser, base, check }) {
   check("800x494 on the map: the Sheet's subtitle is the element under its own centre, so its tooltip and its text selection work", hit.subtitle, JSON.stringify(hit));
   await openMenu(page);
   const toggle = page.locator("[data-radar] button");
+  const toggleHit = await toggle.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { toggle: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button") === el, box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] };
+  });
+  check("800x494 on the map: Radar in the menu is the element under its own centre", toggleHit.toggle, JSON.stringify(toggleHit));
   await toggle.click({ timeout: 5_000 }).catch(() => {});
   check("800x494 on the map: a real click on Radar in the menu turns it on", (await toggle.getAttribute("aria-pressed")) === "true");
   await page.close();

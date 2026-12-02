@@ -53,6 +53,7 @@ export function placeCamera(camera: PerspectiveCamera, spec: ViewSpec, target: P
  * the point's depth in the camera's own space, not by the projected depth: that passes 1 at the far plane as
  * well, and a fit that must stand further back than the far plane (a whole field in the narrow strip beside a
  * docked Sheet in a tall window) would then back off for ever, to a camera at NaN.
+ * The result is `v` itself, the caller's scratch vector: read it before the next call overwrites it.
  */
 function onScreen(camera: PerspectiveCamera, v: Vector3, x: number, y: number): Vector3 | null {
   if (v.set(x, 0, -y).applyMatrix4(camera.matrixWorldInverse).z >= 0) return null;
