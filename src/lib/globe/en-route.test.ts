@@ -496,8 +496,8 @@ describe("EnRoutePeek", () => {
   });
 });
 
-describe("framing in the free band below the Journey card (phones and tablets)", () => {
-  // 375x812: the card ends at 418, the foot's first control starts at 625; freeBand leaves 12 px of air each side.
+describe("framing in the free band of map the Sheet leaves", () => {
+  // 375x812: a band of map 183 px deep, as freeBand leaves one.
   const phone = { width: 375, height: 812 };
   const band = { left: 16, right: 359, top: 430, bottom: 613 };
   const lens = { height: 812, fovDeg: 26 };

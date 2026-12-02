@@ -28,7 +28,7 @@ export interface EnRouteHost {
   theme(): ThemeKey;
   /** Moves the map's camera as the page's own move: not the reader's, and not guided by the Handover. */
   place(camera: JumpToOptions): void;
-  /** On a phone or tablet, the free band between the Journey card and the controls at the map's foot (the map's own pixels); null on a wide screen. */
+  /** The free band of map the Sheet leaves (the map's own pixels); null with none known. */
   band(): Rect | null;
   /** The map's own padding: where it puts the point it looks at while the view is flat. */
   padding(): Insets;
@@ -208,8 +208,8 @@ export class EnRouteController {
     const pose = enRoutePose(fix, ground);
     const aircraftClass = classify(fix.typeCode, null);
     const lens: Lens = { height: container.clientHeight, fovDeg: map.getVerticalFieldOfView() };
-    // On a phone or tablet the aircraft is framed in the band below the Journey card, the camera standing back
-    // as far as the whole of it needs to fit there; a wide screen frames it as the map's own padding does.
+    // The aircraft is framed in the band of map the Sheet leaves, the camera standing back as far as the whole of
+    // it needs to fit there.
     const band = this.host.band();
     const ideal = enRouteShot(pose, camera, aircraftClass.lengthM);
     const shot = band ? { ...ideal, distanceM: fitDistance(ideal.distanceM, camera, aircraftClass.lengthM, lens, band) } : ideal;
