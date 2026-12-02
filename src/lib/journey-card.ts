@@ -1,4 +1,7 @@
-import { toLocal } from "./geo";
+import { figure } from "./airports-in-view";
+import { KNOTS } from "./geo";
+import { metres } from "./journey-procedure";
+import { MILE_M } from "./my-location";
 import type { JourneyArrival } from "./journey-follow";
 import type { FlightCard } from "./traffic-view";
 
@@ -38,19 +41,13 @@ export function arrivedCard(card: FlightCard, { place }: JourneyArrival): Flight
   return { ...card, state: "parked", headline: where, tag: where, speed: "0 kt", gate: place && { ...place, left: false } };
 }
 
-type Coord = readonly [number, number] | readonly number[];
-
 /** Metres along each [longitude, latitude] line, added up: the way left the map draws ahead of a flight, in its parts. */
-export function lineMetres(...lines: readonly (readonly Coord[])[]): number {
+export function lineMetres(...lines: readonly (readonly (readonly number[])[])[]): number {
   let total = 0;
-  for (const line of lines) {
-    for (let i = 1; i < line.length; i++) total += Math.hypot(...toLocal({ latitude: line[i - 1][1], longitude: line[i - 1][0] }, line[i][1], line[i][0]));
-  }
+  for (const line of lines) for (let i = 1; i < line.length; i++) total += metres(line[i - 1], line[i]);
   return total;
 }
 
-const MILE_M = 1609.344;
-const KNOT_MPH = 1.150779;
 /** Nearer than this, statute miles, the flight is landing soon: a distance and a time would only count down. */
 const SOON_MI = 3;
 /** A ground speed at or under this, knots, says nothing of when it lands (a taxi, or a bad report), as the ETA has it (journeyProgress). */
@@ -92,8 +89,8 @@ export function landingLine({
   const onRunway = runway ? `likely runway ${runway}` : null;
   const miles = remainingM / MILE_M;
   if (miles < SOON_MI) return [`Landing soon at ${destination}`, onRunway].filter(Boolean).join(", ");
-  const time = groundSpeedKt !== null && groundSpeedKt > SLOW_KT ? `about ${duration((miles / (groundSpeedKt * KNOT_MPH)) * 60)}` : null;
-  return [`Landing ${destination}`, onRunway, time, `${Math.round(miles).toLocaleString("en-US")} mi to go`].filter(Boolean).join(", ");
+  const time = groundSpeedKt !== null && groundSpeedKt > SLOW_KT ? `about ${duration(remainingM / (groundSpeedKt * KNOTS) / 60)}` : null;
+  return [`Landing ${destination}`, onRunway, time, `${figure(Math.round(miles))} mi to go`].filter(Boolean).join(", ");
 }
 
 /**

@@ -23,8 +23,8 @@ import { sheetTo } from "./lib/sheet.mjs";
 const LINE = /^Landing CLT, likely runway \w+, about \d+ (min|hr( \d+ min)?), [\d,]+ mi to go$/;
 const FOLLOWED = "section[aria-label^='Followed flight']";
 const LANDING = `${FOLLOWED} [data-landing]`;
-/** The recording at under half its pace: time for Map and Chase at cruise before the descent. */
-const QUERY = "/?fixture=journey&flight=DAL1947&fixtureFrom=150&pace=0.4&fps=hold";
+/** The recording at a quarter of its pace: time for Map and every 3D camera before the descent. */
+const QUERY = "/?fixture=journey&flight=DAL1947&fixtureFrom=150&pace=0.25&fps=hold";
 
 /** The card's Landing line, and the length in statute miles of the line the map holds ahead of the flight (and of the straight way). */
 const SAMPLE = `(() => {
@@ -79,14 +79,16 @@ async function cruising(browser, base, viewport) {
   return { page, problems, stuck: there ? null : `never cruising with a Landing line: ${(await page.evaluate(SAMPLE)).card.slice(0, 200)}` };
 }
 
-/** How many times the Landing line's text changes over `ms`, watched in the page. */
+/** When the Landing line's text changed over `ms`, watched in the page: how many times, and the shortest gap between two, ms. */
 async function changesOver(page, ms) {
   await page.evaluate(`(() => {
-    window.__landingChanges = 0;
-    new MutationObserver(() => window.__landingChanges++).observe(document.querySelector(${JSON.stringify(LANDING)}), { characterData: true, childList: true, subtree: true });
+    const at = (window.__landingChanges = []);
+    // The records of one commit come together: a change is one group of them.
+    new MutationObserver(() => { const now = performance.now(); if (!at.length || now - at.at(-1) > 50) at.push(now); }).observe(document.querySelector(${JSON.stringify(LANDING)}), { characterData: true, childList: true, subtree: true });
   })()`);
   await sleep(ms);
-  return page.evaluate("window.__landingChanges");
+  const at = await page.evaluate("window.__landingChanges");
+  return { count: at.length, gap: Math.round(Math.min(...at.slice(1).map((t, i) => t - at[i]))) };
 }
 
 export async function pathCardChecks({ browser, base, check, shots = null }) {
@@ -102,8 +104,9 @@ export async function pathCardChecks({ browser, base, check, shots = null }) {
       if (phone) await sheetTo(page, "half");
       const s = await page.evaluate(SAMPLE);
       check(`path card ${size}: the line says where it lands, the likely runway, about how long and how far`, LINE.test(s.landing ?? ""), s.landing ?? "none");
-      const changes = await changesOver(page, 6000);
-      check(`path card ${size}: the line changes at most about once a second`, changes <= 7, `${changes} changes in 6 s`);
+      const changes = await changesOver(page, 8000);
+      // It does change (the flight moves a mile in a few seconds of the recording), and never sooner than the second it is held for.
+      check(`path card ${size}: the line changes, at most once a second`, changes.count >= 2 && changes.gap >= 950, `${changes.count} changes in 8 s, the closest ${changes.gap} ms apart`);
       await page.locator(LANDING).scrollIntoViewIfNeeded();
       check(`path card ${size}: the line shows on the card`, await page.locator(LANDING).isVisible());
       if (shots) await page.screenshot({ path: `${shots}/path-card-map-${size}.png` });
@@ -130,6 +133,8 @@ export async function pathCardChecks({ browser, base, check, shots = null }) {
       })()`);
       check(`path card ${size}: in Chase the map draws the dashed estimate ahead of the aircraft, on the terrain`, chased && drawn.visible && drawn.left > 0, JSON.stringify(drawn));
       if (shots) await page.screenshot({ path: `${shots}/path-card-chase-${size}.png` });
+      // Whole miles on the card, whole NM beside it, the field's reference point a mile from the threshold: 2.5 mi between
+      // them at most, half the dogleg, so a card measuring the straight way fails.
       // The card's Landing line and its "NM to go" (straight to the field) as React commits them together, the moment the
       // line changes: one fix, one instant. The page draws a frame a second or slower on software GL and its timers run
       // late, so the line drawn on the map and the card's text are never read at quite the same moment: what is compared
@@ -148,9 +153,35 @@ export async function pathCardChecks({ browser, base, check, shots = null }) {
       const dogleg = c.drawnMi - c.straightMi;
       check(
         `path card ${size}: its miles are along the line drawn ahead (the estimate and the approach), not the straight way`,
-        c.parts.left > 1 && c.parts.approach > 1 && dogleg > 2 && Math.abs(mi - (straightMi + dogleg)) <= 3,
+        c.parts.left > 1 && c.parts.approach > 1 && dogleg > 5 && Math.abs(mi - (straightMi + dogleg)) <= 2.5,
         `${mi} mi on the card; ${straightMi.toFixed(1)} mi straight on the card plus the drawn line's ${dogleg.toFixed(1)} mi over the straight way is ${(straightMi + dogleg).toFixed(1)}`,
       );
+      const wide = await page.evaluate(`(() => { const m = ${GLOBE}.map; return [m.getPaintProperty("journey-left", "line-width"), m.getPaintProperty("journey-flown", "line-width")]; })()`);
+      check(`path card ${size}: in a 3D camera the way left and the way flown are drawn wider than on Map`, wide[0] === 3 && wide[1] === 3.2, JSON.stringify(wide));
+      if (!phone) {
+        // The other 3D cameras, briefly each: the way left is in the frame (Side looks level, so its line lies low across the frame).
+        for (const camera of ["Cockpit", "Side", "Top"]) {
+          await page.getByRole("group", { name: "En-route camera" }).getByRole("button", { name: camera, exact: true }).click();
+          const drawnBefore = await page.evaluate(`${GLOBE}.map.getLayer("en-route-aircraft")?.implementation.drawnFrames ?? 0`);
+          // Settled: the camera's share whole, every tile in, and the aircraft drawn a few frames since.
+          const on = await waitForTruthy(
+            page,
+            `(() => { const g = ${GLOBE}; const l = g && g.map.getLayer("en-route-aircraft"); return !!g && g.enRouteCamera === ${JSON.stringify(camera.toLowerCase())} && g.enRoute.share > 0.99 && g.map.areTilesLoaded() && !!l && l.implementation.drawnFrames > ${drawnBefore} + 3; })()`,
+            90_000,
+          ).then(() => true, () => false);
+          const seen = await page.evaluate(`(() => {
+            const g = ${GLOBE};
+            const m = g.map;
+            const left = g.journeyData.features.find((f) => f.properties.part === "left")?.geometry.coordinates ?? [];
+            const c = m.getCanvas();
+            const inFrame = left.map((p) => m.project(p)).filter((p) => p.x >= 0 && p.y >= 0 && p.x <= c.clientWidth && p.y <= c.clientHeight).length;
+            const below = left.map((p) => m.project(p)).filter((p) => p.y > c.clientHeight).length;
+            return { drawn: m.queryRenderedFeatures({ layers: ["journey-left", "journey-procedure"] }).length, inFrame, below, of: left.length, share: g.enRoute.share, pitch: Math.round(m.getPitch()), tiles: m.areTilesLoaded() };
+          })()`);
+          check(`path card ${size}: in ${camera} the map draws the way left`, on && seen.drawn > 0, JSON.stringify({ settled: on, ...seen }));
+          if (shots) await page.screenshot({ path: `${shots}/path-card-${camera.toLowerCase()}-${size}.png` });
+        }
+      }
       if (phone && shots) {
         // A 3D camera tucks the Sheet on a phone: the line is on the card, raised.
         await sheetTo(page, "full");

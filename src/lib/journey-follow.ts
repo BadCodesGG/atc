@@ -416,6 +416,17 @@ export class Journey {
   }
 
   /**
+   * The way left from `aircraft` (where it is drawn, [longitude, latitude]) to `dest`, as the map draws it: the climb-out
+   * still ahead, the estimate and the approach, each published line on the ground track it flies; and what the card cites of it.
+   */
+  private wayLeft(fix: JourneyFix, aircraft: [number, number], dest: Origin): { lines: ReturnType<typeof journeyLines>; cites: string[] } {
+    const plan = this.ends?.plan(fix);
+    const onGround = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
+    const lines = journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(onGround) ?? [], plan?.approach.map(onGround) ?? [], plan?.onApproach ?? false);
+    return { lines, cites: plan?.cites ?? [] };
+  }
+
+  /**
    * The card's Landing line for `fix`: the way left measured along the lines the map draws ahead of the flight (the
    * climb-out still ahead, the estimate and the approach), from where the aircraft truly is, not where the flat map
    * draws it (features() moves it down its line of sight to the ground).
@@ -423,9 +434,7 @@ export class Journey {
   private landingLine(fix: JourneyFix | null): string | null {
     const dest = this.destinationPoint();
     if (!fix || !dest || this.stage === "arrived") return null;
-    const plan = this.ends?.plan(fix);
-    const flat = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
-    const lines = journeyLines([fix.longitude, fix.latitude], [dest.longitude, dest.latitude], plan?.climbOut.map(flat) ?? [], plan?.approach.map(flat) ?? [], plan?.onApproach ?? false);
+    const { lines } = this.wayLeft(fix, [fix.longitude, fix.latitude], dest);
     const named = this.route?.destination;
     return landingLine({
       destination: named ? named.code || named.city : null,
@@ -523,15 +532,13 @@ export class Journey {
     // placed by its height as the aircraft is, its far points would shift with every frame of the camera, and the
     // map's source, re-cut each frame in tiles that arrive one by one, would show the line stepped where two meet.
     // The aircraft stands where the diorama draws it; the line runs on from there. The rest of the way left is an estimate.
-    const plan = fix ? this.ends?.plan(fix) : undefined;
+    const ahead = fix && aircraft && dest ? this.wayLeft(fix, aircraft, dest) : null;
     // The card cites what the map is given: no lines drawn (no aircraft, or nowhere known to go) is nothing cited.
-    const cited = aircraft && dest ? (plan?.cites ?? []) : [];
+    const cited = ahead?.cites ?? [];
     const changed = cited.length !== this.cited.length || cited.some((line, i) => line !== this.cited[i]);
     this.cited = cited;
     if (changed) this.citedChanged = true;
-    const onGround = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
-    const lines =
-      aircraft && dest ? journeyLines(aircraft, [dest.longitude, dest.latitude], plan?.climbOut.map(onGround) ?? [], plan?.approach.map(onGround) ?? [], plan?.onApproach ?? false) : { left: [], climbOut: [], approach: [] };
+    const lines = ahead?.lines ?? { left: [], climbOut: [], approach: [] };
     this.estimating = lines.left.length > 0;
     return {
       aircraft,

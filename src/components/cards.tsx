@@ -323,7 +323,7 @@ export function JourneyCard({ journey, onStop, camera, cameras, onCamera }: { jo
         <Facts facts={facts} />
         {cameras && <EnRouteSwitch camera={camera} cameras={cameras} onChange={onCamera} />}
         <JourneyPanel journey={journey} />
-        {/* Where it is landing, and how long and how far it has along the line drawn ahead of it; changed at most once a second (Journey.status). */}
+        {/* Where it is landing, and how long and how far it has along the line drawn ahead of it. */}
         {journey.landing && (
           <p data-landing className="text-[13px] leading-[1.45]">
             {journey.landing}
