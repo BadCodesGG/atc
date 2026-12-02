@@ -26,6 +26,8 @@
   --color-accent: #1d1f24;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  /* My location: the dot, its ring and the button while it is on. */
+  --color-here: #1a73e8;
   --color-departing: #d6336c;
   --color-taxiing: #e8762c;
   --color-parked: #a2a6ad;
@@ -63,6 +65,7 @@
   --color-accent: #2f6aa8;
   --color-on-accent: #e8f1fc;
   --color-arriving: #5cb8ff;
+  --color-here: #4c9bff;
   --color-departing: #ff5c8a;
   --color-taxiing: #ffb347;
   --color-parked: #5f7390;
@@ -111,6 +114,7 @@
   --color-accent: #16181c;
   --color-on-accent: #ffffff;
   --color-arriving: #2f7fd6;
+  --color-here: #3d8bff;
   --color-departing: #d6336c;
   --color-taxiing: #f08a2c;
   --color-parked: #a2a6ad;
@@ -385,4 +389,90 @@ body {
   .live-dot {
     animation: none !important;
   }
+}
+
+
+/* My location (components/my-location.tsx). On a phone the button stands above the Sheet at Tucked (clear of the
+   map's attribution) and at Half, and goes at Full; "Back to" stands level with it at the left. Docked, the button
+   is under the zoom buttons and "Back to" at the foot of the map. */
+.my-location,
+.back-from-here {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(var(--sheet-tucked, 100px) + 0.75rem + 32px);
+}
+.my-location {
+  right: var(--inset-right, 12px);
+}
+.back-from-here {
+  left: var(--inset-left, 12px);
+}
+.my-location[data-height="half"],
+.back-from-here[data-height="half"] {
+  bottom: calc(var(--sheet-half, 300px) + 1rem);
+}
+.my-location[data-height="full"],
+.back-from-here[data-height="full"] {
+  display: none;
+}
+@media (width >= 640px), (orientation: landscape) {
+  .my-location,
+  .my-location[data-height],
+  .back-from-here,
+  .back-from-here[data-height] {
+    display: flex;
+    bottom: var(--inset-bottom);
+  }
+  .my-location {
+    right: calc(var(--panel) + var(--inset-right) + 1rem);
+  }
+  .my-location[data-panel-hidden] {
+    right: var(--inset-right);
+  }
+  /* Clear of the data credits at the map's foot. */
+  .back-from-here,
+  .back-from-here[data-height] {
+    bottom: calc(var(--inset-bottom) + 2.75rem);
+  }
+}
+
+/* The dot (globe-map.ts setHere): Overhead's circle, the accuracy ring and the dot, in the theme's own blue;
+   a rough fix is a soft area with no dot, a lost signal is grey. */
+.here-dot {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.here-dot > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+}
+.here-circle {
+  border: 2px solid color-mix(in srgb, var(--color-here) 70%, transparent);
+  background: color-mix(in srgb, var(--color-here) 6%, transparent);
+}
+.here-ring {
+  background: color-mix(in srgb, var(--color-here) 16%, transparent);
+}
+.here-core {
+  width: 22px;
+  height: 22px;
+  border: 3px solid #ffffff;
+  background: var(--color-here);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+/* A rough fix: the accuracy ring is the soft area, with no dot claiming a point. */
+.here-dot[data-look="rough"] .here-core {
+  display: none;
+}
+.here-dot[data-look="rough"] .here-ring {
+  background: color-mix(in srgb, var(--color-here) 32%, transparent);
+  filter: blur(2px);
+}
+.here-dot[data-look="lost"] {
+  --color-here: #6b7280;
 }

@@ -1,9 +1,11 @@
-import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
+import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, Marker, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
+import { circleBounds, type Position, RADII_MI, writableView } from "../my-location";
 import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
 import { type AirportCount, type Cell, cellOf, cellsCovering, countsNear, parseRegion, type RegionSnapshot, regionPath } from "../region";
 import { pageAddress } from "../page-address";
+import { withMapHash } from "../share-link";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
@@ -17,7 +19,6 @@ import type { JourneyFeatures, JourneyFix } from "../journey-follow";
 import { type EnRouteCamera, type Insets } from "./en-route";
 import { EnRouteController } from "./en-route-controller";
 import { AIRCRAFT_GLYPH, GLYPH_BOX } from "./aircraft-glyph";
-import { withMapHash } from "../share-link";
 import { finiteCamera, type GroundBounds, groundView, type Lens, type MapCamera, mapHashCamera, mapToOrbit, MAX_PITCH, orbitToMap, paddingFor, sameCamera, viewArea, worldFloor } from "./camera";
 import { shiftClearOfCard } from "./clear-of-card";
 import { airportFeatures, type ProcedurePiece, procedureFeatures } from "./features";
@@ -28,7 +29,7 @@ import { aircraftOpacity, arcOpacities, buildingHeight, FLOW_DASHES, mapStyle, P
 import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
-import { countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
+import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
 
 /**
  * The world map under the diorama: MapLibre on OpenFreeMap's tiles, with every built airport and its
@@ -47,6 +48,9 @@ const ADDRESS_MS = 300;
 const REGION_ZOOM = 5.5;
 /** At most this many region cells are read for one view; a view wider than that shows airports only. */
 const MAX_CELLS = 9;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The widest circle Overhead offers, miles: the feed reads the cells it covers. */
+const WIDEST_MI = Math.max(...RADII_MI);
 /** How often the aircraft and the airport counts are read again while the map is in view. */
 const REGION_MS = 10_000;
 const COUNTS_MS = 60_000;
@@ -609,6 +613,8 @@ export class GlobeMap {
   /** Steers the camera every frame while set, before the map is drawn; null hands it back to the reader. */
   setDriver(driver: ((now: number) => void) | null): void {
     this.driver = driver;
+    // Another journey's camera, or none: one set aside is never given back over it.
+    this.parkedDriver = null;
   }
 
   /**
@@ -959,13 +965,154 @@ export class GlobeMap {
     return this.enRouteBlend > 0 ? this.journeyCamera : this.camera;
   }
 
-  /** Writes addressCamera into the address's `#map=`, at most every ADDRESS_MS (a journey moves the map every frame, and the browser throttles an address written faster). */
+  /**
+   * My location: the reader's position, in memory only (never written anywhere), shown as a dot with its accuracy
+   * ring and Overhead's circle while Overhead is open. From the tap the address's `#map=` stays frozen on the place
+   * before it, until an airport, a search pick or a followed flight takes the map away (one-sheet grill, 17).
+   */
+  private here: (Position & { accuracyM: number }) | null = null;
+  private hereRadiusM = 0;
+  private hereMarker: Marker | null = null;
+  private hereParts: { ring: HTMLElement; circle: HTMLElement; root: HTMLElement } | null = null;
+  private frozen = false;
+  /** The last position shown, kept in memory after the dot goes: no view over it is ever written to the address. */
+  private lastHere: Position | null = null;
+  /** A followed flight's camera, set aside while the reader looks at their own area (one-sheet grill, 3). */
+  private parkedDriver: ((now: number) => void) | null = null;
+  private readonly sizeHere = () => {
+    if (!this.here || !this.hereParts) return;
+    const metresPerPx = (40_075_016.686 * Math.cos((this.here.latitude * Math.PI) / 180)) / (512 * 2 ** this.map.getZoom());
+    const px = (m: number) => `${Math.max(0, Math.min(8000, (2 * m) / metresPerPx))}px`;
+    this.hereParts.ring.style.width = this.hereParts.ring.style.height = px(this.here.accuracyM);
+    this.hereParts.circle.style.width = this.hereParts.circle.style.height = px(this.hereRadiusM);
+  };
+
+  /** Shows (or, with null, takes away) the reader's position on the map, with Overhead's circle around it. */
+  setHere(here: (Position & { accuracyM: number }) | null, radiusM = 0, look: "fix" | "rough" | "lost" = "fix"): void {
+    this.here = here;
+    if (here) this.lastHere = { latitude: here.latitude, longitude: here.longitude };
+    this.hereRadiusM = radiusM;
+    if (!here) {
+      if (!this.hereMarker) return;
+      this.hereMarker.remove();
+      this.hereMarker = null;
+      this.hereParts = null;
+      this.map.off("zoom", this.sizeHere);
+      return;
+    }
+    if (!this.hereMarker) {
+      const root = document.createElement("div");
+      root.className = "here-dot";
+      root.dataset.hereDot = "";
+      root.setAttribute("aria-hidden", "true");
+      const circle = document.createElement("div");
+      circle.className = "here-circle";
+      const ring = document.createElement("div");
+      ring.className = "here-ring";
+      const core = document.createElement("div");
+      core.className = "here-core";
+      root.append(circle, ring, core);
+      this.hereParts = { ring, circle, root };
+      this.hereMarker = new Marker({ element: root }).setLngLat([here.longitude, here.latitude]).addTo(this.map);
+      this.map.on("zoom", this.sizeHere);
+      this.feedNow();
+    } else this.hereMarker.setLngLat([here.longitude, here.latitude]);
+    this.hereParts!.root.dataset.look = look;
+    this.sizeHere();
+  }
+
+  /** Reads the feed again now (the cells Overhead's circle needs changed), rather than at the next poll. */
+  private feedNow(): void {
+    void this.loadRegion();
+  }
+
+  /** Freezes the address's `#map=` on the place it holds now (from the My location tap), or lets it follow the map again. */
+  freezeAddress(on: boolean): void {
+    this.frozen = on;
+    if (on) {
+      window.clearTimeout(this.addressTimer);
+      this.addressTimer = 0;
+    } else this.writeAddress();
+  }
+
+  /** Whether the address is frozen on the place before My location. */
+  get addressFrozen(): boolean {
+    return this.frozen;
+  }
+
+  /** Flies the map to the reader's position, low enough to read the traffic around it; a cut under reduced motion. */
+  flyToHere(): void {
+    if (!this.here) return;
+    this.select(null);
+    const to = { center: [this.here.longitude, this.here.latitude] as [number, number], zoom: FOUND_ZOOM, bearing: 0, pitch: 0 };
+    if (reducedMotion()) this.map.jumpTo(to);
+    else this.map.flyTo({ ...to, duration: 2000 });
+  }
+
+  /** Frames an aircraft picked from Overhead with the reader's dot still in view. */
+  frameWithHere(at: Position): void {
+    if (!this.here) return;
+    const west = Math.min(at.longitude, this.here.longitude);
+    const east = Math.max(at.longitude, this.here.longitude);
+    const south = Math.min(at.latitude, this.here.latitude);
+    const north = Math.max(at.latitude, this.here.latitude);
+    const band = this.frameBand?.();
+    const rect = this.map.getContainer().getBoundingClientRect();
+    const padding = band ? { top: band.top - rect.top + 48, bottom: rect.bottom - band.bottom + 48, left: band.left - rect.left + 48, right: rect.right - band.right + 48 } : 64;
+    this.map.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding, maxZoom: FOUND_ZOOM + 1, bearing: 0, pitch: 0, duration: reducedMotion() ? 0 : 1200 },
+    );
+  }
+
+  /** Whether the reader's position is on screen. */
+  hereInView(): boolean {
+    return !!this.here && this.map.getBounds().contains([this.here.longitude, this.here.latitude]);
+  }
+
+  /** Sets a followed flight's camera aside (the reader looks at their own area), or gives it back ("Back to" the flight). */
+  parkDriver(park: boolean): void {
+    if (park && this.driver) {
+      this.parkedDriver = this.driver;
+      this.driver = null;
+      // Only the driver draws the journey's mark and lines: set aside, the flight is drawn with the traffic, moving, until it is given back.
+      this.setJourney(null, null);
+    } else if (!park && this.parkedDriver) {
+      this.driver = this.parkedDriver;
+      this.parkedDriver = null;
+    }
+  }
+
+  /** Whether a followed flight's camera is set aside. */
+  get driverParked(): boolean {
+    return this.parkedDriver !== null;
+  }
+
+  /** The aircraft as the map draws them now (PLAYBACK_DELAY behind the feed), where they are (degrees), and whether the filters show each, for the Overhead list. */
+  aircraftNow(): (TrackedAircraft & Position & { shown: boolean })[] {
+    const filtering = filtersActive(this.filters);
+    return this.traffic.at(this.trafficTime()).map((a) => {
+      const [latitude, longitude] = toGeo(MAP_ORIGIN, a.x, a.y);
+      const kind = filtering ? skyKind({ latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS) : "cruise";
+      return { ...a, latitude, longitude, shown: !filtering || matches(this.filters, skySubject(a, kind, this.routeOf(a.callsign))) };
+    });
+  }
+
+  /** Writes addressCamera into the address's `#map=`, at most every ADDRESS_MS (a journey moves the map every frame, and the browser throttles an address written faster); never while frozen. */
   private writeAddress(): void {
-    if (this.addressTimer) return;
+    if (this.addressTimer || this.frozen) return;
     this.addressTimer = window.setTimeout(() => {
       this.addressTimer = 0;
+      // Frozen while the write waited (the My location tap): the place before it stays. Nor is a view over the
+      // reader's area ever written, frozen or not (a Follow or a pick lifts the freeze before the map has left it).
+      if (this.frozen) return;
+      const cam = this.addressCamera;
+      if (!writableView({ latitude: cam.lat, longitude: cam.lng }, this.lastHere)) return;
       const { hash, pathname, search } = window.location;
-      const next = withMapHash(hash, this.addressCamera);
+      const next = withMapHash(hash, cam);
       if (next !== hash) pageAddress().write(`${pathname}${search}${next}`);
     }, ADDRESS_MS);
   }
@@ -978,6 +1125,7 @@ export class GlobeMap {
   };
 
   dispose(): void {
+    this.setHere(null);
     this.enRoute.dispose();
     window.clearTimeout(this.addressTimer);
     window.removeEventListener("hashchange", this.onHashChange);
@@ -1228,6 +1376,11 @@ export class GlobeMap {
     const request = ++this.regionRequest;
     let cells = this.map.getZoom() >= REGION_ZOOM ? cellsCovering(this.visibleBounds()) : [];
     if (cells.length > MAX_CELLS) cells = [];
+    // Overhead's circle, at its widest: its cells are read even where the view does not show them (only cell centres
+    // are sent). A 50 mile circle spans under one cell, so it adds four cells at most to the view's.
+    if (this.here) {
+      for (const c of cellsCovering(circleBounds(this.here, WIDEST_MI))) if (!cells.some((d) => d.latitude === c.latitude && d.longitude === c.longitude)) cells.push(c);
+    }
     this.holdFeed(!cells.length);
     if (!cells.length) return;
     const reads: Read[] = [];

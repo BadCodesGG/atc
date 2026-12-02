@@ -41,6 +41,13 @@ export function useCardLayer({ id, card, link }: CardLayer & { id: string | null
   useEffect(() => () => pageLayers().setCard({ card: false, link: false }, () => {}), []);
 }
 
+/** Overhead is a layer while `open`: Back and Escape close it as its own close does. */
+export function useOverheadLayer(open: boolean, close: () => void): void {
+  const latest = useLatest(close);
+  useEffect(() => pageLayers().setOverhead(open, () => latest.current()), [open, latest]);
+  useEffect(() => () => pageLayers().setOverhead(false, () => {}), []);
+}
+
 /** The Diorama's camera, which Escape returns to Orbit once no layer is left. */
 export function useCameraLayer(on: () => boolean, toOrbit: () => void): void {
   const latest = useLatest({ on, toOrbit });
