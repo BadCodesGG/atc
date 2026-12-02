@@ -4,4 +4,4 @@ My location is read only from the reader's tap until Overhead closes, held in me
 
 We rejected unfreezing on close (the next share would give the spot away) and unfreezing once the view no longer holds the spot (a nearby view still hints at it). The cost: a reload loses the reader's place, and panning near home is not shareable.
 
-What this does not hide: the map tile host sees which tiles are asked for, so it knows the rough area, and a shared flight that is low over the reader hints at it. The share note says the second.
+What this does not hide: the map tile host sees which tiles are asked for, so it knows the rough area, and a shared flight within 10 miles of the reader, at any height, hints at it. The share note says the second.

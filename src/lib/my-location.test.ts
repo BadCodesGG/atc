@@ -150,16 +150,17 @@ describe("the feed's cells for the circle", () => {
   });
 });
 
-describe("nearestAirport and the area a low flight hints at", () => {
+describe("nearestAirport and the area a nearby flight hints at", () => {
   it("finds ATL just north of it, and nothing far from any airport", () => {
     const atl = nearestAirport({ latitude: 33.74, longitude: -84.43 }, AIRPORTS, 10);
     expect(atl?.item.code).toBe("atl");
     expect(atl?.point).toBe("S");
     expect(nearestAirport({ latitude: 0, longitude: -150 }, AIRPORTS, 50)).toBeNull();
   });
-  it("a flight within 10 miles and under 10,000 ft hints at the area", () => {
+  it("a flight within 10 miles hints at the area at any height", () => {
     expect(hintsAtArea({ distanceM: 3 * MILE_M, item: { altitudeFt: 3500 } })).toBe(true);
-    expect(hintsAtArea({ distanceM: 3 * MILE_M, item: { altitudeFt: 31000 } })).toBe(false);
+    expect(hintsAtArea({ distanceM: 5 * MILE_M, item: { altitudeFt: 35_000 } })).toBe(true);
+    expect(hintsAtArea({ distanceM: 11 * MILE_M, item: { altitudeFt: 35_000 } })).toBe(false);
     expect(hintsAtArea({ distanceM: 30 * MILE_M, item: { altitudeFt: 3500 } })).toBe(false);
   });
 });
@@ -243,11 +244,12 @@ describe("shareNoteFor: what the share panel says once a position has been read"
   });
   it("says the link leaves the position out, with or without a flight in it", () => {
     expect(shareNoteFor(HERE, null)).toBe("Your location is not in the link.");
-    expect(shareNoteFor(HERE, flight(3, 31_000))).toBe("Your location is not in the link.");
+    expect(shareNoteFor(HERE, flight(11, 35_000))).toBe("Your location is not in the link.");
     expect(shareNoteFor(HERE, flight(30, 3500))).toBe("Your location is not in the link.");
     expect(shareNoteFor(HERE, flight(3, 0, true))).toBe("Your location is not in the link.");
   });
-  it("warns when the flight in the link is low over the reader where it is now", () => {
-    expect(shareNoteFor(HERE, flight(3, 3500))).toBe("Your location is not in the link, but a flight low over you hints at your area.");
+  it("warns when the flight in the link is within 10 miles of the reader where it is now, at any height", () => {
+    expect(shareNoteFor(HERE, flight(3, 3500))).toBe("Your location is not in the link, but a flight near you hints at your area.");
+    expect(shareNoteFor(HERE, flight(5, 35_000))).toBe("Your location is not in the link, but a flight near you hints at your area.");
   });
 });
