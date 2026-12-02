@@ -195,7 +195,9 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     // Judged by the pressed Follow button, and the journey's panel on the card (it no longer gives way to the route line between slow frames).
     await page.waitForFunction(() => document.querySelector("[data-follow='on']") !== null, null, { timeout: 60_000 }).catch(() => {});
     const following = (await page.locator("[data-follow='on']").count()) === 1;
-    // The journey's panel stays on the card: sampled every 100 ms for 4 s, it never gives way to the route line.
+    // The journey's panel stays on the card: once it is there (the journey's first figures take a status tick or two),
+    // sampled every 100 ms for 4 s, it never gives way to the route line.
+    await page.waitForFunction(() => document.querySelector("[data-flight-card] [data-journey]") !== null, null, { timeout: 15_000 }).catch(() => {});
     const panel = await page.evaluate(async () => {
       const seen = { on: 0, off: 0 };
       for (let i = 0; i < 40; i++) {
