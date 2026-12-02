@@ -32,6 +32,7 @@ import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
 import { sheetChecks } from "./smoke-sheet.mjs";
 import { fitChecks, tallDockedChecks } from "./smoke-fit.mjs";
+import { closeMenu, openMenu, pressInMenu, searchFor } from "./lib/sheet.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.SMOKE_PORT ?? 3119);
@@ -39,6 +40,8 @@ const BASE = process.env.SMOKE_URL ?? `http://localhost:${PORT}`;
 const THEMES = ["light", "dark", "satellite"];
 /** This file's own checks only, not the suites it runs after them. */
 const OWN = process.env.SMOKE_OWN === "1";
+/** What a page loaded on an airport waits for: its movements' rows (it opens with nothing picked, so no card). */
+const LOADED = "#movements-rows li";
 class Done extends Error {}
 
 let failures = 0;
@@ -165,7 +168,8 @@ try {
     });
     page.on("pageerror", (e) => problems.push(String(e)));
     await page.goto(`${BASE}/?fixture=1${theme === "light" ? "" : `&theme=${theme}`}`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    // The page opens on the airport with nothing picked: its movements' rows are what a load waits for.
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await sleep(1500);
     check(`${theme}: the WebGL canvas draws`, await canvasDraws(page));
     check(`${theme}: page carries the theme`, (await page.locator("main").getAttribute("data-theme")) === theme);
@@ -183,7 +187,7 @@ try {
     page.on("pageerror", (e) => problems.push(String(e)));
     await page.goto(`${BASE}/?fixture=1`);
     const card = page.locator("section[aria-label^='Selected flight']");
-    await card.waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
 
     // A row of the movements list selects its flight in the card.
     const rows = page.locator("#movements-list li button");
@@ -195,7 +199,10 @@ try {
     await page.waitForFunction((c) => document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent === c, callsign, { timeout: 5_000 }).catch(() => {});
     check("clicking a row selects that flight in the card", (await card.locator("h2").innerText()) === callsign, callsign);
 
-    // A flight with a known route shows it in the card.
+    // A flight with a known route shows it in the card. A picked flight's card stands over the list: Escape
+    // closes it, back to the list.
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
     const routed = page.locator("#movements-list li button", { hasText: / (to|from) [A-Z]{3}/ });
     if (await routed.count()) {
       await routed.first().click();
@@ -208,12 +215,12 @@ try {
     }
     check("the card says what the FAA reports (the fixture: nothing)", (await card.locator("[data-delays]").innerText()).startsWith("No FAA delay programs at ATL"));
 
-    // Follow engages, at once, and a drag on the map lets go. The toggle keeps one name; aria-pressed
-    // carries the state.
-    const follow = card.getByRole("button", { name: "Follow this flight" });
-    const pressed = async () => (await follow.getAttribute("aria-pressed")) === "true";
+    // Follow engages, at once, and a drag on the map lets go. The toggle's name says what a press does
+    // (Follow, then Stop following) and data-follow carries the state.
+    const follow = card.locator("[data-follow]").first();
+    const pressed = async () => (await follow.getAttribute("data-follow").catch(() => null)) === "on";
     await follow.click();
-    check("Follow this flight engages, its name unchanged", await pressed());
+    check("Follow this flight engages, its name then Stop following", (await pressed()) && (await follow.getAttribute("aria-label")) === "Stop following this flight");
     // The view buttons still work while following: Zoom in moves the camera, and Follow holds.
     const labelAt = () => page.evaluate(() => document.querySelector(".scene-label")?.style.transform ?? "");
     // Wait for Follow's own ease to finish, or the camera moving on its own would pass the check.
@@ -229,7 +236,8 @@ try {
       return null;
     };
     const settled = await settle();
-    await page.getByRole("button", { name: "Zoom in" }).click();
+    // Docked, zoom is on the map (the Zoom group); a phone's is in the menu.
+    await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom in" }).click();
     // Until a frame drawn after the zoom has moved the label: a software renderer can take seconds to draw one.
     await page
       .waitForFunction((before) => (document.querySelector(".scene-label")?.style.transform ?? "") !== before, settled, { timeout: 20_000 })
@@ -251,8 +259,11 @@ try {
       await sleep(60);
     }
     await sleep(400);
-    const reset = page.getByRole("button", { name: "Reset view" });
+    // Reset view is in the menu's View group, there while the view has moved.
+    const reset = page.locator("section[aria-label='Menu']").getByRole("button", { name: "Reset view" });
+    await openMenu(page);
     check("zooming offers Reset view", await reset.isVisible());
+    await closeMenu(page);
     const offscreen = await page.evaluate(() =>
       Math.max(
         ...[...document.querySelectorAll(".scene-label")].map((l) => {
@@ -274,20 +285,26 @@ try {
       return moved;
     });
     check("zoomed in close, nothing can scroll the page", shifted === 0, `moved ${shifted} px`);
+    await openMenu(page);
     await reset.focus();
     await reset.click();
     await reset.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
     check("Reset view returns to the framed view", (await reset.count()) === 0);
+    await closeMenu(page);
     check("nothing scrolls the page", (await page.evaluate(() => document.querySelector("main").scrollTop)) === 0);
 
     // The keyboard moves the view too: the model takes focus, and plus zooms in, as the button does.
     const map = page.getByRole("application");
     await map.focus();
     await page.keyboard.press("+");
+    await sleep(600);
+    const focused = await map.evaluate((el) => el === document.activeElement);
+    await openMenu(page);
     await reset.waitFor({ timeout: 5_000 }).catch(() => {});
-    check("the model takes focus and plus zooms in", (await map.evaluate((el) => el === document.activeElement)) && (await reset.isVisible()));
+    check("the model takes focus and plus zooms in", focused && (await reset.isVisible()));
     await reset.click();
     await reset.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+    await closeMenu(page);
 
     // A camera mode keeps the reader in it while they look around: a drag in Drone stays in Drone and
     // moves the view; Escape goes back to the orbit.
@@ -301,13 +318,17 @@ try {
     await page.mouse.up();
     await sleep(1500);
     check("a drag in Drone keeps Drone and moves the view", (await cameraOn("Drone")) === "true" && (await labelAt()) !== droneAt);
+    // Escape closes the picked flight's card first (Back's order: the card is the layer on top), then the camera.
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+    check("Escape closes the picked flight's card first, Drone kept", (await card.count()) === 0 && (await cameraOn("Drone")) === "true");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector("[role='group'][aria-label='Camera'] button[aria-pressed='true']")?.textContent?.trim() === "Orbit", null, { timeout: 8_000 }).catch(() => {});
     check("Escape goes back to Orbit", (await cameraOn("Orbit")) === "true");
     await sleep(1600);
 
-    // The theme switch.
-    await page.getByRole("group", { name: "Map style" }).getByRole("button", { name: "Dark" }).click();
+    // The theme switch, in the menu.
+    await pressInMenu(page, "Map style", "Dark");
     await page.waitForFunction(() => document.querySelector("main")?.dataset.theme === "dark", null, { timeout: 5_000 }).catch(() => {});
     check("the theme switch changes the theme and the address", (await page.locator("main").getAttribute("data-theme")) === "dark" && page.url().includes("theme=dark"));
     await sleep(1200);
@@ -321,7 +342,7 @@ try {
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(`${BASE}/?fixture=1`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await page.getByRole("button", { name: /change airport/ }).click();
     const search = page.getByRole("combobox", { name: /Search airports/ });
     await search.fill("pit");
@@ -341,9 +362,9 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const card = page.locator("section[aria-label^='Selected flight']");
     await page.goto(`${BASE}/?fixture=1`);
-    await card.waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     const box = page.locator("#atc-search");
-    await box.fill("B12");
+    await searchFor(page, "B12");
     await page.locator("[role='option']", { hasText: "Gate B12" }).first().waitFor({ timeout: 5_000 }).catch(() => {});
     await box.press("Enter");
     await page.locator("[data-search-place]").waitFor({ timeout: 5_000 }).catch(() => {});
@@ -361,7 +382,7 @@ try {
     await page.goto(`${BASE}/?fixture=1#map=6.5/33.5/-84.4`);
     await page.locator("main[data-on-map]").waitFor({ timeout: 30_000 }).catch(() => {});
     await sleep(3000);
-    await box.fill("B12");
+    await searchFor(page, "B12");
     await page.locator("[role='option']", { hasText: "Gate B12" }).first().waitFor({ timeout: 10_000 }).catch(() => {});
     await box.press("Enter");
     await page.waitForFunction(() => !document.querySelector("main")?.dataset.onMap && document.querySelector("[data-search-place]")?.textContent === "Gate B12", null, { timeout: 60_000 }).catch(() => {});
@@ -381,39 +402,56 @@ try {
     });
     page.on("pageerror", (e) => problems.push(String(e)));
     await page.goto(`${BASE}/?fixture=1`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
+    // The filters are in the menu, and the counts in the airport's title row, which the menu's own stands over.
     const trigger = page.locator("button[aria-label^='Filters']");
-    const tracked = () => page.locator("[aria-live='polite']", { hasText: "tracked" }).first().innerText();
-    check("filters: nothing is filtered at first", (await trigger.getAttribute("aria-label")) === "Filters" && /^29\s+tracked/.test(await tracked()), await tracked());
-    await trigger.click();
     const panel = page.locator("section[aria-label='Filters']");
+    const filters = async () => {
+      await openMenu(page);
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    };
+    const tracked = async () => {
+      await closeMenu(page);
+      return (await page.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    };
+    const unfiltered = await tracked();
+    await openMenu(page);
+    check("filters: nothing is filtered at first", (await trigger.getAttribute("aria-label")) === "Filters" && /\b29 tracked/.test(unfiltered) && !/ of 29/.test(unfiltered), unfiltered);
+    await filters();
     check("filters: the button opens a panel that lists the airlines in the traffic with their counts", (await panel.isVisible()) && (await panel.getByRole("button", { name: /^Delta\s*17$/ }).count()) === 1);
     await panel.getByRole("button", { name: /^Delta/ }).click();
     // A software GPU draws a frame slowly, and the chrome catches up on the next one.
-    await page.waitForFunction(() => /17\s+of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
+    await page.waitForFunction(() => /17 of 29 aircraft shown/.test(document.querySelector("section[aria-label='Filters']")?.innerText ?? ""), null, { timeout: 20_000 }).catch(() => {});
     check("filters: choosing Delta writes it into the address", new URL(page.url()).searchParams.get("airline") === "DAL", page.url());
-    check("filters: the counts say what is shown of the whole", /17\s+of\s+29\s+tracked/.test((await tracked()).replace(/\s+/g, " ")), (await tracked()).replace(/\s+/g, " "));
+    check("filters: the panel says how many are shown", /17 of 29 aircraft shown/.test(await panel.innerText()));
+    const narrowed = await tracked();
+    check("filters: the counts say what is shown of the whole", /17 of 29 tracked/.test(narrowed), narrowed);
     const callsigns = await page.locator("#movements-list li button").evaluateAll((els) => els.map((e) => e.innerText.trim().split(" ")[0].split(String.fromCharCode(10))[0]));
     check("filters: the movements list holds only Delta flights", callsigns.length > 0 && callsigns.every((c) => c.startsWith("DAL")), callsigns.join(" "));
-    check("filters: the panel says how many are shown", /17 of 29 aircraft shown/.test(await panel.innerText()));
+    // Escape closes the menu, the filters with it, and gives the menu's button the focus.
+    await filters();
     await page.keyboard.press("Escape");
-    check("filters: Escape closes the panel and gives the button its focus", !(await panel.isVisible()) && (await trigger.evaluate((el) => el === document.activeElement)));
+    await page.locator("section[aria-label='Menu']").waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+    await sleep(300);
+    check("filters: Escape closes the menu with the panel and gives the menu's button its focus", (await page.locator("section[aria-label='Menu']").count()) === 0 && (await page.locator("[data-open-menu]").evaluate((el) => el === document.activeElement)));
     // The diorama fades what is filtered out rather than dropping it, so its canvas still draws.
     check("filters: the diorama still draws", await canvasDraws(page));
-    await trigger.click();
+    await filters();
     await panel.getByRole("button", { name: "Clear" }).click();
-    await page.waitForFunction(() => !/of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
-    check("filters: Clear takes the filter out of the address and the counts", !new URL(page.url()).searchParams.has("airline") && /^29\s+tracked/.test(await tracked()), page.url());
+    await page.waitForFunction(() => !/of 29 aircraft shown/.test(document.querySelector("section[aria-label='Filters']")?.innerText ?? ""), null, { timeout: 20_000 }).catch(() => {});
+    const cleared = await tracked();
+    check("filters: Clear takes the filter out of the address and the counts", !new URL(page.url()).searchParams.has("airline") && /\b29 tracked/.test(cleared) && !/ of 29/.test(cleared), `${page.url()} ${cleared}`);
     check("filters: console stays clean", problems.length === 0, problems.slice(0, 3).join(" | "));
     await page.close();
 
     // A link that carries the filter opens filtered, with the right button state.
     const shared = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await shared.goto(`${BASE}/?fixture=1&airline=dal,xx,UAL`);
-    await shared.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await shared.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await shared.waitForFunction(() => /19\s+of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
+    const text = (await shared.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ");
+    await openMenu(shared);
     const label = await shared.locator("button[aria-label^='Filters']").getAttribute("aria-label");
-    const text = (await shared.locator("[aria-live='polite']", { hasText: "tracked" }).first().innerText()).replace(/\s+/g, " ");
     check("filters: a link carrying an airline opens filtered, a bad code dropped", label === "Filters, 2 chosen" && /19\s+of\s+29\s+tracked/.test(text), `${label}; ${text}`);
     await shared.close();
 
@@ -434,11 +472,23 @@ try {
     const open = async (query, wait = /\d+\s+of\s+29\s+tracked/) => {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`${BASE}/?fixture=1&${query}`);
-      await page.locator("section[aria-label^='Selected flight'], section[aria-label='Active movements']").first().waitFor({ state: "attached", timeout: 30_000 });
-      await page.waitForFunction((src) => new RegExp(src).test(document.body.innerText), wait.source, { timeout: 30_000 }).catch(() => {});
+      // The airport's title row carries the counts: "N of 29 tracked".
+      await page.locator("[data-sheet-head]").first().waitFor({ state: "attached", timeout: 30_000 });
+      await page.waitForFunction((src) => new RegExp(src).test(document.querySelector("[data-sheet-head]")?.innerText ?? ""), wait.source, { timeout: 30_000 }).catch(() => {});
       return page;
     };
-    const tracked = async (page) => (await page.locator("[aria-live='polite']", { hasText: "tracked" }).first().innerText()).replace(/\s+/g, " ");
+    // Read with the menu closed: its own title row stands over the airport's.
+    const tracked = async (page) => {
+      await closeMenu(page);
+      return (/\d+ of \d+ tracked|\d+ tracked/.exec((await page.locator("[data-sheet-head]").first().innerText()).replace(/\s+/g, " ")) ?? [""])[0];
+    };
+    /** The menu open with its filters panel unfolded. */
+    const filtersOf = async (page) => {
+      await openMenu(page);
+      const trigger = page.locator("button[aria-label^='Filters']");
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+      return page.locator("section[aria-label='Filters']");
+    };
     const cases = [
       ["state=gate", "3 of 29 tracked"],
       ["state=holding", "3 of 29 tracked"],
@@ -460,30 +510,36 @@ try {
 
     // The panel: a click on a chip in each group, the summary line, and a phone's scrolling panel.
     const page = await open("airline=DAL");
-    await page.locator("button[aria-label^='Filters']").click();
-    const panel = page.locator("section[aria-label='Filters']");
+    const panel = await filtersOf(page);
     for (const group of ["Airline", "Aircraft", "Ground state", "Altitude", "Speed", "From", "To", "Military"]) {
       check(`filters: the panel has a ${group} group`, (await panel.getByRole("group", { name: group, exact: true }).count()) === 1);
     }
     await panel.getByRole("button", { name: "Taxiing" }).click();
-    await page.waitForFunction(() => /(?:^|\s)7\s+of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
-    check("filters: a chip in another group narrows further, and the address holds both", (await tracked(page)).startsWith("7 of 29") && new URL(page.url()).searchParams.get("state") === "taxiing" && new URL(page.url()).searchParams.get("airline") === "DAL", `${await tracked(page)}; ${page.url()}`);
-    check("filters: the panel header sums the filters up in one line", (await panel.locator("[data-filter-summary]").innerText()) === "Delta · Taxiing");
-    check("filters: the button carries the number of choices", (await page.locator("button[aria-label^='Filters']").getAttribute("aria-label")) === "Filters, 2 chosen");
-    await panel.getByRole("button", { name: "Military only" }).click();
-    await page.waitForFunction(() => /(?:^|\s)0\s+of\s+29\s+tracked/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {});
-    check("filters: Military only leaves nothing in the diorama's fixture, and says so in the list", (await tracked(page)).startsWith("0 of 29") && (await page.locator("#movements-list").innerText()).includes("No aircraft match the filters"));
-    await panel.getByRole("button", { name: "Clear" }).click();
+    await page.waitForFunction(() => /7 of 29 aircraft shown/.test(document.querySelector("section[aria-label='Filters']")?.innerText ?? ""), null, { timeout: 20_000 }).catch(() => {});
+    // The summary sits on the button that unfolds the panel, beside it in the menu.
+    const summary = await page.locator("[data-filter-summary]").innerText();
+    const chosen = await page.locator("button[aria-label^='Filters']").getAttribute("aria-label");
+    const both = await tracked(page);
+    check("filters: a chip in another group narrows further, and the address holds both", both.startsWith("7 of 29") && new URL(page.url()).searchParams.get("state") === "taxiing" && new URL(page.url()).searchParams.get("airline") === "DAL", `${both}; ${page.url()}`);
+    check("filters: the panel header sums the filters up in one line", summary === "Delta · Taxiing", summary);
+    check("filters: the button carries the number of choices", chosen === "Filters, 2 chosen", chosen);
+    check("filters: the menu's button carries a dot while filters are on", (await page.locator("[data-open-menu] [data-menu-dot]").count()) === 1);
+    await (await filtersOf(page)).getByRole("button", { name: "Military only" }).click();
+    await page.waitForFunction(() => /0 of 29 aircraft shown/.test(document.querySelector("section[aria-label='Filters']")?.innerText ?? ""), null, { timeout: 20_000 }).catch(() => {});
+    const none = await tracked(page);
+    check("filters: Military only leaves nothing in the diorama's fixture, and says so in the list", none.startsWith("0 of 29") && (await page.locator("#movements-list").innerText()).includes("No aircraft match the filters"), none);
+    await (await filtersOf(page)).getByRole("button", { name: "Clear" }).click();
     await page.close();
 
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.goto(`${BASE}/?fixture=1`);
-    await phone.locator("section[aria-label^='Selected flight']").waitFor({ state: "attached", timeout: 30_000 });
-    await phone.locator("button[aria-label^='Filters']").click();
-    const small = await phone.locator("section[aria-label='Filters']").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const body = el.querySelector("div.overflow-y-auto");
-      return { bottom: r.bottom, top: r.top, scrolls: body.scrollHeight > body.clientHeight, height: window.innerHeight };
+    await phone.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
+    await filtersOf(phone);
+    // The menu's panel is the Sheet: its body scrolls, and the Sheet stays inside the screen.
+    const small = await phone.evaluate(() => {
+      const r = document.querySelector("[data-sheet]").getBoundingClientRect();
+      const body = document.querySelector("[data-sheet-body]");
+      return { bottom: Math.round(r.bottom), top: Math.round(r.top), scrolls: body.scrollHeight > body.clientHeight, height: window.innerHeight };
     });
     check("filters: on a phone the full panel scrolls inside the screen rather than running off it", small.scrolls && small.bottom <= small.height && small.top >= 0, JSON.stringify(small));
     await phone.close();
@@ -533,7 +589,7 @@ try {
     });
     await page.goto(`${BASE}/?fixture=1&airline=DAL&state=taxiing&theme=dark`);
     const card = page.locator("section[aria-label^='Selected flight']");
-    await card.waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     const row = page.locator("#movements-list li button").nth(1);
     const callsign = (await row.innerText()).trim().split(" ")[0].split(String.fromCharCode(10))[0];
     await row.click();
@@ -561,13 +617,16 @@ try {
     await opened.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
     await opened.waitForFunction((c) => document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent === c, callsign, { timeout: 30_000 }).catch(() => {});
     await opened.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Tower", pressed: true }).waitFor({ timeout: 20_000 }).catch(() => {});
-    check(
-      "share: opening the link lands on the same view: theme, filtered traffic, flight and camera",
+    const sameView =
       (await opened.locator("main").getAttribute("data-theme")) === "dark" &&
-        /^7 of 29/.test((await opened.locator("[aria-live='polite']", { hasText: "tracked" }).first().innerText()).replace(/\s+/g, " ")) &&
-        (await opened.locator("section[aria-label^='Selected flight'] h2").innerText()) === callsign &&
-        (await opened.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Tower" }).getAttribute("aria-pressed")) === "true",
-    );
+      (await opened.locator("section[aria-label^='Selected flight'] h2").innerText()) === callsign &&
+      (await opened.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Tower" }).getAttribute("aria-pressed")) === "true";
+    // The filtered traffic, as the menu's filters count it (the card stands over the airport's counts).
+    await openMenu(opened);
+    await opened.locator("button[aria-label^='Filters']").click();
+    const shownOf = (await opened.locator("section[aria-label='Filters']").innerText()).replace(/\s+/g, " ");
+    await closeMenu(opened);
+    check("share: opening the link lands on the same view: theme, filtered traffic, flight and camera", sameView && /\b7 of 29 aircraft shown/.test(shownOf), shownOf.slice(0, 60));
     check("share: the link's flight and camera are taken up and dropped from the address", !opened.url().includes("flight=") && !opened.url().includes("camera="), opened.url());
     await opened.close();
 
@@ -597,7 +656,7 @@ try {
     const badProblems = [];
     bad.on("pageerror", (e) => badProblems.push(String(e)));
     await bad.goto(`${BASE}/?fixture=1#map=NaN/NaN/NaN`);
-    await bad.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await bad.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     check("share: a hash with no usable view is dropped and the page opens on the diorama", (await bad.locator("main").getAttribute("data-on-map")) === null && !bad.url().includes("NaN") && badProblems.length === 0, `${bad.url()} ${badProblems.join(" | ")}`);
     await bad.close();
     check("share: console stays clean", problems.length === 0, problems.slice(0, 3).join(" | "));
@@ -608,7 +667,7 @@ try {
     const noClip = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await noClip.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
     await noClip.goto(`${BASE}/?fixture=1`);
-    await noClip.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await noClip.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await noClip.getByRole("button", { name: "Share this view" }).click();
     const manual = noClip.locator("section[aria-label='Share this view']");
     await manual.locator("[data-share-state='manual']").waitFor({ timeout: 10_000 }).catch(() => {});
@@ -619,7 +678,7 @@ try {
     // Replaying: the panel says replay time cannot be shared.
     const replay = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await replay.goto(`${BASE}/?fixture=sequence`);
-    await replay.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await replay.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await replay.getByRole("button", { name: "10x" }).click();
     await sleep(800);
     await replay.getByRole("button", { name: "Share this view" }).click();
@@ -631,7 +690,7 @@ try {
   // rate-limited upstream would leave it; the label is what a reader sees.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const dot = page.locator("main > div:has(> time) [data-live]");
+    const dot = page.locator("[data-time-bar] [data-live]");
     const label = dot.locator("> span").nth(1);
     for (const [flag, state, pattern] of [
       ["", "fresh", /^LIVE$/],
@@ -639,7 +698,7 @@ try {
       ["&feed=offline", "offline", /^Offline$/],
     ]) {
       await page.goto(`${BASE}/?fixture=1${flag}`);
-      await page.waitForFunction((s) => document.querySelector("main > div:has(> time) [data-live]")?.getAttribute("data-live") === s, state, { timeout: 30_000 }).catch(() => {});
+      await page.waitForFunction((s) => document.querySelector("[data-time-bar] [data-live]")?.getAttribute("data-live") === s, state, { timeout: 30_000 }).catch(() => {});
       const text = (await label.innerText().catch(() => "")).trim();
       check(`the LIVE dot reads ${state}`, (await dot.getAttribute("data-live")) === state && pattern.test(text), text);
       if (state === "fresh") check("the fresh dot pulses", (await dot.locator(".live-dot").evaluate((el) => getComputedStyle(el).animationName)) === "live-pulse");
@@ -650,7 +709,7 @@ try {
       }
       if (state === "stale") {
         // A software GPU can hold the main thread for a while; the age only has to move on.
-        await page.waitForFunction((t) => document.querySelector("main > div:has(> time) [data-live] > span:nth-child(2)")?.textContent?.trim() !== t, text, { timeout: 10_000 }).catch(() => {});
+        await page.waitForFunction((t) => document.querySelector("[data-time-bar] [data-live] > span:nth-child(2)")?.textContent?.trim() !== t, text, { timeout: 10_000 }).catch(() => {});
         const later = (await label.innerText()).trim();
         check("the late feed's age keeps counting", later !== text && pattern.test(later), `${text} then ${later}`);
       }
@@ -668,7 +727,7 @@ try {
     ]) {
       await page.goto(`${BASE}/?fixture=1${flag}#map=6.5/33.5/-84.4`);
       await page.locator("main[data-on-map]").waitFor({ timeout: 30_000 }).catch(() => {});
-      await page.waitForFunction((s) => document.querySelector("main > div:has(> time) [data-live]")?.getAttribute("data-live") === s, state, { timeout: 15_000 }).catch(() => {});
+      await page.waitForFunction((s) => document.querySelector("[data-time-bar] [data-live]")?.getAttribute("data-live") === s, state, { timeout: 15_000 }).catch(() => {});
       const text = (await label.innerText().catch(() => "")).trim();
       check(`on the map, the LIVE dot reads ${state}`, (await page.locator("main").getAttribute("data-on-map")) === "true" && (await dot.getAttribute("data-live")) === state && pattern.test(text), text);
     }
@@ -683,21 +742,21 @@ try {
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(`${BASE}/?fixture=sequence`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 60_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 60_000 });
     await page.locator("#column-tab-board").click();
     await page.locator("[data-board] li").first().waitFor({ timeout: 20_000 }).catch(() => {});
     check("?fixture=sequence fills the board", (await page.locator("[data-board] li").count()) > 5);
-    const clock = page.locator("main > div:has(> time) > time");
+    const clock = page.locator("[data-time-bar] > time");
     const live = await clock.innerText();
     await page.getByRole("button", { name: "30x", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("main > div:has(> time) button[aria-pressed='true']")?.textContent?.trim() === "30x", null, { timeout: 8_000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector("[data-time-bar] button[aria-pressed='true']")?.textContent?.trim() === "30x", null, { timeout: 8_000 }).catch(() => {});
     check("30x replays from the start of the sequence", (await clock.innerText()) !== live);
-    check("replaying, the LIVE dot is grey", (await page.locator("main > div:has(> time) [data-live]").getAttribute("data-live")) === "replay");
+    check("replaying, the LIVE dot is grey", (await page.locator("[data-time-bar] [data-live]").getAttribute("data-live")) === "replay");
     const scrubber = page.locator("main input[type='range']");
     check("1440x900: the scrubber has its full 200 px", Math.round((await scrubber.boundingBox())?.width ?? 0) === 200, String((await scrubber.boundingBox())?.width));
     const toLive = async () => {
       await page.getByRole("button", { name: "LIVE", exact: true }).click();
-      await page.waitForFunction((t) => document.querySelector("main > div:has(> time) > time")?.innerText === t, live, { timeout: 8_000 }).catch(() => {});
+      await page.waitForFunction((t) => document.querySelector("[data-time-bar] > time")?.innerText === t, live, { timeout: 8_000 }).catch(() => {});
     };
     await toLive();
     check("LIVE goes back to the end", (await clock.innerText()) === live, `${live} / ${await clock.innerText()}`);
@@ -711,7 +770,7 @@ try {
     const seeked = Number(await scrubber.inputValue());
     const waited = (Date.now() - seekedAt) / 1000;
     check("the scrubber seeks", end > 200 && seeked >= 120 && seeked <= 120 + waited + 2, `${end} -> ${seeked} after ${waited.toFixed(1)} s`);
-    check("a seek leaves LIVE for the replay", (await page.locator("main > div:has(> time) [data-live]").getAttribute("data-live")) === "replay");
+    check("a seek leaves LIVE for the replay", (await page.locator("[data-time-bar] [data-live]").getAttribute("data-live")) === "replay");
     await toLive();
     check("LIVE comes back from a seek", (await clock.innerText()) === live, `${live} / ${await clock.innerText()}`);
     await page.close();
@@ -739,30 +798,31 @@ try {
     const size = `${width}x${height}${theme === "dark" ? " dark" : ""}`;
     const gone = await Promise.all(["section[aria-label^='Selected flight']", "#column-tab-movements", "[role='group'][aria-label='Camera']", "#atc-camera", "main > ul", "main input[type='range']"].map((sel) => page.locator(sel).first().isVisible().catch(() => false)));
     check(`${size} on the map: no flight card, counts list, camera modes, legend or replay`, gone.every((v) => !v), String(gone));
+    // The map's chrome is the top bar (the picker, search and the menu, which holds the radar, filters, view and map
+    // style), the Sheet with the time bar at its foot, the zoom buttons where the Sheet is docked, and the credits.
+    const docked = (await page.locator("[data-sheet]").getAttribute("data-sheet")) === "docked";
     const b = await boxes(page, {
-      // The title and subtitle (the header's row also holds the picker, and on a short window the radar switch between them).
-      header: ".atc-title > div:first-child",
-      search: "#atc-search",
-      radar: "[data-radar]",
-      filters: "button[aria-label^='Filters']",
-      view: "[role='group'][aria-label='View']",
-      // A row of three on wide and short landscape layouts, one button in the view row on phones and tablets.
-      themes: "[role='group'][aria-label='Map style']:visible, button[aria-label^='Map style']:visible",
-      time: "main > div:has(> time)",
+      bar: "[data-top-bar]",
+      search: "[data-open-search]",
+      menu: "[data-open-menu]",
+      ...(docked ? { zoom: "[role='group'][aria-label='Zoom']" } : {}),
+      time: "[data-time-bar]",
       credit: ".maplibregl-ctrl-attrib",
       data: DATA_CREDIT,
     });
+    const sheet = await page.locator("[data-sheet]").boundingBox();
     const names = Object.keys(b).filter((k) => b[k]);
+    // The search and menu buttons are in the bar, and the time bar in the Sheet: those pairs are meant to overlap.
+    const within = new Set(["bar/search", "bar/menu"]);
     const clashes = [];
-    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (overlaps(b[names[i]], b[names[j]])) clashes.push(`${names[i]}/${names[j]}`);
-    check(`${size} on the map: the controls and the credit are all on screen and nothing overlaps`, names.length === 9 && clashes.length === 0, `missing: ${Object.keys(b).filter((k) => !b[k]).join(", ") || "none"}; ${clashes.join(", ")}`);
-    // The map's middle is clear: nothing but the header and search above it, nothing but the foot below it
-    // (a short window has room for little more than those two rows).
-    // The radar switch is in the top rows on a tall screen and in the foot row on a short one.
-    const radarTop = b.radar && b.radar.y < height / 2;
-    const top = Math.max(b.header?.y + b.header?.height, b.search?.y + b.search?.height, radarTop ? b.radar.y + b.radar.height : 0);
-    const below = [b.view, b.themes, b.time, radarTop ? null : b.radar].filter(Boolean).map((r) => r.y);
-    const clear = Math.min(...below) - top;
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (!within.has(`${names[i]}/${names[j]}`) && overlaps(b[names[i]], b[names[j]])) clashes.push(`${names[i]}/${names[j]}`);
+    for (const name of names.filter((n) => n !== "time")) if (sheet && overlaps(b[name], sheet)) clashes.push(`${name}/sheet`);
+    const inside = names.every((n) => b[n].x >= 0 && b[n].y >= 0 && b[n].x + b[n].width <= width + 0.5 && b[n].y + b[n].height <= height + 0.5);
+    check(`${size} on the map: the controls and the credit are all on screen and nothing overlaps`, names.length === Object.keys(b).length && inside && clashes.length === 0, `missing: ${Object.keys(b).filter((k) => !b[k]).join(", ") || "none"}; ${clashes.join(", ")}`);
+    // The map's middle is clear: nothing but the top bar above it, nothing but the Sheet (Tucked) or, beside the
+    // docked panel, the zoom buttons below it.
+    const top = b.bar.y + b.bar.height;
+    const clear = (docked ? b.zoom.y : sheet.y) - top;
     check(`${size} on the map: the chrome leaves most of the height clear`, width >= 1280 || clear >= height * 0.45, `${Math.round(clear)} px of ${height}`);
     check(`${size} on the map: console stays clean`, problems.length === 0, problems.slice(0, 3).join(" | "));
     await page.close();
@@ -788,14 +848,20 @@ try {
     await stub(page, [{ id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" }]);
 
     // A fixture does not ask a third party unless `&photos=1` says so.
-    await page.goto(`${BASE}/?fixture=1`);
+    // The page opens with nothing picked: a flight's card is a pick of a movement's row.
     const card = page.locator("section[aria-label^='Selected flight']");
-    await card.waitFor({ timeout: 30_000 });
+    const pickRow = async () => {
+      await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
+      await page.locator("#movements-rows button").first().click();
+      await card.waitFor({ timeout: 30_000 });
+    };
+    await page.goto(`${BASE}/?fixture=1`);
+    await pickRow();
     await sleep(1500);
     check("a fixture page asks Planespotters for nothing and draws no photo", asked.length === 0 && (await page.locator("[data-photo]").count()) === 0);
 
     await page.goto(`${BASE}/?fixture=1&photos=1`);
-    await card.waitFor({ timeout: 30_000 });
+    await pickRow();
     const figure = page.locator("[data-photo]");
     await figure.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
     check("a flight with a photo shows it on the card", await figure.isVisible());
@@ -808,8 +874,8 @@ try {
     await page.unroute(`${API}*`);
     await stub(page, []);
     const before = await card.boundingBox();
-    await page.goto(`${BASE}/?fixture=1&photos=1&airport=pit`);
-    await card.waitFor({ timeout: 30_000 }).catch(() => {});
+    await page.goto(`${BASE}/?fixture=1&photos=1`);
+    await pickRow();
     await sleep(2000);
     check("a flight without a photo has no photo box", (await page.locator("[data-photo]").count()) === 0 && before !== null);
     await page.close();
@@ -836,20 +902,26 @@ try {
     await page.goto(`${BASE}/?fixture=1#map=5.5/38.5/-96`);
     await page.locator("main[data-on-map]").waitFor({ timeout: 30_000 });
     await sleep(2500);
-    const toggle = page.getByRole("button", { name: "Radar", exact: true });
+    // The radar's switch is in the menu's Layers group, on the map; its credit on the map above the Sheet.
+    const toggle = page.locator("[data-radar] button");
+    await openMenu(page);
     check("the radar toggle is on the map, off, and nothing has been fetched for it", (await toggle.getAttribute("aria-pressed")) === "false" && requests.index === 0 && requests.tiles === 0);
     await toggle.click();
-    await page.waitForFunction(() => document.querySelector("[data-radar] a[href='https://www.rainviewer.com/']"), null, { timeout: 15_000 }).catch(() => {});
-    const credit = page.locator("[data-radar] a[href='https://www.rainviewer.com/']");
+    await closeMenu(page);
+    await page.waitForFunction(() => document.querySelector("[data-radar-credit] a[href='https://www.rainviewer.com/']"), null, { timeout: 15_000 }).catch(() => {});
+    const credit = page.locator("[data-radar-credit] a[href='https://www.rainviewer.com/']");
+    await openMenu(page);
     check("on, the radar shows RainViewer's credit with a link", (await toggle.getAttribute("aria-pressed")) === "true" && (await credit.innerText()) === "Weather data by RainViewer");
+    await closeMenu(page);
     // The credit shows as the toggle turns on, the frame's age once its index has loaded.
-    await page.waitForFunction(() => /^Radar ·/.test(document.querySelector("[data-radar] p")?.textContent?.trim() ?? ""), null, { timeout: 15_000 }).catch(() => {});
-    const note = (await page.locator("[data-radar] p").innerText()).replace(/\s+/g, " ");
+    await page.waitForFunction(() => /^Radar ·/.test(document.querySelector("[data-radar-credit]")?.textContent?.trim() ?? ""), null, { timeout: 15_000 }).catch(() => {});
+    const note = (await page.locator("[data-radar-credit]").innerText()).replace(/\s+/g, " ");
     check("on, the radar says how old its frame is, not a clock time", /^Radar · (1 min ago|2 min ago|just now) · Weather data by RainViewer$/.test(note), note);
     await sleep(3000);
     check("on, the newest frame's tiles are drawn from the tile host", requests.index >= 1 && requests.tiles > 0, JSON.stringify(requests));
     const mapCredit = await page.locator(".maplibregl-ctrl-attrib").innerHTML();
     check("the map's own credit line names RainViewer too", mapCredit.includes("rainviewer.com"));
+    await openMenu(page);
     await toggle.click();
     check("off again, the credit goes", (await toggle.getAttribute("aria-pressed")) === "false" && (await credit.count()) === 0);
 
@@ -858,6 +930,7 @@ try {
     const problems = [];
     page.on("pageerror", (e) => problems.push(String(e)));
     await toggle.click();
+    // The menu's switch says so under its name.
     await page.getByText("Radar unavailable right now").waitFor({ timeout: 15_000 }).catch(() => {});
     check("with the radar service down it says so and the page carries on", (await page.getByText("Radar unavailable right now").count()) === 1 && problems.length === 0);
     await page.close();
@@ -870,7 +943,7 @@ try {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.addInitScript(recorder(permission, opted));
       await page.goto(`${BASE}/?fixture=1${query}`);
-      await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+      await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
       return page;
     };
     const bell = (page) => page.locator("[data-alerts] > button");
@@ -986,7 +1059,7 @@ try {
   ]) {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 500, hasTouch: width < 500 });
     await page.goto(`${BASE}/?fixture=1${theme === "dark" ? "&theme=dark" : ""}`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await sleep(800);
     const short = height < 640;
     const b = await boxes(page, {
@@ -1005,7 +1078,7 @@ try {
       card: "section[aria-label^='Selected flight']",
       // Hidden on a short screen, where it would not fit; counted only when shown.
       legend: "main > ul",
-      time: "main > div:has(> time)",
+      time: "[data-time-bar]",
       data: DATA_CREDIT,
     });
     const names = Object.keys(b).filter((k) => b[k]);
@@ -1052,7 +1125,7 @@ try {
       camera: "#atc-camera",
       card: "section[aria-label^='Selected flight']",
       legend: "main > ul",
-      time: "main > div:has(> time)",
+      time: "[data-time-bar]",
     });
     const shown = Object.keys(o).filter((k) => o[k]);
     const openClashes = [];
@@ -1104,7 +1177,7 @@ try {
   for (const theme of ["light", "dark", "satellite"]) {
     const page = await browser.newPage({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${BASE}/?fixture=1${theme === "light" ? "" : `&theme=${theme}`}`);
-    await page.locator("section[aria-label^='Selected flight']").waitFor({ timeout: 30_000 });
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await sleep(800);
     const b = await boxes(page, {
       header: ".atc-title",
@@ -1117,7 +1190,7 @@ try {
       tabs: "[role='tablist'][aria-label='Traffic']",
       card: "section[aria-label^='Selected flight']",
       legend: "main > ul",
-      time: "main > div:has(> time)",
+      time: "[data-time-bar]",
       data: DATA_CREDIT,
     });
     const names = Object.keys(b).filter((k) => b[k]);
