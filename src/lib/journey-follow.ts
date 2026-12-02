@@ -38,6 +38,12 @@ const GROUND_TRAIL_S = 2;
 const GROUND_TRAIL_MAX = 6;
 /** A diorama's sighting of the flight stands for this long, ms: a frame or two. */
 const SIGHTING_MS = 100;
+/**
+ * Where the flight's own reads have nothing to give, the last sighting still stands for this long, ms: a poll's
+ * worth. A slow frame (a phone, a software renderer: 200 ms and more) otherwise left the card between two frames
+ * with no fix at all, and its journey panel gave way to the route line and back every few frames.
+ */
+const SIGHTING_HOLD_MS = POLL_S * 1000;
 /** A point is added to the way flown every this many seconds of flight. */
 const TRAIL_S = 10;
 /** The most points the way flown holds: two hours of flight at TRAIL_S, which the map re-projects every frame while it leads. */
@@ -65,6 +71,8 @@ export interface JourneyFix {
   verticalRateFpm: number | null;
   callsign: string | null;
   typeCode: string | null;
+  /** The tail number, when the tracker has one (the hex lookup's answer carries none): the card's airline line ends with it. */
+  registration?: string | null;
 }
 
 /** Where a journey ended: the gate or stand the flight parked at (null when the map does not name it), and whether it was never read standing there but went quiet by it. */
@@ -285,15 +293,26 @@ export class Journey {
     return this.arrival && { place: this.arrival.place, quiet: this.arrival.quiet };
   }
 
-  /** Where the aircraft is drawn now: as the diorama has it (sight), else from its own hex reads, else where it was last seen on the ground; null before the first read, or once lost in the air. A flight that went quiet at its stand is shown standing still until it is drawn moving. */
+  /**
+   * Where the aircraft is drawn now: as the diorama has it this frame (sight), else from its own hex reads, else the
+   * diorama's last sighting while it is held (SIGHTING_HOLD_MS), else where it was last seen on the ground; null before
+   * the first read, or once lost in the air. A flight that went quiet at its stand is shown standing still until it is
+   * drawn moving.
+   */
   fix(): JourneyFix | null {
     if (this.standing) return this.standing;
-    if (this.sighting && performance.now() - this.sighting.at < SIGHTING_MS) return this.sighting.fix;
+    const fresh = this.sightingWithin(SIGHTING_MS);
+    if (fresh) return fresh;
     // The shared tracker's pose, at the moment every view draws this frame: where the diorama and the map draw it too.
     const a = this.reads.at(this.sky.time());
-    if (!a || a.latitude === undefined || a.longitude === undefined) return this.ground;
+    if (!a || a.latitude === undefined || a.longitude === undefined) return this.sightingWithin(SIGHTING_HOLD_MS) ?? this.ground;
     const { latitude, longitude } = a;
-    return { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, groundSpeedKt: a.groundSpeedKt, headingDeg: a.headingDeg, verticalRateFpm: a.verticalRateFpm, callsign: a.callsign, typeCode: a.typeCode };
+    return { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, groundSpeedKt: a.groundSpeedKt, headingDeg: a.headingDeg, verticalRateFpm: a.verticalRateFpm, callsign: a.callsign, typeCode: a.typeCode, registration: a.registration ?? null };
+  }
+
+  /** The diorama's last sighting when it is younger than `ms`, else null. */
+  private sightingWithin(ms: number): JourneyFix | null {
+    return this.sighting && performance.now() - this.sighting.at < ms ? this.sighting.fix : null;
   }
 
   /** The aircraft's height above the nearer end of the journey, metres: the dioramas draw it above their own field. */
