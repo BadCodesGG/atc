@@ -14,13 +14,14 @@ const cruise: JourneyStatus = {
   endLine: null,
   procedures: [],
   estimated: false,
-  landing: "Landing CLT, likely runway 18C, about 13 min, 97 mi to go",
+  // 13 minutes along the line from 14:38:20: 14:51:20, the same estimate as the line's "about 13 min".
+  landing: { line: "Landing CLT, likely runway 18C, about 13 min, 97 mi to go", arrivalMs: Date.UTC(2026, 8, 30, 18, 51, 20) },
   arrival: null,
   fix: { latitude: 34.6, longitude: -82.4, altitudeFt: 29_000, onGround: false, groundSpeedKt: 439.6, headingDeg: 63, verticalRateFpm: 0, callsign: "DAL1947", typeCode: "A321" },
 };
 
 describe("journeyView", () => {
-  it("reads the journey as the panel prints it: the way flown and left, the arrival estimated in the destination's time", () => {
+  it("reads the journey as the panel prints it: the way flown, the Landing line, the arrival on its estimate in the destination's time", () => {
     expect(journeyView(cruise)).toEqual({
       callsign: "DAL1947",
       hex: cruise.hex,
@@ -31,7 +32,8 @@ describe("journeyView", () => {
       to: "CLT",
       share: 0.5706,
       flown: "112 NM",
-      toGo: "85 NM",
+      // The Landing line says how far there is to go, along the line the map draws: no straight figure beside it.
+      toGo: null,
       arrival: "14:51",
       phase: "Cruising",
       speed: "440 kt",
@@ -56,6 +58,20 @@ describe("journeyView", () => {
     expect(journeyView({ ...cruise, estimated: true })!.estimated).toBe(true);
   });
 
+  it("takes the ETA from the Landing line's own estimate, so the clock and its minutes agree, whatever the straight way says", () => {
+    // The straight way says 14:47; the line, which flies the approach's dogleg, 14:51.
+    const view = journeyView({ ...cruise, progress: { ...cruise.progress!, arrival: Date.UTC(2026, 8, 30, 18, 47, 0) } })!;
+    expect(view.arrival).toBe("14:51");
+    // A line with no time in it (no ground speed worth one) has no clock either.
+    expect(journeyView({ ...cruise, landing: { line: "Landing CLT, 97 mi to go", arrivalMs: null } })!.arrival).toBeNull();
+  });
+
+  it("keeps the straight figures, NM to go and the ETA straight to the field, where there is no Landing line", () => {
+    const view = journeyView({ ...cruise, landing: null })!;
+    expect(view.toGo).toBe("85 NM");
+    expect(view.arrival).toBe("14:51");
+  });
+
   it("carries the Landing line, and drops it once the way is done", () => {
     expect(journeyView({ ...cruise, landing: null })!.landing).toBeNull();
     expect(journeyView({ ...cruise, stage: "destination", fix: { ...cruise.fix!, onGround: true, altitudeFt: 0 } })!.landing).toBeNull();
@@ -77,7 +93,7 @@ describe("journeyView", () => {
   });
 
   it("says where it will end when that is not a gate, and estimates nothing it cannot", () => {
-    const lost = journeyView({ ...cruise, to: null, timeZone: null, endLine: "No route is known for this flight, so the journey ends on the map.", progress: { flownNm: 40, toGoNm: null, share: null, arrival: null } })!;
+    const lost = journeyView({ ...cruise, to: null, timeZone: null, landing: null, endLine: "No route is known for this flight, so the journey ends on the map.", progress: { flownNm: 40, toGoNm: null, share: null, arrival: null } })!;
     expect(lost).toMatchObject({ to: null, share: null, toGo: null, arrival: null, endLine: "No route is known for this flight, so the journey ends on the map." });
   });
 
@@ -99,8 +115,9 @@ describe("journeyView", () => {
   it("drops the distance left and the estimate once the flight is down at its destination, before it has arrived", () => {
     const rolling = { ...cruise.fix!, altitudeFt: 0, onGround: true, verticalRateFpm: 0, groundSpeedKt: 13 };
     expect(journeyView({ ...cruise, stage: "destination", fix: rolling })).toMatchObject({ phase: "Taxiing", toGo: null, arrival: null, share: 1 });
-    // Still in the air on final, it keeps them.
-    expect(journeyView({ ...cruise, stage: "destination" })).toMatchObject({ toGo: "85 NM", share: 0.5706 });
+    // Still in the air on final, it keeps them: the Landing line and its ETA, or the straight figures with no line.
+    expect(journeyView({ ...cruise, stage: "destination" })).toMatchObject({ landing: cruise.landing!.line, arrival: "14:51", share: 0.5706 });
+    expect(journeyView({ ...cruise, stage: "destination", landing: null })).toMatchObject({ toGo: "85 NM", arrival: "14:51", share: 0.5706 });
   });
 
   it("has nothing to show before the aircraft is first read", () => {

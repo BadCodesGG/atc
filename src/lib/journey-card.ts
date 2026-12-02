@@ -62,20 +62,8 @@ function duration(minutes: number): string {
   return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
 }
 
-/**
- * The Journey card's Landing line: where the followed flight is landing, the runway it is likely landing on, about
- * how long and how far it has to go along the line the map draws ahead of it ("Landing CLT, likely runway 18C,
- * about 14 min, 120 mi to go"). Near the field it is "Landing soon at CLT". No runway known leaves the runway out;
- * no ground speed, or one too slow to mean anything, leaves the time out; no destination, or the flight on the
- * ground, is no line at all.
- */
-export function landingLine({
-  destination,
-  runway,
-  remainingM,
-  groundSpeedKt,
-  onGround,
-}: {
+/** What the Landing line is worked out from. */
+export interface LandingFacts {
   /** The destination as the card names it: its code, else its city; null with none known. */
   destination: string | null;
   /** The runway end it is likely landing on ("18C"); null with none known. */
@@ -84,30 +72,61 @@ export function landingLine({
   remainingM: number;
   groundSpeedKt: number | null;
   onGround: boolean;
-}): string | null {
+}
+
+/** Seconds to fly `remainingM` at the ground speed now; null with none, or one too slow to say anything (SLOW_KT). */
+function landingSeconds({ remainingM, groundSpeedKt }: Pick<LandingFacts, "remainingM" | "groundSpeedKt">): number | null {
+  return groundSpeedKt !== null && groundSpeedKt > SLOW_KT ? remainingM / (groundSpeedKt * KNOTS) : null;
+}
+
+/**
+ * The Journey card's Landing line: where the followed flight is landing, the runway it is likely landing on, about
+ * how long and how far it has to go along the line the map draws ahead of it ("Landing CLT, likely runway 18C,
+ * about 14 min, 120 mi to go"). Near the field it is "Landing soon at CLT". No runway known leaves the runway out;
+ * no ground speed, or one too slow to mean anything, leaves the time out; no destination, or the flight on the
+ * ground, is no line at all.
+ */
+export function landingLine(facts: LandingFacts): string | null {
+  const { destination, runway, remainingM, onGround } = facts;
   if (!destination || onGround) return null;
   const onRunway = runway ? `likely runway ${runway}` : null;
   const miles = remainingM / MILE_M;
   if (miles < SOON_MI) return [`Landing soon at ${destination}`, onRunway].filter(Boolean).join(", ");
-  const time = groundSpeedKt !== null && groundSpeedKt > SLOW_KT ? `about ${duration(remainingM / (groundSpeedKt * KNOTS) / 60)}` : null;
+  const seconds = landingSeconds(facts);
+  const time = seconds === null ? null : `about ${duration(seconds / 60)}`;
   return [`Landing ${destination}`, onRunway, time, `${figure(Math.round(miles))} mi to go`].filter(Boolean).join(", ");
 }
 
+/** The Landing line and the arrival it gives (ms, the feed's clock), on one estimate: the card's ETA clock is the line's time on from now. */
+export interface Landing {
+  line: string;
+  /** Null where the line gives no time. */
+  arrivalMs: number | null;
+}
+
+/** The Landing line (landingLine) at `nowMs`, and the arrival on the same estimate; null where there is no line. */
+export function landing(facts: LandingFacts & { nowMs: number }): Landing | null {
+  const line = landingLine(facts);
+  if (!line) return null;
+  const seconds = landingSeconds(facts);
+  return { line, arrivalMs: seconds === null ? null : facts.nowMs + seconds * 1000 };
+}
+
 /**
- * A line of text worked out again only once it has been held `ms` (of the wall's clock, not the feed's: a recording
- * plays faster), so a card that reads it four times a second still changes it at most that often.
+ * A value worked out again only once it has been held `ms` (of the wall's clock, not the feed's: a recording plays
+ * faster), so a card that reads it four times a second still changes it at most that often.
  */
-export class HeldText {
-  private text: string | null = null;
+export class Held<T> {
+  private value: T | undefined;
   private at = -Infinity;
 
   constructor(private readonly ms: number) {}
 
-  get(now: number, work: () => string | null): string | null {
+  get(now: number, work: () => T): T {
     if (now - this.at >= this.ms) {
-      this.text = work();
+      this.value = work();
       this.at = now;
     }
-    return this.text;
+    return this.value as T;
   }
 }

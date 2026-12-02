@@ -497,9 +497,9 @@ describe("journeyLineWidths", () => {
     for (const [id, width] of journeyLineWidths(true)) expect((style.layers.find((l) => l.id === id) as { paint: Record<string, unknown> }).paint["line-width"]).toBe(width);
   });
 
-  it("are wider in a 3D camera, where the way left lies on the ground far under the aircraft and is seen at a slant", () => {
+  it("are wider in a 3D camera, where the way flown lies on the ground far under the aircraft and is seen at a slant", () => {
     const flat = new Map(journeyLineWidths(false));
     for (const [id, width] of journeyLineWidths(true)) expect(width).toBeGreaterThan(flat.get(id)!);
-    expect(journeyLineWidths(true).map(([id]) => id)).toEqual(["journey-left", "journey-flown"]);
+    expect(journeyLineWidths(true).map(([id]) => id)).toEqual(["journey-flown"]);
   });
 });

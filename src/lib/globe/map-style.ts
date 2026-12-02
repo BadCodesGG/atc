@@ -208,11 +208,11 @@ const JOURNEY_ICON: [number, number][] = [
 ];
 
 /**
- * The widths, px, of the followed flight's dashed way left and its way flown: `flat` as Map draws them, `wide` in a 3D
- * camera, where they lie on the ground far under the aircraft, seen at a slant, and the flat widths read as a hairline.
+ * The widths, px, of the followed flight's way flown: `flat` as Map draws it, `wide` in a 3D camera, where it lies on
+ * the ground far under the aircraft, seen at a slant, and the flat width reads as a hairline. (The way left is drawn
+ * in the air there, way-aloft-layer.ts.)
  */
 export const JOURNEY_LINE_WIDTHS = {
-  "journey-left": { flat: 1.6, wide: 3 },
   "journey-flown": { flat: 2.4, wide: 3.2 },
 } as const;
 
@@ -761,7 +761,7 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       filter: ["==", ["get", "part"], "aircraft"],
       paint: { "circle-radius": BEACON_RADIUS_PX, "circle-color": p.dot, "circle-opacity": 0.12, "circle-stroke-color": p.dot, "circle-stroke-width": 1.5, "circle-stroke-opacity": 0.55, "circle-pitch-alignment": "map" },
     },
-    { id: "journey-left", type: "line", source: "journey", filter: ["==", ["get", "part"], "left"], layout: { "line-cap": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.55, "line-width": JOURNEY_LINE_WIDTHS["journey-left"][terrain ? "wide" : "flat"], "line-dasharray": [1.5, 2.5] } },
+    { id: "journey-left", type: "line", source: "journey", filter: ["==", ["get", "part"], "left"], layout: { "line-cap": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.55, "line-width": 1.6, "line-dasharray": [1.5, 2.5] } },
     // The published climb-out and approach still ahead of it, as the diorama draws a procedure: solid, in the arriving or departing colour, so it reads as published where the rest of the way left is a dashed guess.
     { id: "journey-procedure-casing", type: "line", source: "journey", filter: ["in", ["get", "part"], ["literal", ["climb-out", "approach"]]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": p.halo, "line-opacity": 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 4, 12, 7] } },
     {

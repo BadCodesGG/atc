@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AirportMap } from "./airport-map";
 import { airportByCode } from "./airports";
 import { type FeedSource, fixtureSource } from "./feed-source";
-import { toGeo } from "./geo";
+import { FEET, toGeo } from "./geo";
 import { MAP_ORIGIN } from "./globe/map-traffic";
 import type { OrbitView } from "./scene/orbit";
 import { boundTrail, Journey, type JourneyFix, TRAIL_MAX } from "./journey-follow";
@@ -98,12 +98,16 @@ describe("the Landing line", () => {
     // GSP is not built: the way left is the estimate straight to it, about 0.85 degrees of longitude and 0.7 of latitude.
     const j = follow({ route: route("ATL", "GSP") });
     j.sight(fix, performance.now());
-    const line = j.status(0).landing;
+    const now = Date.UTC(2026, 8, 30, 18, 38);
+    const { line, arrivalMs } = j.status(now).landing!;
     expect(line).toMatch(/^Landing GSP, about \d+ min, \d+ mi to go$/);
-    const miles = Number(/(\d+) mi to go/.exec(line!)![1]);
+    const miles = Number(/(\d+) mi to go/.exec(line)![1]);
     // 34.2,-83 to 34.8957,-82.2189 is about 107 km: 66 statute miles.
     expect(miles).toBeGreaterThanOrEqual(65);
     expect(miles).toBeLessThanOrEqual(68);
+    // The arrival is the line's own minutes on from the feed's now: the card's ETA and its "about n min" agree.
+    const minutes = Number(/about (\d+) min/.exec(line)![1]);
+    expect(Math.abs((arrivalMs! - now) / 60_000 - minutes)).toBeLessThanOrEqual(0.5);
   });
 
   it("is nothing with no destination", () => {
@@ -469,6 +473,43 @@ describe("the way left to a built destination", () => {
     j.stage = "origin";
     expect(j.status(0).procedures).toEqual([]);
   }, 30_000);
+});
+
+describe("the way left at height", () => {
+  it("starts at the aircraft where it truly is, at its altitude, and runs to an unbuilt field at sea level", () => {
+    const j = follow({ route: route("ATL", "GSP") });
+    j.sight(fix, performance.now());
+    const { aloft, left } = j.features(null, ATL);
+    expect(aloft!.left[0]).toEqual([fix.longitude, fix.latitude, fix.altitudeFt * FEET]);
+    expect(aloft!.left.at(-1)).toEqual([-82.2189, 34.8957, 0]);
+    // To the same field as the map's line (which starts where the flat map draws the aircraft); 107 km is too near for a
+    // 3 degree path down from FL300, so it is one straight descent, with no top of descent between.
+    expect(aloft!.left.at(-1)!.slice(0, 2)).toEqual(left.at(-1));
+    expect(aloft!.left).toHaveLength(left.length);
+  });
+
+  it("to a built destination comes down to the approach and flies it at its heights over Charlotte's field", async () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    const lines = () => {
+      j.sight({ ...fix, latitude: 34.6, longitude: -82.4 }, performance.now());
+      return j.features(null, ATL);
+    };
+    await vi.waitFor(() => expect(lines().approach.length).toBeGreaterThan(2), { timeout: 20_000 });
+    const { aloft } = lines();
+    expect(aloft!.left.at(-1)).toEqual(aloft!.approach[0]);
+    const field = CLT.elevationFt * FEET;
+    // Over the threshold at its crossing height: tens of metres over the field, not kilometres, nor under it.
+    expect(aloft!.approach.at(-1)![2]).toBeGreaterThan(field);
+    expect(aloft!.approach.at(-1)![2]).toBeLessThan(field + 40);
+    expect(aloft!.approach[0][2]).toBeLessThanOrEqual(fix.altitudeFt * FEET);
+  }, 30_000);
+
+  it("is nothing before the aircraft is read, or with nowhere known to go", () => {
+    expect(follow({ route: route("ATL", "CLT") }).features(null, ATL).aloft).toBeNull();
+    const nowhere = follow({});
+    nowhere.sight(fix, performance.now());
+    expect(nowhere.features(null, ATL).aloft).toBeNull();
+  });
 });
 
 describe("what the card cites, in step with what the map is given", () => {

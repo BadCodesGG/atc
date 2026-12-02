@@ -214,6 +214,26 @@ it, with no second canvas.
   seconds, as the smokes' software GL does in Top over terrain) is finished by a timer, which puts the camera
   on the journey's flat shot as it takes the terrain off, so Map is back in under 2 s of wall-clock time
   whatever the frame rate. The arrival ease has no timer: it follows the flight.
+- **The way left is drawn in the air in a 3D camera, by a layer of its own under the aircraft's** (owner's decision,
+  2026-12-02: the predicted line in every 3D camera; `WayAloftLayer`, `src/lib/globe/way-aloft-layer.ts`). On Map the
+  map's own line layers draw the way left on the ground, as before. Draped on the terrain in a 3D camera, widened,
+  they read in Chase but Side, looking level from abeam at wing height, has no ground kilometres under the aircraft
+  in its view, and MapLibre 6's line layers have no height. So in a 3D camera the way left is a second custom layer
+  with the aircraft's pattern (raw WebGL2, placed in doubles from the aircraft, depth test and write on): the estimate
+  dashed at the aircraft's height, then down a 3 degree path to the approach's first height, the published
+  climb-out and approach solid at their own heights (`wayAloft`, `src/lib/journey-aloft.ts`, on the same ground track
+  as Map's lines, so the Landing line's miles are the line's), in Map's colours, and the map's ground lines for it are
+  hidden meanwhile. A screen-space ribbon a few pixels wide, its halo in the fragment shader, all parts in one draw
+  call; its width is in CSS pixels times the map's pixel ratio, which the graphics tier caps. The way is cut into
+  pieces (50 m at the aircraft, growing to 2 km), a few hundred points, and once a frame the CPU projects them to count
+  the pixels along the line on screen, refilling one small buffer, so the dashes are one length on screen near and
+  far whichever way the line runs (Cockpit sees it head on); the shader interpolates that count straight across the
+  screen (its value times w, over w). Counting in metres instead, or their log, packed the dashes into dots where the
+  line runs away from the eye. It is added under the aircraft's layer, which must stay topmost (the haze clears the
+  stencil), and it writes depth so the haze counts its shells against the line rather than the sky behind it (else a
+  line at eye level, as Side sees it, would take the haze of the whole horizon behind it). A destination that is not
+  built has no known height: its line ends at sea level, under the terrain near the field. The layer failing to load
+  or draw only puts the ground lines back.
 - **It falls back to Map** with a short notice on the Journey card when its WebGL fails (the layer's module
   not loading, the layer or the terrain throwing as they are added or drawn, a lost context) or the frame rate
   stays under 20 a second for 3 seconds (`FrameWatch`, which forgives a shorter stutter or one long stall, and
@@ -241,7 +261,7 @@ The Diorama stays as it is: a separate overlay canvas on the same camera, crossf
   point from 1,000 to 51,000 ft through MapLibre's own camera, and in front of the eye and in the frame all
   through the rig's ease from the flat shot), `src/lib/globe/en-route-journey.test.ts` (the share at both ends,
   its ease, the blend, the camera held in the origin's Diorama, Approach else Orbit, the fallback rule and
-  its notice), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
+  its notice), `src/lib/journey-aloft.test.ts` and `src/lib/globe/way-aloft-layer.test.ts` (the way left's heights, its ribbon, pieces, dashes counted on screen and colours), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
   sky unchanged, the relief's strength and Dark's light by zoom, the haze's start in eye heights); smoke: `scripts/smoke-en-route-chase.mjs`, `scripts/smoke-en-route-cameras.mjs` and
   `scripts/smoke-en-route-journey.mjs` (gate to gate in Chase, phone and tablet, the aircraft in the band
   below the card, the switch on one row, hillshade and sky in 3D only, the same band and the wide Chase
