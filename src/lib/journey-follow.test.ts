@@ -209,6 +209,38 @@ function clocked(answer: () => { aircraft: Record<string, unknown> | null; statu
 }
 const parked: JourneyFix = { ...fix, altitudeFt: 0, onGround: true, groundSpeedKt: 4, headingDeg: 180, verticalRateFpm: 0 };
 
+describe("the diorama's sighting between slow frames", () => {
+  // A phone or a software renderer can take 200 ms a frame: the card read between two of them must not
+  // lose the flight (its panel gave way to the route line every few frames) while its own reads have none.
+  it("keeps the last sighting while the flight's own reads have nothing, for as long as a poll could take", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    j.sight(fix, performance.now() - 250);
+    expect(j.status(0).fix).toMatchObject({ latitude: fix.latitude, longitude: fix.longitude });
+  });
+
+  it("lets a sighting go once no frame has drawn the flight for a poll's length (5 s)", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    j.sight(fix, performance.now() - 4_900);
+    expect(j.status(0).fix).not.toBeNull();
+    j.sight(fix, performance.now() - 5_100);
+    expect(j.status(0).fix).toBeNull();
+  });
+
+  it("holds nothing once the diorama says the flight is no longer in its feed", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    j.sight(fix, performance.now() - 250);
+    j.sight(null, performance.now());
+    expect(j.status(0).fix).toBeNull();
+  });
+
+  it("gives way to where it was last seen on the ground before nothing", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    const parked = { ...fix, onGround: true, altitudeFt: 0, groundSpeedKt: 0 };
+    j.sight(parked, performance.now() - 6_000);
+    expect(j.status(0).fix).toMatchObject({ onGround: true });
+  });
+});
+
 describe("a flight that has gone from the feeds", () => {
   it("is held where it was last seen on the ground, which an aircraft cannot leave unseen, and let go when it was last in the air", () => {
     const j = follow({ route: route("ATL", "CLT") });
