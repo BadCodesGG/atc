@@ -87,9 +87,9 @@ async function pick(page) {
 
 /**
  * Every button's and link's box in the card, outside the photo, in order (by position only: a row's text changes as
- * its flight moves), down to the card's live line: the route, or a journey's panel, which on the fixture's stubbed
- * flight trade places every few seconds (20 px apart) whatever the photo does. The photo is above that line, so a
- * photo that moved anything would move the controls counted here (the title row's, the En-route switch).
+ * its flight moves), down to the card's live part: the route or a journey's panel, whose figures change by the second,
+ * and the airport's traffic rows under a followed flight, which come and go. The photo is above all of it, so a photo
+ * that moved anything would move the controls counted here (the title row's, the En-route switch).
  */
 const controlsOf = (card) =>
   card.evaluate((el) => {
@@ -192,9 +192,19 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     await card.waitFor({ timeout: 60_000 }).catch(() => {});
     await card.locator("[data-route]").waitFor({ timeout: 30_000 }).catch(() => {});
     await page.locator("[data-follow]").first().click().catch(() => {});
-    // Judged by the pressed Follow button: on the fixture's stubbed flight the journey's panel and the route line trade places every few seconds.
+    // Judged by the pressed Follow button, and the journey's panel on the card (it no longer gives way to the route line between slow frames).
     await page.waitForFunction(() => document.querySelector("[data-follow='on']") !== null, null, { timeout: 60_000 }).catch(() => {});
     const following = (await page.locator("[data-follow='on']").count()) === 1;
+    // The journey's panel stays on the card: sampled every 100 ms for 4 s, it never gives way to the route line.
+    const panel = await page.evaluate(async () => {
+      const seen = { on: 0, off: 0 };
+      for (let i = 0; i < 40; i++) {
+        seen[document.querySelector("[data-flight-card] [data-journey]") ? "on" : "off"]++;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      return seen;
+    });
+    check(`${size[0]}x${size[1]} followed: the journey's panel stays on the card between frames`, panel.on === 40, JSON.stringify(panel));
     check(`${at}: Follow starts the journey, the card stays`, following, `${await page.locator(SELECTED).count()} cards`);
     if ((await heightOf(page)) !== null) await sheetTo(page, "half");
     const followed = page.locator(SELECTED).locator("visible=true").first();
@@ -220,7 +230,9 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
   {
     const at = "card photo 390x844 en route";
     const t0 = Date.now() / 1000;
+    // The picture is asked for at the pick and comes five seconds later: after Follow, on the En-route card.
     const { page, asked } = await opened(browser, `${base}/?fixture=1&fps=hold&photos=1#map=7/33.6/-84.4`, [390, 844], {
+      delay: 2 * LATE_MS,
       setup: async (p) => {
         await flatTerrain(p);
         await p.route(`**/api/hex/${EN_ROUTE_HEX}`, (route) => {
@@ -236,10 +248,11 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click().catch(() => {});
     const card = page.locator("section[aria-label^='Followed flight']").locator("visible=true");
     await card.waitFor({ timeout: 30_000 }).catch(() => {});
-    check(`${at}: Follow on the map opens the En-route card`, (await card.count()) === 1);
+    const enRoute = await card.locator("[role='group'][aria-label='En-route camera']").count();
+    check(`${at}: Follow on the map opens the En-route card, its En-route camera switch on it`, (await card.count()) === 1 && enRoute === 1, `${await card.count()} cards, ${enRoute} switches`);
     if ((await card.count()) === 1) {
       await sheetTo(page, "half");
-      await photoChecks(page, card, at, { asked, late: false });
+      await photoChecks(page, card, at, { asked });
       await sheetTo(page, "tucked");
       const sub = (await card.locator("[data-sheet-head] p").first().innerText().catch(() => "")).trim();
       check(`${at}: Tucked, the type leads the title row`, sub.startsWith("Airbus A320"), sub);
