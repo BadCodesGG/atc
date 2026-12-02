@@ -1208,7 +1208,6 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     sheet.setHidden(false);
     // On a phone, opening Overhead raises the Sheet to Half (one-sheet grill, 11).
     if (!sheet.docked && sheet.height === "tucked") sheet.settle("half");
-    globeRef.current?.freezeAddress(true);
     // A second press recenters (one-sheet grill, 24).
     if (hereFix) goHere(hereFix);
     else location.ask();
@@ -1253,6 +1252,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       airport: hereFix ? nearestAirport(hereFix, AIRPORTS, radius) : null,
       radius,
       delayS: PLAYBACK_DELAY,
+      inView: overheadSky.inView,
+      onRecenter: () => globeRef.current?.flyToHere(),
       now: overheadSky.at,
       onRadius: setRadius,
       onRetry: location.ask,
@@ -2632,7 +2633,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       </TopBar>
       <MapButtons sheet={sheet} onZoom={zoomBy} />
       <MyLocationButton state={location.state} hidden={sheet.hidden} height={sheet.docked ? "docked" : sheet.height} onTap={tapMyLocation} />
-      {overheadOpen && backTo && <BackFromHere label={`Back to ${backTo.label}`} height={sheet.docked ? "docked" : sheet.height} onBack={backFromHere} />}
+      {overheadOpen && (mapCard || backTo) && <BackFromHere label={mapCard ? "Back to Overhead" : `Back to ${backTo!.label}`} height={sheet.docked ? "docked" : sheet.height} onBack={mapCard ? letGoOfPick : backFromHere} />}
       <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap || overheadOpen} share={<ShareControl getLink={shareThisView} getNote={shareNote} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
         {pane()}
       </Sheet>

@@ -162,7 +162,10 @@ export function overheadHeading(state: LocationState, count: number, radius: Rad
       return { title: "No location yet", sub: state.timedOut ? "Your device did not answer in time" : "Your device could not find it" };
     case "on":
       if (state.lost) return { title: "Overhead", sub: `Location from ${fixAge(now - state.at)}` };
-      if (isRoughFix(state.fix.accuracyM)) return { title: "Overhead", sub: `Rough location, within about ${accuracyMiles(state.fix.accuracyM)} miles` };
+      if (isRoughFix(state.fix.accuracyM)) {
+        const miles = accuracyMiles(state.fix.accuracyM);
+        return { title: "Overhead", sub: `Rough location, within about ${miles} ${miles === 1 ? "mile" : "miles"}` };
+      }
       return { title: "Overhead", sub: count ? `${count} in the air, nearest first` : `Nothing within ${radius} miles` };
   }
 }
@@ -173,7 +176,7 @@ export function overheadNote(state: LocationState, count: number, delayS: number
   if (state.lost) return "Signal lost. The list still updates around your last position.";
   if (isRoughFix(state.fix.accuracyM)) return "Distances are approximate. Turn on precise location for this site to see exact ones.";
   if (!count) return "Only aircraft broadcasting a position show.";
-  return `Distances are for right now; the map runs ${delayS} seconds behind. Only aircraft broadcasting a position show.`;
+  return `Distances are where the map shows each aircraft, ${delayS} seconds behind now. Only aircraft broadcasting a position show.`;
 }
 
 export interface OverheadProps {
@@ -189,6 +192,9 @@ export interface OverheadProps {
   radius: RadiusMi;
   /** The map's playback delay, seconds. */
   delayS: number;
+  /** Whether the dot is on screen; when it is not, a button brings the map back over it. */
+  inView: boolean;
+  onRecenter: () => void;
   now: number;
   onRadius: (r: RadiusMi) => void;
   onRetry: () => void;
@@ -243,7 +249,7 @@ function Row({ o, nearest, approx, onPick }: { o: Overhead<Aircraft>; nearest?: 
 }
 
 /** Under the title row: the state's words and actions, or the list with its notes. */
-export function OverheadContent({ state, list, nearest, hidden, airport, radius, delayS, onRadius, onRetry, onSearch, onShowAll, onAirport, onPick }: OverheadProps) {
+export function OverheadContent({ state, list, nearest, hidden, airport, radius, delayS, inView, onRecenter, onRadius, onRetry, onSearch, onShowAll, onAirport, onPick }: OverheadProps) {
   const MSG = "text-[15px] leading-[22px] text-muted";
   if (state.kind === "off" || state.kind === "asking") return <p className={MSG}>Waiting for your browser to share where you are. ATC never saves or shares it.</p>;
   if (state.kind === "denied")
@@ -287,6 +293,11 @@ export function OverheadContent({ state, list, nearest, hidden, airport, radius,
             Show all
           </button>
         </div>
+      )}
+      {!inView && (
+        <button type="button" data-back-to-me onClick={onRecenter} className={SECOND}>
+          Back to my location
+        </button>
       )}
       {approx && widerThanCircle(state.fix.accuracyM, radius) && (
         <p data-rough-wide className={MSG}>

@@ -465,15 +465,13 @@ body {
   background: var(--color-here);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
+/* A rough fix: the accuracy ring is the soft area, with no dot claiming a point. */
 .here-dot[data-look="rough"] .here-core {
-  width: 92px;
-  height: 92px;
-  border: 0;
-  box-shadow: none;
-  background: color-mix(in srgb, var(--color-here) 45%, transparent);
+  display: none;
 }
 .here-dot[data-look="rough"] .here-ring {
-  background: color-mix(in srgb, var(--color-here) 22%, transparent);
+  background: color-mix(in srgb, var(--color-here) 32%, transparent);
+  filter: blur(2px);
 }
 .here-dot[data-look="lost"] {
   --color-here: #6b7280;

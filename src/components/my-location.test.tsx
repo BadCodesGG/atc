@@ -37,6 +37,8 @@ const props = (state: LocationState, aircraft: Aircraft[] = [], radius: RadiusMi
     airport: fix ? nearestAirport(fix, AIRPORTS, radius) : null,
     radius,
     delayS: 12,
+    inView: true,
+    onRecenter: noop,
     now: NOW,
     onRadius: noop,
     onRetry: noop,
@@ -96,6 +98,11 @@ describe("Overhead states", () => {
     expect(html).toContain("Widen to 25 miles");
     expect(render(ON, [], 50)).not.toContain("Widen");
   });
+  it("with the dot out of view, a button brings the map back over it", () => {
+    expect(renderToStaticMarkup(<OverheadContent {...props(ON)} inView={false} />)).toContain("Back to my location");
+    expect(render(ON)).not.toContain("Back to my location");
+    expect(overheadHeading({ ...ON, fix: { ...FIX, accuracyM: 1500 } }, 0, 10, NOW).sub).toBe("Rough location, within about 1 mile");
+  });
   it("lost signal keeps the last fix and says how old it is", () => {
     const lost: LocationState = { ...ON, lost: true };
     expect(overheadHeading(lost, 2, 10, NOW + 150_000).sub).toBe("Location from 2 min ago");
@@ -112,7 +119,7 @@ describe("the Overhead list", () => {
     expect(html).toContain("5,000 ft");
     expect(html).toContain("Airliner, Airbus A320");
     expect(overheadHeading(ON, 2, 10, NOW).sub).toBe("2 in the air, nearest first");
-    expect(overheadNote(ON, 2, 12)).toBe("Distances are for right now; the map runs 12 seconds behind. Only aircraft broadcasting a position show.");
+    expect(overheadNote(ON, 2, 12)).toBe("Distances are where the map shows each aircraft, 12 seconds behind now. Only aircraft broadcasting a position show.");
   });
   it("marks helicopters, military, and an unknown type as Aircraft", () => {
     expect(kindOf({ typeCode: "B407", category: null, military: false, callsign: "N407MH" })).toMatch(/^Helicopter, /);

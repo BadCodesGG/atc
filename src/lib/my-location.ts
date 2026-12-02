@@ -149,7 +149,7 @@ export function nearestAirport(here: Position, airports: readonly Airport[], rad
 /** A flight low over the reader gives the area away even with no position in the link (one-sheet grill, 18). */
 export const LOW_FT = 10_000;
 export function hintsAtArea(o: { distanceM: number; item: { altitudeFt: number | null } }): boolean {
-  return o.distanceM <= 10 * MILE_M && o.item.altitudeFt !== null && o.item.altitudeFt < LOW_FT;
+  return o.distanceM <= DEFAULT_RADIUS_MI * MILE_M && o.item.altitudeFt !== null && o.item.altitudeFt < LOW_FT;
 }
 
 /** The keys a position could be written under in an address or a share link; none may be written. */
@@ -183,7 +183,14 @@ export function stripPosition(url: string, here: Position | null): string {
   for (const k of POSITION_KEYS) u.searchParams.delete(k);
   if (u.hash.length > 1) {
     const parts = u.hash.slice(1).split("&");
-    const kept = parts.filter((p) => !POSITION_KEYS.includes(decodeURIComponent(p.split("=")[0])));
+    const key = (p: string) => {
+      try {
+        return decodeURIComponent(p.split("=")[0]);
+      } catch {
+        return p.split("=")[0];
+      }
+    };
+    const kept = parts.filter((p) => !POSITION_KEYS.includes(key(p)));
     if (kept.length !== parts.length) u.hash = kept.length ? `#${kept.join("&")}` : "";
   }
   if (here && holdsPosition(u.toString(), here)) {
