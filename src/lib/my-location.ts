@@ -146,10 +146,9 @@ export function nearestAirport(here: Position, airports: readonly Airport[], rad
   return near[0] ?? null;
 }
 
-/** A flight low over the reader gives the area away even with no position in the link (one-sheet grill, 18). */
-export const LOW_FT = 10_000;
+/** A flight within the default radius of the reader gives the area away at any height, even with no position in the link (owner decision 2026-12-02; one-sheet grill, 18). */
 export function hintsAtArea(o: { distanceM: number; item: { altitudeFt: number | null } }): boolean {
-  return o.distanceM <= DEFAULT_RADIUS_MI * MILE_M && o.item.altitudeFt !== null && o.item.altitudeFt < LOW_FT;
+  return o.distanceM <= DEFAULT_RADIUS_MI * MILE_M;
 }
 
 /**
@@ -170,12 +169,12 @@ export function shareableMap<T extends { lat: number; lng: number }>(map: T | nu
 
 /**
  * What the share panel says once a position has been read (one-sheet grill, 18): never the position, but whether
- * the flight the link names, where it is now, is low over the reader, which gives the area away. Null before a fix.
+ * the flight the link names, where it is now, is within 10 miles of the reader, which gives the area away. Null before a fix.
  */
 export function shareNoteFor(here: Position | null, flight: (Position & { altitudeFt: number | null; onGround?: boolean }) | null): string | null {
   if (!here) return null;
   const low = flight ? overhead(here, [flight], DEFAULT_RADIUS_MI).some(hintsAtArea) : false;
-  return low ? "Your location is not in the link, but a flight low over you hints at your area." : "Your location is not in the link.";
+  return low ? "Your location is not in the link, but a flight near you hints at your area." : "Your location is not in the link.";
 }
 
 /** The keys a position could be written under in an address or a share link; none may be written. */
