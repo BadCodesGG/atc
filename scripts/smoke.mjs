@@ -957,15 +957,25 @@ try {
     page.on("pageerror", (e) => problems.push(String(e)));
     await toggle.click();
     await page.locator("[data-top-chrome] [role='status']").getByText("Radar unavailable right now").waitFor({ timeout: 15_000 }).catch(() => {});
-    // Said once, in the notice strip under the top bar; the menu's switch shows off and says nothing of it (owner, 2026-12-02).
+    // Said once, in the notice strip under the top bar; the menu's switch stays the reader's choice, on, and says nothing of it (owner, 2026-12-02).
     const said = async (selector) => page.locator(selector).getByText("Radar unavailable right now").count();
     const shown = await toggle.getAttribute("aria-pressed");
-    check("with the radar service down only the notice strip says so, the switch shows off, and the page carries on", (await said("[data-radar]")) === 0 && (await said("[data-top-chrome] [role='status']")) === 1 && shown === "false" && problems.length === 0, `menu ${await said("[data-radar]")}, strip ${await said("[data-top-chrome] [role='status']")}, pressed ${shown}, ${problems.length} errors`);
-    // The switch shows off, so a press asks the service again rather than turning the layer off: back up, it is on.
-    mode = "ok";
+    check("with the radar service down only the notice strip says so, the switch stays on, and the page carries on", (await said("[data-radar]")) === 0 && (await said("[data-top-chrome] [role='status']")) === 1 && shown === "true" && (await credit.count()) === 0 && problems.length === 0, `menu ${await said("[data-radar]")}, strip ${await said("[data-top-chrome] [role='status']")}, pressed ${shown}, ${problems.length} errors`);
+    // A press turns the layer off for real: no read of the index from it, the notice gone, and nothing asked after.
+    const asked = requests.index;
     await toggle.click();
-    await page.waitForFunction(() => document.querySelector("[data-radar] button")?.getAttribute("aria-pressed") === "true", null, { timeout: 15_000 }).catch(() => {});
-    check("pressed while the service was down, the switch asks again and turns on once it answers", (await toggle.getAttribute("aria-pressed")) === "true" && (await said("[data-top-chrome] [role='status']")) === 0);
+    await sleep(1500);
+    check("pressed while the service is down, the switch turns the layer off and asks nothing of the service", (await toggle.getAttribute("aria-pressed")) === "false" && (await said("[data-top-chrome] [role='status']")) === 0 && requests.index === asked, `pressed ${await toggle.getAttribute("aria-pressed")}, reads ${asked} then ${requests.index}`);
+    // On again while it is down, the app retries on its own (from 30 s, backing off): back up, the frame comes with no press.
+    await toggle.click();
+    await page.locator("[data-top-chrome] [role='status']").getByText("Radar unavailable right now").waitFor({ timeout: 15_000 }).catch(() => {});
+    const downReads = requests.index;
+    await sleep(3000);
+    check("down, the app does not hammer the service between retries", requests.index === downReads, `reads ${downReads} then ${requests.index}`);
+    mode = "ok";
+    await closeMenu(page);
+    await page.waitForFunction(() => /^Radar ·/.test(document.querySelector("[data-radar-credit]")?.textContent?.trim() ?? ""), null, { timeout: 45_000 }).catch(() => {});
+    check("with the service back, the app's own retry draws the radar, no press needed", (await credit.count()) === 1 && (await said("[data-top-chrome] [role='status']")) === 0, `reads ${requests.index}`);
     await page.close();
   }
 

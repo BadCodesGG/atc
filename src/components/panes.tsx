@@ -148,14 +148,14 @@ export function MenuPane({ onMap, filters, options, readout, onFilters, alerts, 
         <AlertsMenu alerts={alerts} />
         {onMap && (
           <div data-radar role="group" aria-label="Layers" className="flex flex-col gap-1.5">
-            {/* With the service down the switch shows off: the notice strip alone says why (owner, 2026-12-02), and a press asks again. */}
-            <button type="button" aria-pressed={radar.shown} onClick={radar.toggle} className={`flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] px-3.5 text-left ${radar.shown ? "bg-accent text-on-accent" : "bg-well text-ink"}`}>
+            {/* The switch is the reader's choice, the service down or not: the app retries on its own and the notice strip alone says it is unavailable; a press turns the layer off (owner, 2026-12-02). */}
+            <button type="button" aria-pressed={radar.on} onClick={radar.toggle} className={`flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] px-3.5 text-left ${radar.on ? "bg-accent text-on-accent" : "bg-well text-ink"}`}>
               <span className="flex min-w-0 flex-col">
                 <span className="text-base font-bold">Radar</span>
                 <span className="text-sm opacity-80">{radar.status === "loading" ? "Loading radar" : radar.age ? `Rain and storms, ${radar.age}` : "Rain and storms on the map"}</span>
               </span>
               <span aria-hidden className="text-sm font-semibold">
-                {radar.shown ? "On" : "Off"}
+                {radar.on ? "On" : "Off"}
               </span>
             </button>
           </div>

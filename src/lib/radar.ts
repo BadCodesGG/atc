@@ -23,9 +23,14 @@ export const RADAR_STALE_S = 45 * 60;
 const READ_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 
-/** When the index is read again, ms: soon while there is no frame to show, else every five minutes. */
-export function nextRadarRead(haveFrame: boolean): number {
-  return haveFrame ? READ_MS : RETRY_MS;
+/**
+ * When the index is read again, ms: every five minutes once there is a frame. With none, the service is down and
+ * the app retries on its own (the reader never has to, owner 2026-12-02), from thirty seconds, doubling with each
+ * failure in a row (`failures`, 1 after the first), to the same five-minute ceiling.
+ */
+export function nextRadarRead(haveFrame: boolean, failures: number): number {
+  if (haveFrame) return READ_MS;
+  return Math.min(READ_MS, RETRY_MS * 2 ** Math.max(0, Math.min(failures, 10) - 1));
 }
 
 export interface RadarFrame {

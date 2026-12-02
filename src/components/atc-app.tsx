@@ -22,7 +22,7 @@ import { toGeo, toLocal } from "@/lib/geo";
 import type { JourneyFix } from "@/lib/journey-follow";
 import { withAirport } from "@/lib/airport-url";
 import { mapHashOf, parseMapHash, shareLink } from "@/lib/share-link";
-import { DEFAULT_RADIUS_MI, hintsAtArea, isRoughFix, MILE_M, nearestAirport, nearestKnown, overhead, type RadiusMi, stripPosition } from "@/lib/my-location";
+import { DEFAULT_RADIUS_MI, isRoughFix, MILE_M, nearestAirport, nearestKnown, overhead, type RadiusMi, shareableMap, shareNoteFor, stripPosition } from "@/lib/my-location";
 import { BackFromHere, type Fix, MyLocationButton, OverheadPane, type OverheadProps, useMyLocation } from "./my-location";
 import type { FeedSource } from "@/lib/feed-source";
 import { Journey, type JourneyStatus } from "@/lib/journey-follow";
@@ -959,13 +959,20 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
 
   // share
   /** A link to the view as it is: the map's position when the map leads, else the airport with the selected flight and camera. */
+  /** The flight a share link names, by its hex and the name the link carries: the map's selection where the map leads, else the Diorama's card. */
+  const sharedFlight = (): { id: string; name: string } | null => {
+    if (onMap) return mapFlight ? { id: mapFlight.id, name: mapFlight.callsign ?? mapFlight.id.toUpperCase() } : null;
+    return chrome.card?.callsign ? { id: chrome.card.id, name: chrome.card.callsign } : null;
+  };
   const shareThisView = () => {
     const globe = globeRef.current;
-    const flight = onMap ? (mapFlight ? (mapFlight.callsign ?? mapFlight.id.toUpperCase()) : null) : (chrome.card?.callsign ?? null);
+    const flight = sharedFlight()?.name ?? null;
     // After My location the address is frozen on the place before it: a flight is shared with no map position, else that earlier place (one-sheet grill, 18).
     // Otherwise the camera the address carries (from an En-route 3D camera the journey's flat shot), now rather than as last written.
     const frozen = !!globe?.addressFrozen;
-    const map = !onMap ? null : frozen ? (flight ? null : parseMapHash(window.location.hash)) : globe ? mapHashOf(globe.addressCamera) : parseMapHash(window.location.hash);
+    const view = !onMap ? null : frozen ? (flight ? null : parseMapHash(window.location.hash)) : globe ? mapHashOf(globe.addressCamera) : parseMapHash(window.location.hash);
+    // Whichever it is, none within Overhead's widest circle of a position read: the rule the address is written by (shareableMap).
+    const map = shareableMap(view, lastFixRef.current);
     const link = shareLink(window.location.href, { airport: airport.code, theme, flight, camera: chrome.camera, filters, map }).href;
     return stripPosition(link, lastFixRef.current);
   };
@@ -1321,12 +1328,17 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     };
   };
   /** What the share panel says after My location (one-sheet grill, 18). */
-  const shareNote = () => {
-    const fix = lastFixRef.current;
-    if (!fix) return null;
-    const picked = mapFlight ? overheadSky.aircraft.find((a) => a.id === mapFlight.id) : null;
-    const low = picked ? overhead(fix, [picked], 10).find(hintsAtArea) : null;
-    return low ? "Your location is not in the link, but a flight low over you hints at your area." : "Your location is not in the link.";
+  const shareNote = () => shareNoteFor(lastFixRef.current, sharedFlightNow());
+  /** Where the flight the link names is as the panel opens: the journey's own fix when it is followed, else the map's traffic or the Diorama's drawn aircraft. */
+  const sharedFlightNow = () => {
+    const shared = sharedFlight();
+    if (!shared) return null;
+    const j = journeyRef.current;
+    const followed = j?.hex === shared.id ? j.fix() : null;
+    if (followed) return followed;
+    if (onMap) return globeRef.current?.aircraftNow().find((a) => a.id === shared.id) ?? null;
+    const drawn = entriesRef.current.find((e) => e.aircraft.id === shared.id);
+    return drawn ? journeyFix(drawn, airport) : null;
   };
   // /my-location
   /**

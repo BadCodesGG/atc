@@ -160,6 +160,24 @@ export function writableView(center: Position, lastHere: Position | null): boole
   return !lastHere || distanceM(center, lastHere) > RADII_MI[RADII_MI.length - 1] * MILE_M;
 }
 
+/**
+ * The map view a share link may carry: the same rule as the address (writableView), so no link made during or after
+ * a fix holds a view centred within Overhead's widest circle of it. A view near it is dropped, not moved.
+ */
+export function shareableMap<T extends { lat: number; lng: number }>(map: T | null, lastHere: Position | null): T | null {
+  return map && writableView({ latitude: map.lat, longitude: map.lng }, lastHere) ? map : null;
+}
+
+/**
+ * What the share panel says once a position has been read (one-sheet grill, 18): never the position, but whether
+ * the flight the link names, where it is now, is low over the reader, which gives the area away. Null before a fix.
+ */
+export function shareNoteFor(here: Position | null, flight: (Position & { altitudeFt: number | null; onGround?: boolean }) | null): string | null {
+  if (!here) return null;
+  const low = flight ? overhead(here, [flight], DEFAULT_RADIUS_MI).some(hintsAtArea) : false;
+  return low ? "Your location is not in the link, but a flight low over you hints at your area." : "Your location is not in the link.";
+}
+
 /** The keys a position could be written under in an address or a share link; none may be written. */
 const POSITION_KEYS = ["lat", "lon", "lng", "latitude", "longitude", "me", "here", "loc", "location", "pos", "position", "geo"];
 

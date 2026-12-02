@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Airport } from "@/lib/airports";
 import { typeName } from "@/lib/flight-names";
 import { formatAltitude } from "@/lib/journey-view";
@@ -45,19 +45,25 @@ const FIRST_FIX_MS = 15_000;
 export function useMyLocation(onFirst: (fix: Fix) => void) {
   const [state, setState] = useState<LocationState>({ kind: "off" });
   const latest = useRef(onFirst);
-  useEffect(() => {
+  // Before any effect or callback of this render can run, so a fix never reaches the onFirst of an earlier render.
+  useLayoutEffect(() => {
     latest.current = onFirst;
   });
   const watchRef = useRef<number | null>(null);
   const timerRef = useRef(0);
   const haveFix = useRef(false);
-  const stop = useCallback(() => {
+  /** Stops the watch and the first fix's timeout: the one teardown, for stop, a failure and unmount alike. */
+  const release = useCallback(() => {
     if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
     watchRef.current = null;
     window.clearTimeout(timerRef.current);
+    timerRef.current = 0;
+  }, []);
+  const stop = useCallback(() => {
+    release();
     haveFix.current = false;
     setState({ kind: "off" });
-  }, []);
+  }, [release]);
   const ask = useCallback(() => {
     if (watchRef.current !== null) return;
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
@@ -67,9 +73,7 @@ export function useMyLocation(onFirst: (fix: Fix) => void) {
     haveFix.current = false;
     setState({ kind: "asking" });
     const end = (next: LocationState) => {
-      if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
-      watchRef.current = null;
-      window.clearTimeout(timerRef.current);
+      release();
       setState(next);
     };
     timerRef.current = window.setTimeout(() => {
@@ -89,16 +93,11 @@ export function useMyLocation(onFirst: (fix: Fix) => void) {
         if (haveFix.current) setState((s) => (s.kind === "on" ? { ...s, lost: true } : s));
         else end(e.code === e.PERMISSION_DENIED ? { kind: "denied" } : { kind: "failed", timedOut: e.code === e.TIMEOUT });
       },
-      { enableHighAccuracy: true, maximumAge: 10_000 },
+      // The browser's default accuracy: Overhead's circle is miles wide, and a rough fix says so (no GPS asked for).
+      { maximumAge: 10_000 },
     );
-  }, []);
-  useEffect(
-    () => () => {
-      if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
-      window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
+  }, [release]);
+  useEffect(() => release, [release]);
   return { state, ask, stop };
 }
 
@@ -256,7 +255,7 @@ export function OverheadContent({ state, list, nearest, hidden, airport, radius,
     return (
       <>
         <p data-location-denied className={MSG}>
-          Allow location for this site in your browser settings, or search for an airport near you. ATC never saves or shares where you are.
+          To allow it, tap or click the icon at the left of the address bar (often a lock) and turn on Location for this site, or allow it in your browser&apos;s site settings. Or search for an airport near you. ATC never saves or shares where you are.
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={onSearch} className={`${MAIN} min-h-[48px] flex-1`}>

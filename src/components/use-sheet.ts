@@ -55,11 +55,19 @@ export function useSheet(): SheetControl {
   const fromRef = useRef<HTMLElement | null>(null);
   /** The frame it gets the focus back in; 0 with none to come. */
   const backRef = useRef(0);
-  /** What the actions read: the state as last rendered, and what an action has set since, ahead of the render it asked for. */
+  /**
+   * What the actions read: the state as last rendered, and what an action has set since, ahead of the render it asked
+   * for. Two writers, on purpose: an action writes what it set at once, so the next action in the same task (a pick's
+   * close then its height) reads it, and the layout effect writes the render, which also carries what no action sets
+   * (`docked` from the media query, a height lowered by Back through pageLayers). Each action that sets height or
+   * over writes it here too, so the effect only ever confirms them.
+   */
   const atRef = useRef({ docked, height, over });
   useLayoutEffect(() => {
     atRef.current = { docked, height, over };
   }, [docked, height, over]);
+  // A focus return still waiting for its frame is dropped with the Sheet.
+  useEffect(() => () => cancelAnimationFrame(backRef.current), []);
 
   const actions = useMemo(() => {
     /** The height and its layer, in the task that asks for it: a pick's height and card are then one change. */
@@ -91,7 +99,10 @@ export function useSheet(): SheetControl {
         const now = atRef.current.over;
         if (!now) return standAt(next);
         const kept = overHeight(next);
-        if (kept) setOver({ ...now, height: kept });
+        if (kept) {
+          atRef.current.over = { ...now, height: kept };
+          setOver(atRef.current.over);
+        }
         else close(false);
       },
       open: (kind: Over) => {
@@ -102,9 +113,11 @@ export function useSheet(): SheetControl {
         // From one over the other, what had the focus before both gets it back.
         if (!atRef.current.over && !due) fromRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         // At once, so a phone's keyboard comes up for the field the tap opened.
+        const next = { kind, height: OPENS_AT[kind] };
+        atRef.current.over = next;
         flushSync(() => {
           setHidden(false);
-          setOver({ kind, height: OPENS_AT[kind] });
+          setOver(next);
         });
       },
       // A pick from search has closed it already, and the focus is the card's.
