@@ -1,26 +1,34 @@
 /**
  * Smoke checks for what the card says the aircraft is (ticket criterion m), on the frozen fixture with
  * Planespotters' API answered by a stub: the photo at the top of the card, credited and linked as the
- * terms ask, one request per pick; the type on its own bold line under it; no photo, or one that will
- * not load, leaves no box; a photo that arrives late does not move the card's buttons; and a followed
- * flight's card shows the same, at a phone width and a desktop one. On their own, against a server
- * already running:
+ * terms ask, one request per pick; the type on its own bold line under it, and in the title row at
+ * Tucked; no photo, or one that will not load, leaves no box; a photo that arrives late moves none of the
+ * card's controls; and a followed flight's card does the same. At a phone width and a desktop one. On
+ * their own, against a server already running:
  *
  *   SMOKE_URL=http://localhost:3155 node scripts/smoke-card-photo.mjs
  */
 
 import { launchChrome } from "./lib/chrome.mjs";
 import { sleep } from "./lib/page.mjs";
+import { CAMERAS, heightOf, sheetTo } from "./lib/sheet.mjs";
 
 /** AAL972 (hex adacfd), the fixture's routed aircraft in the air near Dallas-Fort Worth. */
 const HEX = "adacfd";
 const CALLSIGN = "AAL972";
 const VIEW = "#map=7/32.3/-97.1";
+const SIZES = [
+  [390, 844],
+  [1440, 900],
+];
 const API = "https://api.planespotters.net/pub/photos/hex/";
 const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
 const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
 const PHOTO = { id: "1", thumbnail: { src: PIC, size: { width: 200, height: 133 } }, thumbnail_large: { src: PIC, size: { width: 420, height: 280 } }, link: LINK, photographer: "Test Photographer" };
+/** How late the picture comes, ms: well after the card has opened and settled. */
+const LATE_MS = 2500;
+const SELECTED = "section[aria-label^='Selected flight']";
 
 /** The map's instance, found through the React fiber of <main> (as smoke-map-select.mjs does). */
 const GLOBE = `(() => {
@@ -49,12 +57,13 @@ async function aircraftAt(page) {
 }
 
 /** A page whose photo API answers `photos`, and whose picture answers after `delay` ms (or fails with `broken`). */
-async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false } = {}) {
+async function opened(browser, url, size, { photos = [PHOTO], delay = 0, broken = false, setup = async () => {} } = {}) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
   const asked = [];
   page.on("request", (r) => {
     if (r.url().startsWith(API)) asked.push(r.url());
   });
+  await setup(page);
   await page.route(`${API}*`, (route) => route.fulfill({ json: { photos }, headers: { "access-control-allow-origin": "*" } }));
   await page.route(PIC, async (route) => {
     if (delay) await sleep(delay);
@@ -70,42 +79,65 @@ async function pick(page) {
   const at = await aircraftAt(page);
   if (!at) return null;
   await page.mouse.click(at.x, at.y);
-  const card = page.locator("section[aria-label^='Selected flight']").locator("visible=true");
+  const card = page.locator(SELECTED).locator("visible=true");
   await card.waitFor({ timeout: 15_000 }).catch(() => {});
   return card;
 }
 
-export async function cardPhotoChecks({ browser, base, check }) {
-  for (const size of [
-    [390, 844],
-    [1440, 900],
-  ]) {
-    const at = `${size[0]}x${size[1]}`;
-    // A photo that arrives two seconds late: the card's buttons stay where they were.
+/** Every button's and link's box in the card, outside the photo, by its name. */
+const controlsOf = (card) =>
+  card.evaluate((el) =>
+    [...el.querySelectorAll("button, [role='radio'], a")]
+      .filter((b) => !b.closest("[data-photo]") && b.getClientRects().length)
+      .map((b) => {
+        const r = b.getBoundingClientRect();
+        return `${b.getAttribute("aria-label") ?? b.textContent?.trim()}@${Math.round(r.x)},${Math.round(r.y)}`;
+      })
+      .join(" "),
+  );
+
+/** The photo shows late without moving a control, credited and linked as given, on top of the type's bold line. */
+async function photoChecks(page, card, label, asked) {
+  await sleep(300);
+  const before = await controlsOf(card);
+  const sheetTop = (await page.locator("[data-sheet]").boundingBox())?.y;
+  await card.locator("[data-photo]").waitFor({ state: "visible", timeout: LATE_MS + 15_000 }).catch(() => {});
+  await sleep(300);
+  const after = await controlsOf(card);
+  check(`${label}: the photo shows, credited, the picture and its credit linked to the photo's page as given`, (await card.locator("[data-photo]").isVisible().catch(() => false)) && (await card.locator("figcaption").innerText().catch(() => "")).includes("Test Photographer") && (await card.locator("[data-photo] a").evaluateAll((as) => as.length === 2 && as.every((a) => a.getAttribute("href") === "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api" && !(a.getAttribute("rel") ?? "").includes("nofollow"))).catch(() => false)) && (await card.locator("[data-photo] img").getAttribute("src").catch(() => "")) === PIC);
+  check(`${label}: a photo arriving late moves none of the card's controls, nor the Sheet`, before.length > 0 && before === after && sheetTop === (await page.locator("[data-sheet]").boundingBox())?.y, before === after ? before : `${before} | ${after}`);
+  const photoBox = await card.locator("[data-photo]").boundingBox();
+  const typeLine = card.locator("[data-aircraft] p").first();
+  const typeBox = await typeLine.boundingBox();
+  check(`${label}: the photo is at the top of the card, the type under it`, photoBox !== null && typeBox !== null && photoBox.y < typeBox.y);
+  const weight = await typeLine.evaluate((el) => Number(getComputedStyle(el).fontWeight)).catch(() => 0);
+  check(`${label}: the type is on its own bold line`, weight >= 600 && (await typeLine.innerText()).trim().length > 0, `${weight} ${await typeLine.innerText().catch(() => "")}`);
+  if (asked) check(`${label}: one request to the API for the pick, by hex`, asked.length === 1 && asked[0].endsWith(`/${HEX}`), asked.join(" "));
+}
+
+let check = () => {};
+
+export async function cardPhotoChecks({ browser, base, check: report }) {
+  check = report;
+  for (const size of SIZES) {
+    const at = `card photo ${size[0]}x${size[1]}`;
+    // On the World map: a pick, its photo two and a half seconds late.
     {
-      const { page, asked } = await opened(browser, `${base}/?fixture=1&photos=1${VIEW}`, size, { delay: 2000 });
+      const { page, asked } = await opened(browser, `${base}/?fixture=1&photos=1${VIEW}`, size, { delay: LATE_MS });
       const card = await pick(page);
-      check(`card photo ${at}: a pick on the World map opens the card`, card !== null && (await card.count()) === 1);
+      check(`${at}: a pick on the World map opens the card`, card !== null && (await card.count()) === 1);
       if (card) {
-        await sleep(300);
-        const follow = card.getByRole("button", { name: /Follow/ }).first();
-        const before = await follow.boundingBox();
-        await card.locator("[data-photo]").waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-        const after = await follow.boundingBox();
-        check(`card photo ${at}: the photo shows, credited and linked unchanged`, (await card.locator("[data-photo]").isVisible().catch(() => false)) && (await card.locator("figcaption").innerText().catch(() => "")).includes("Test Photographer") && (await card.locator("[data-photo] a").first().getAttribute("href")) === LINK);
-        check(`card photo ${at}: no nofollow on the photo's link`, !((await card.locator("[data-photo] a").first().getAttribute("rel")) ?? "").includes("nofollow"));
-        check(`card photo ${at}: a late photo does not move the Follow button`, before !== null && after !== null && before.x === after.x && before.y === after.y, JSON.stringify({ before, after }));
-        const photoBox = await card.locator("[data-photo]").boundingBox();
-        const typeLine = card.locator("[data-aircraft] p").first();
-        const typeBox = await typeLine.boundingBox();
-        check(`card photo ${at}: the photo is at the top, the type under it`, photoBox !== null && typeBox !== null && photoBox.y < typeBox.y);
-        const weight = await typeLine.evaluate((el) => Number(getComputedStyle(el).fontWeight)).catch(() => 0);
-        check(`card photo ${at}: the type is on its own bold line`, weight >= 600 && (await typeLine.innerText()).trim().length > 0, String(weight));
-        check(`card photo ${at}: one request to the API for the pick`, asked.filter((u) => u.endsWith(HEX)).length === 1, String(asked.length));
+        if ((await heightOf(page)) !== null) check(`${at}: a pick raises the Sheet to Half`, (await heightOf(page)) === "half", await heightOf(page));
+        await photoChecks(page, card, `${at} World map`, asked);
+        if ((await heightOf(page)) !== null) {
+          await sheetTo(page, "tucked");
+          const sub = await card.locator("[data-sheet-head] [data-aircraft-sub]").innerText().catch(() => "");
+          check(`${at}: Tucked, the type is in the title row`, sub.trim().length > 0 && sub === (await card.locator("[data-aircraft] p").first().textContent()), sub);
+        }
       }
       await page.close();
     }
-    // No photo, and a photo that will not load: no box and no gap above the type.
+    // No photo, and a photo that will not load: no box, and the type first in the card.
     for (const [label, options] of [
       ["no photo", { photos: [] }],
       ["a broken image", { broken: true }],
@@ -113,24 +145,42 @@ export async function cardPhotoChecks({ browser, base, check }) {
       const { page } = await opened(browser, `${base}/?fixture=1&photos=1${VIEW}`, size, options);
       const card = await pick(page);
       if (card) {
-        await sleep(1500);
-        const box = await card.locator("[data-photo]").boundingBox().catch(() => null);
-        check(`card photo ${at}: ${label} leaves no box`, box === null);
-        const first = await card.locator("[data-aircraft]").evaluate((el) => el.parentElement.firstElementChild === el || getComputedStyle(el.previousElementSibling).display === "none").catch(() => false);
-        check(`card photo ${at}: ${label} leaves the type first in the card`, first);
-      } else check(`card photo ${at}: ${label} pick`, false);
+        await sleep(2500);
+        const left = await card.evaluate((el) => ({ room: el.querySelectorAll("[data-photo-room], [data-photo]").length, first: el.querySelector("[data-sheet-content]")?.firstElementChild?.hasAttribute("data-aircraft") ?? false }));
+        check(`${at}: ${label} leaves no box and no gap: the type is first in the card`, left.room === 0 && left.first, JSON.stringify(left));
+      } else check(`${at}: ${label}: a pick opens the card`, false);
       await page.close();
     }
   }
 
-  // A followed flight: the card shows its photo and type at a phone width.
-  {
-    const { page } = await opened(browser, `${base}/?fixture=1&photos=1&flight=${CALLSIGN}${VIEW}`, [390, 844]);
-    const card = page.locator("section[aria-label^='Followed flight'], section[aria-label^='Selected flight']").locator("visible=true").first();
-    await card.waitFor({ timeout: 30_000 }).catch(() => {});
-    await card.locator("[data-photo]").waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-    check("card photo: a followed flight's card shows the photo at a phone width", await card.locator("[data-photo]").isVisible().catch(() => false));
-    check("card photo: a followed flight's card names the aircraft", (await card.locator("[data-aircraft] p").first().innerText().catch(() => "")).trim().length > 0);
+  // A followed flight, in the origin's Diorama: the photo and the type, and the cameras still in view at Half.
+  for (const size of SIZES) {
+    const at = `card photo ${size[0]}x${size[1]} followed`;
+    const t0 = Date.now() / 1000;
+    const { page } = await opened(browser, `${base}/?fixture=1&photos=1&flight=${CALLSIGN}${VIEW}`, size, {
+      delay: LATE_MS,
+      // The flight lookup answered by a stub flying south out of Dallas-Fort Worth, as smoke-map-select.mjs does.
+      setup: (p) =>
+        p.route(`**/api/hex/${HEX}`, (route) => {
+          const now = Date.now() / 1000;
+          const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A321", military: false, latitude: 32.88 - ((now - t0) * 85) / 111000, longitude: -97.06, altitudeFt: 4000 + (now - t0) * 30, onGround: false, groundSpeedKt: 165, trackDeg: 180, verticalRateFpm: 1800 };
+          return route.fulfill({ json: { hex: HEX, time: now, aircraft } });
+        }),
+    });
+    const card = page.locator(SELECTED).locator("visible=true");
+    await card.waitFor({ timeout: 60_000 }).catch(() => {});
+    await card.locator("[data-route]").waitFor({ timeout: 30_000 }).catch(() => {});
+    await page.locator("[data-follow]").first().click().catch(() => {});
+    await page.waitForFunction(() => document.querySelector("[data-journey]") !== null, null, { timeout: 60_000 }).catch(() => {});
+    const following = (await page.locator("[data-journey]").count()) === 1 && (await page.locator("[data-follow]").first().getAttribute("data-follow").catch(() => null)) === "on";
+    check(`${at}: Follow starts the journey, the card stays`, following, `${await page.locator(SELECTED).count()} cards`);
+    if ((await heightOf(page)) !== null) await sheetTo(page, "half");
+    const followed = page.locator(SELECTED).locator("visible=true").first();
+    // The Diorama's card is a new one for the followed flight: its photo is asked for again, late again.
+    await photoChecks(page, followed, at, null);
+    const cams = await followed.locator(CAMERAS).boundingBox().catch(() => null);
+    const body = await followed.locator("[data-sheet-body]").boundingBox().catch(() => null);
+    check(`${at}: with the photo, the cameras are still in the card's view at Half`, cams !== null && body !== null && cams.y + cams.height <= body.y + body.height + 1, JSON.stringify({ cams, body }));
     await page.close();
   }
 }
@@ -139,16 +189,16 @@ export async function cardPhotoChecks({ browser, base, check }) {
 if (process.argv[1] && process.argv[1].endsWith("smoke-card-photo.mjs")) {
   const results = [];
   let failures = 0;
-  const check = (name, ok, detail = "") => {
+  const report = (name, ok, detail = "") => {
     results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
     console.log(results.at(-1));
     if (!ok) failures++;
   };
   const browser = await launchChrome({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   try {
-    await cardPhotoChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3155", check });
+    await cardPhotoChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3155", check: report });
   } catch (error) {
-    check("card photo run completed", false, String(error));
+    report("card photo run completed", false, String(error));
   } finally {
     await browser.close();
   }
