@@ -389,6 +389,15 @@ describe("the end of a journey", () => {
   });
 });
 
+describe("what the map labels", () => {
+  it("(c) gives the flight as it is drawn, by the callsign its card has, and none before it is first read", () => {
+    const j = follow({ route: null });
+    expect(j.features(null, ATL).flight).toBeNull();
+    j.sight({ ...fix, callsign: null, typeCode: "A321", altitudeFt: 8200, onGround: false }, performance.now());
+    expect(j.features(null, ATL).flight).toMatchObject({ callsign: "DAL1947", typeCode: "A321", altitudeFt: 8200, onGround: false });
+  });
+});
+
 describe("the way left", () => {
   it("is the straight estimate to the destination when nothing is published: an unbuilt destination, or procedures not yet loaded", () => {
     const j = follow({ route: route("ATL", "GSP") });

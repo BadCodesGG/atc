@@ -173,12 +173,17 @@ export function isVehicle({ category, typeCode }: Partial<Pick<TrackedAircraft, 
   return (!!category && VEHICLE_CATEGORIES.has(category.toUpperCase())) || (!!typeCode && VEHICLE_TYPES.has(typeCode.toUpperCase()));
 }
 
+/** What a ground vehicle is called. */
+export function vehicleKind({ category, typeCode }: Partial<Pick<TrackedAircraft, "category" | "typeCode">>): string {
+  return category?.toUpperCase() === "C1" || typeCode?.toUpperCase() === "EMER" ? "Emergency vehicle" : "Ground vehicle";
+}
+
 /**
  * A vehicle reads as what it is, with the runway it is on, since that is what a watcher wants to know of
  * one: never "Lined up" or "Takeoff roll" for a van that stopped on the centreline.
  */
 function assessVehicle(m: Motion, ctx: AirsideContext, moving: boolean): Situation {
-  const kind = m.category?.toUpperCase() === "C1" || m.typeCode?.toUpperCase() === "EMER" ? "Emergency vehicle" : "Ground vehicle";
+  const kind = vehicleKind(m);
   const f = onRunway(ctx.runways, m.x, m.y);
   const activity = f ? `${kind} on runway ${designator(f.runway.ref ?? `${f.runway.ends[0].ref}/${f.runway.ends[1].ref}`)}` : kind;
   // Ground traffic whether moving or not: "parked" would count it at a gate and log its next move as a pushback.
