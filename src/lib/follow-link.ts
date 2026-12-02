@@ -21,6 +21,16 @@ export interface FollowLink {
 /** What a flight name may be to be followed again: a callsign, a tail number (a hyphen and all) or a hex, at most eight. */
 const NAME = /^[A-Z0-9][A-Z0-9-]{1,7}$/;
 
+/** Whether an address's parameters ask to follow a flight again: its `flight=` is the Resume's, not a selection's. */
+export const asksToFollow = (params: URLSearchParams): boolean => params.has(FOLLOW_PARAM);
+
+/** The camera a Resume's flight goes back into once its Journey starts, with the flight's name (as the address has it) and hex. */
+export interface ResumeCamera {
+  name: string;
+  hex: string | null;
+  camera: EnRouteCamera;
+}
+
 /** The En-route camera a written value names, Map where it names none the Journey card offers. */
 export const followCamera = (value: string | null): EnRouteCamera => EN_ROUTE_OFFERED.find((c) => c === value) ?? "map";
 
@@ -54,9 +64,13 @@ export type FollowFetcher = (url: string) => Promise<{ status: number; body: unk
 /** Where the followed flight is now: found on the feed, gone from it, or unknown (the feed could not be asked). */
 export type FollowedLookup = { kind: "found"; flight: FlightAnswer } | { kind: "gone" } | { kind: "unknown" };
 
+/** Why a Resume did not follow its flight again. */
+export type ResumeMiss = Exclude<FollowedLookup["kind"], "found">;
+
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-function isFlightAnswer(v: unknown): v is FlightAnswer {
+/** Whether an answer of `/api/flight/` is a flight found: one with a position and an altitude. The search box reads it with this too. */
+export function isFlightAnswer(v: unknown): v is FlightAnswer {
   const f = v as Partial<FlightAnswer> | null;
   return typeof f === "object" && f !== null && finite(f.latitude) && finite(f.longitude) && finite(f.altitudeFt);
 }
@@ -106,6 +120,6 @@ export async function lookupFollowed(name: string, fetcher: FollowFetcher = page
 }
 
 /** What the notice strip says when a followed flight cannot be followed again. */
-export function resumeNotice(name: string, kind: "gone" | "unknown"): string {
+export function resumeNotice(name: string, kind: ResumeMiss): string {
   return kind === "gone" ? `${name} is no longer on the feed, so it is not being followed.` : `${name} could not be found on the feed just now, so it is not being followed.`;
 }

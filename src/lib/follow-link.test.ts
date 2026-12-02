@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FollowFetcher, lookupFollowed, readFollow, resumeNotice, withFollow } from "./follow-link";
+import { asksToFollow, type FollowFetcher, isFlightAnswer, lookupFollowed, readFollow, resumeNotice, withFollow } from "./follow-link";
 import { MILE_M, shareableMap, stripPosition } from "./my-location";
 import { mapHashOf, readShareView, shareLink } from "./share-link";
 import { NO_FILTERS } from "./filters";
@@ -149,5 +149,19 @@ describe("resumeNotice", () => {
 
   it("says the feed could not be asked, rather than that the flight is gone", () => {
     expect(resumeNotice("JBU1897", "unknown")).toBe("JBU1897 could not be found on the feed just now, so it is not being followed.");
+  });
+});
+
+describe("asksToFollow", () => {
+  it("tells a Resume's flight from a selection's", () => {
+    expect(asksToFollow(new URLSearchParams("flight=JBU1897&follow=chase"))).toBe(true);
+    expect(asksToFollow(new URLSearchParams("flight=JBU1897"))).toBe(false);
+  });
+});
+
+describe("isFlightAnswer", () => {
+  it("takes a flight with a finite position and altitude, and nothing else", () => {
+    expect(isFlightAnswer({ latitude: 33.7, longitude: -85.4, altitudeFt: 11000 })).toBe(true);
+    for (const v of [null, {}, { latitude: Number.NaN, longitude: -85.4, altitudeFt: 0 }, { latitude: 33.7, longitude: "x", altitudeFt: 0 }]) expect(isFlightAnswer(v)).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import type { AirportMap, Point } from "@/lib/airport-map";
 import type { Airport } from "@/lib/airports";
 import { type OrbitView, pan, zoom } from "@/lib/scene/orbit";
 import type { AirportScene } from "@/lib/scene/airport-scene";
-import { FOLLOW_PARAM } from "@/lib/follow-link";
+import { asksToFollow } from "@/lib/follow-link";
 import { pageAddress } from "@/lib/page-address";
 import { buildPlaces, flightDocs, type PlaceDoc } from "@/lib/search";
 import type { TrafficEntry } from "@/lib/traffic-view";
@@ -160,7 +160,7 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
     const params = new URLSearchParams(window.location.search);
     const wanted = params.get("flight")?.toUpperCase();
     // A followed flight's (`&follow=`) is the Resume's to find and follow again (follow-link.ts).
-    if (!wanted || params.has(FOLLOW_PARAM)) return;
+    if (!wanted || asksToFollow(params)) return;
     // The wait starts once the picture shows traffic: it runs PLAYBACK_DELAY behind the feed (more on a slowed
     // recording), so timed from the ground plan's load it could lapse before any aircraft was drawn. A feed that
     // never draws any gives up at the ceiling.

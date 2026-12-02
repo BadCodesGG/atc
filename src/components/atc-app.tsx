@@ -76,7 +76,7 @@ import { useSearch } from "./use-search";
 import type { SearchProps } from "./search-box";
 import type { FlightAnswer } from "@/lib/flight-lookup";
 import { remoteSummary, type RemoteSummary } from "@/lib/search";
-import { FOLLOW_PARAM, type FollowLink, lookupFollowed, readFollow, resumeNotice, withFollow } from "@/lib/follow-link";
+import { asksToFollow, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, withFollow } from "@/lib/follow-link";
 import { type RadarControl, useRadar } from "./use-radar";
 // alerts
 import { inBounds } from "@/lib/alerts";
@@ -130,6 +130,8 @@ const FOLLOW_NEAR_M = 150_000;
  * ms: the fly there, and a few reads of its traffic.
  */
 const FOUND_WAIT_MS = 40_000;
+/** A Resume's flight found on the feed but not followed this long after the search's own wait is said to be gone. */
+const RESUME_GRACE_MS = 2_000;
 /** How soon to look again for a found flight selected on the map but not drawn yet, ms. */
 const FOUND_RETRY_MS = 250;
 /**
@@ -214,9 +216,9 @@ interface World {
   /** A Resume (follow-link.ts): the follow the address the page opened on asks for, handed out once; null when there is none or it was taken. */
   takeResume: () => FollowLink | null;
   /** The En-route camera a resumed flight is followed in once its Journey starts, with the flight's name and hex; null with none waiting. */
-  resumeCameraRef: RefObject<{ name: string; hex: string | null; camera: EnRouteCamera } | null>;
-  /** The flight a Resume named cannot be followed again: the page says so, and the address lets go of the follow. */
-  resumeFailed: (name: string, kind: "gone" | "unknown") => void;
+  resumeCameraRef: RefObject<ResumeCamera | null>;
+  /** The flight a Resume named cannot be followed again: the page says so; gone, the address lets go of the follow (unknown, a reload asks again). */
+  resumeFailed: (name: string, kind: ResumeMiss) => void;
   /** What the page says of a Resume that could not follow its flight again; null with nothing to say. */
   resumeNote: string | null;
   dismissResume: () => void;
@@ -572,11 +574,11 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
   };
   // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already.
   useEffect(readResume, []);
-  const resumeCameraRef = useRef<{ name: string; hex: string | null; camera: EnRouteCamera } | null>(null);
+  const resumeCameraRef = useRef<ResumeCamera | null>(null);
   const [resumeNote, setResumeNote] = useState<string | null>(null);
-  const resumeFailed = (name: string, kind: "gone" | "unknown") => {
+  const resumeFailed = (name: string, kind: ResumeMiss) => {
     setResumeNote(resumeNotice(name, kind));
-    pageAddress().write(withFollow(window.location.href, null));
+    if (kind === "gone") pageAddress().write(withFollow(window.location.href, null));
   };
   // The address names the followed flight and its camera while the Journey is on the map (a reload or a fresh open
   // follows it again: in a Diorama it is on the ground, which the feed's lookup does not find), and lets go of both
@@ -686,7 +688,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       });
       if (named) {
         // A link's flight is selected on the map once the traffic shows it, and taken out of the address so the diorama does not go looking for it too.
-        const wanted = params.has(FOLLOW_PARAM) ? null : params.get("flight")?.trim();
+        const wanted = asksToFollow(params) ? null : params.get("flight")?.trim();
         if (wanted) {
           globe.selectCallsign(wanted);
           pageAddress().drop("flight");
@@ -1237,20 +1239,39 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
    * feed and followed again as a flight the search found is (followOnMap), in its camera; gone from the feed, the page
    * says so and stays where it opened, on the map where the flight last was when the address carries that.
    */
-  const followOnMapRef = useRef(followOnMap);
+  const resumeRef = useRef({ followOnMap, world, airport: airport.code });
   useEffect(() => {
-    followOnMapRef.current = followOnMap;
+    resumeRef.current = { followOnMap, world, airport: airport.code };
   });
+  /** This Diorama is still the page's: an airport switch (the reader's) makes another, and the Resume is let go. */
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!mapFollows) return;
-    const resume = world.takeResume();
+    const resume = resumeRef.current.world.takeResume();
     if (!resume) return;
     void lookupFollowed(resume.flight).then((found) => {
-      if (found.kind !== "found") return world.resumeFailed(resume.flight, found.kind);
-      world.resumeCameraRef.current = { name: resume.flight, hex: found.flight.hex, camera: resume.camera };
-      followOnMapRef.current(found.flight, remoteSummary(found.flight, airport.code));
+      const { followOnMap: follow, world: now, airport: here } = resumeRef.current;
+      // The reader followed another flight, or picked another airport, while the feed was asked: theirs wins.
+      if (!liveRef.current || now.journeyHexRef.current !== null) return;
+      if (found.kind !== "found") return now.resumeFailed(resume.flight, found.kind);
+      const waiting: ResumeCamera = { name: resume.flight, hex: found.flight.hex, camera: resume.camera };
+      now.resumeCameraRef.current = waiting;
+      follow(found.flight, remoteSummary(found.flight, here));
+      // Found, but never drawn on the map for followOnMap to follow (its search lets go after FOUND_WAIT_MS): said as gone.
+      window.setTimeout(() => {
+        const later = resumeRef.current.world;
+        if (later.resumeCameraRef.current !== waiting) return;
+        later.resumeCameraRef.current = null;
+        if (later.journeyHexRef.current === null) later.resumeFailed(resume.flight, "gone");
+      }, FOUND_WAIT_MS + RESUME_GRACE_MS);
     });
-  }, [mapFollows, world, airport.code]);
+  }, [mapFollows]);
   // my-location
   /**
    * My location and Overhead (one-sheet grill, PR 2). The position is in memory only, here and in the map. The tap
