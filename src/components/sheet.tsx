@@ -358,7 +358,10 @@ export function CamerasButton({ onPress }: { onPress: () => void }) {
       // Not until the Sheet stands at Half: before then the card's body is not the size it will be.
       const standing = sheet?.dataset.height === "half" && sheet.dataset.moving === undefined;
       if (!standing && ++frames < REVEAL_FRAMES) return void requestAnimationFrame(reveal);
-      card?.querySelector(CAMERA_GROUPS)?.scrollIntoView({ block: "nearest" });
+      // Following in the Diorama, the card has both switches: the last brought up, then the first kept in view.
+      const groups = [...(card?.querySelectorAll(CAMERA_GROUPS) ?? [])];
+      groups.at(-1)?.scrollIntoView({ block: "nearest" });
+      groups[0]?.scrollIntoView({ block: "nearest" });
     };
     requestAnimationFrame(reveal);
   };
