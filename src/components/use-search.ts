@@ -26,6 +26,8 @@ const RUNWAY_FRAMING = 0.9;
 const LIT_MS = 3_600;
 /** How long a switched-to airport waits for a flight to appear in the feed, from its first drawn traffic, and how often it looks. */
 const FLIGHT_WAIT_MS = 20_000;
+/** The most it waits from the ground plan's load, traffic drawn or not. */
+const FLIGHT_WAIT_CEILING_MS = 180_000;
 const FLIGHT_POLL_MS = 500;
 
 type Goal = { to: OrbitView | "home"; from: OrbitView | null; start: number };
@@ -157,13 +159,15 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
     const wanted = new URLSearchParams(window.location.search).get("flight")?.toUpperCase();
     if (!wanted) return;
     // The wait starts once the picture shows traffic: it runs PLAYBACK_DELAY behind the feed (more on a slowed
-    // recording), so timed from the ground plan's load it could lapse before any aircraft was drawn.
-    let end = Infinity;
+    // recording), so timed from the ground plan's load it could lapse before any aircraft was drawn. A feed that
+    // never draws any gives up at the ceiling.
+    const ceiling = Date.now() + FLIGHT_WAIT_CEILING_MS;
+    let end: number | null = null;
     const timer = window.setInterval(() => {
       const entries = entriesRef.current;
-      if (end === Infinity && entries.length > 0) end = Date.now() + FLIGHT_WAIT_MS;
+      if (end === null && entries.length > 0) end = Date.now() + FLIGHT_WAIT_MS;
       const found = entries.find((e) => (e.aircraft.callsign ?? e.aircraft.id.toUpperCase()) === wanted);
-      if (!found && Date.now() < end) return;
+      if (!found && Date.now() < Math.min(end ?? ceiling, ceiling)) return;
       window.clearInterval(timer);
       if (found) {
         onFlightRef.current(found.aircraft.id, false, true);

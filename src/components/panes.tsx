@@ -140,8 +140,6 @@ interface MenuPaneProps extends GraphicsProps {
 /** The menu: the filters and every setting of the page. The view's own steps are here for a reader who does not drag; docked, zoom is on the map. */
 export function MenuPane({ onMap, filters, options, readout, onFilters, alerts, radar, theme, onTheme, quality, onQuality, moved, onZoom, onTurn, onReset }: MenuPaneProps) {
   const { docked, closeOver } = useInSheet();
-  // With the service down the switch shows off: the notice strip alone says why (owner, 2026-12-02), and a press asks again.
-  const radarShown = radar.on && radar.status !== "unavailable";
   return (
     <section aria-label="Menu" className={PANE}>
       <SheetHead title="Menu" sub="Filters and settings" onClose={closeOver} />
@@ -150,13 +148,14 @@ export function MenuPane({ onMap, filters, options, readout, onFilters, alerts, 
         <AlertsMenu alerts={alerts} />
         {onMap && (
           <div data-radar role="group" aria-label="Layers" className="flex flex-col gap-1.5">
-            <button type="button" aria-pressed={radarShown} onClick={radar.toggle} className={`flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] px-3.5 text-left ${radarShown ? "bg-accent text-on-accent" : "bg-well text-ink"}`}>
+            {/* With the service down the switch shows off: the notice strip alone says why (owner, 2026-12-02), and a press asks again. */}
+            <button type="button" aria-pressed={radar.shown} onClick={radar.toggle} className={`flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] px-3.5 text-left ${radar.shown ? "bg-accent text-on-accent" : "bg-well text-ink"}`}>
               <span className="flex min-w-0 flex-col">
                 <span className="text-base font-bold">Radar</span>
                 <span className="text-sm opacity-80">{radar.status === "loading" ? "Loading radar" : radar.age ? `Rain and storms, ${radar.age}` : "Rain and storms on the map"}</span>
               </span>
               <span aria-hidden className="text-sm font-semibold">
-                {radarShown ? "On" : "Off"}
+                {radar.shown ? "On" : "Off"}
               </span>
             </button>
           </div>

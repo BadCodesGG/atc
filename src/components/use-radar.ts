@@ -4,6 +4,8 @@ import { nextRadarRead, parseRadarIndex, RADAR_INDEX_URL, radarAge, type RadarFr
 /** The weather radar layer's switch and the frame it draws. Nothing is asked of RainViewer until the reader turns the layer on. */
 export interface RadarControl {
   on: boolean;
+  /** Whether the switch shows on: on, and not unavailable (the notice strip alone says that). */
+  shown: boolean;
   /** `unavailable` only while there is no frame to show: a late read after one keeps the last. */
   status: "off" | "loading" | "ready" | "unavailable";
   /** The frame to draw; null while off, loading or unavailable. */
@@ -63,5 +65,5 @@ export function useRadar(): RadarControl {
     setFailed(false);
   }, [unavailable]);
 
-  return { on, status: !on ? "off" : frame ? "ready" : unavailable ? "unavailable" : "loading", frame: on ? frame : null, age: on && frame ? radarAge(frame.time, now / 1000) : null, toggle };
+  return { on, shown: on && !unavailable, status: !on ? "off" : frame ? "ready" : unavailable ? "unavailable" : "loading", frame: on ? frame : null, age: on && frame ? radarAge(frame.time, now / 1000) : null, toggle };
 }
