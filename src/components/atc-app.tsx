@@ -1071,10 +1071,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const pendingRef = useRef<(() => void) | null>(null);
   // my-location
   /** Where My location's "Back to" goes: the airport whose Diorama it left, or the followed flight whose camera it set aside. */
-  const [backTo, setBackTo] = useState<{ kind: "airport" | "flight"; label: string; /** The flight's id, and whether its journey was on the map. */ id?: string; onMap?: boolean } | null>(null);
+  const [backTo, setBackTo] = useState<{ kind: "airport"; label: string } | { kind: "flight"; label: string; /** The flight's id, and whether its journey was on the map. */ id: string; onMap: boolean } | null>(null);
   /** "Back to" a flight only while it is the one followed: a journey since ended, or another started, has no way back to it. */
   const stillFollowed = (id: string, onMap: boolean, hex: string | null) => (onMap ? hex === id : hex === null || hex === id);
-  const backToNow = backTo?.kind === "flight" && !stillFollowed(backTo.id!, !!backTo.onMap, journey?.hex ?? null) ? null : backTo;
+  const backToNow = backTo?.kind === "flight" && !stillFollowed(backTo.id, backTo.onMap, journey?.hex ?? null) ? null : backTo;
   /** A flight followed in a Diorama, set aside by My location: where, its follow and the camera mode, for "Back to" it. */
   const parkedFollowRef = useRef<{ airport: string; follow: NonNullable<typeof followRef.current>; mode: CameraMode } | null>(null);
   // /my-location
@@ -1155,16 +1155,17 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // globe
   /**
    * Hands the camera back to the map, where the diorama lets go: the map carries on from the same view.
-   * Camera modes and the replay are the diorama's, so the orbit and the live picture come back first.
+   * Camera modes and the replay are the diorama's, so the orbit and the live picture come back first. `keepFollow`: My location sets a
+   * followed flight aside rather than letting go of it (one-sheet grill, 3).
    */
-  const toMap = () => {
+  const toMap = (keepFollow = false) => {
     const globe = globeRef.current;
     const scene = sceneRef.current;
     if (!globe || !scene) return;
     leaveCamera();
     traffic?.replay.goLive();
     // Asked for only by the reader's zoom out (outToMap), which a followed flight refuses: a journey still here has no follow left to keep, and the reader is leaving the diorama.
-    clearFollow({ kind: "slide" }); // journey
+    if (!keepFollow) clearFollow({ kind: "slide" }); // journey
     setLead("map");
     goalRef.current = null;
     globe.handBack(scene.currentView);
@@ -1211,12 +1212,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         if (followed) {
           parkedFollowRef.current = { airport: airport.code, follow: { ...followed }, mode: rigRef.current.mode };
           setBackTo({ kind: "flight", label: flightLabel(followed.id), id: followed.id, onMap: false });
-          // toMap without letting go: the follow, and a journey with it, are set aside, not ended.
-          leaveCamera();
-          goalRef.current = null;
-          setLead("map");
-          globe.handBack(scene.currentView);
-          refreshRef.current = true;
+          // The follow, and a journey with it, are set aside, not ended.
+          toMap(true);
         } else {
           setBackTo({ kind: "airport", label: airport.code.toUpperCase() });
           toMap();
