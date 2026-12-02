@@ -1,7 +1,7 @@
 import { expression, type LayerSpecification, latest, validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import { THEMES, type ThemeKey } from "../scene/theme";
-import { arcOpacities, buildingHeight, enRouteHaze, enRouteSky, flatSky, HAZE_SHELLS, hazeShells, hazeStrength, HILLSHADE, HILLSHADE_UNDER, hillshadeLayer, horizonM, IMAGERY_NEAR_ZOOM, imageryTileZoom, journeyIconSize, mapBackground, mapStyle, PALETTES, radarLayer, radarSource, RELIEF_CRUISE_ZOOM, RELIEF_LOW_ZOOM, reliefStrength, ripple, SELECTED_SCALE, SELECTION_DIM, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
+import { arcOpacities, buildingHeight, enRouteHaze, enRouteSky, flatSky, HAZE_SHELLS, hazeShells, hazeStrength, HILLSHADE, HILLSHADE_UNDER, hillshadeHighlight, hillshadeLayer, horizonM, IMAGERY_NEAR_ZOOM, imageryTileZoom, journeyIconSize, mapBackground, mapStyle, PALETTES, radarLayer, radarSource, RELIEF_CRUISE_ZOOM, RELIEF_LOW_ZOOM, reliefLevel, reliefStrength, ripple, SELECTED_SCALE, SELECTION_DIM, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
 
 const KEYS = Object.keys(THEMES) as ThemeKey[];
 const paint = (key: ThemeKey, id: string, prop: string) => {
@@ -337,6 +337,47 @@ describe("the en-route view's terrain", () => {
       expect(PALETTES[key].reliefLight, key).toBe("#ffffff");
       expect(PALETTES[key].reliefCruiseLight, key).toBe(PALETTES[key].reliefLight);
       for (const zoom of [10, 13, 13.6, 15.4, 18]) expect(lit(key, zoom), `${key} ${zoom}`).toBe(css(PALETTES[key].reliefLight));
+    }
+  });
+
+  it("lights Dark's slopes brighter still from cruise heights on a look near level (Side, Cockpit), where the far ground is all there is; Chase, Top and 11,000 ft as they were (#28)", () => {
+    const evaluate = (value: unknown, zoom: number) => {
+      const e = expression.createPropertyExpression(value, "hillshade-highlight-color", latest.paint_hillshade["hillshade-highlight-color"] as never);
+      if (e.result !== "success") throw new Error(e.value.map((v) => v.message).join("; "));
+      return JSON.stringify(e.value.evaluate({ zoom }));
+    };
+    const css = (hex: string) => evaluate(hex, 0);
+    for (const key of KEYS) expect(hillshadeHighlight(key, 0), key).toEqual((hillshadeLayer(key) as { paint: Record<string, unknown> }).paint["hillshade-highlight-color"]);
+    // All of it on a level look: the cruise stop is the level light, 11,000 ft (zoom 15 and up) is untouched.
+    expect(evaluate(hillshadeHighlight("dark", 1), 12)).toBe(css(PALETTES.dark.reliefLevelLight));
+    expect(evaluate(hillshadeHighlight("dark", 1), 15.4)).toBe(css(PALETTES.dark.reliefLight));
+    // Whole at FL400, where the map's zoom is 13.3 to 13.7 (the plain ramp is a third of the way to the navy there).
+    for (const zoom of [13.3, 13.7, 14]) expect(evaluate(hillshadeHighlight("dark", 1), zoom), String(zoom)).toBe(css(PALETTES.dark.reliefLevelLight));
+    for (const zoom of [15, 15.2, 15.6, 20]) expect(evaluate(hillshadeHighlight("dark", 0.5), zoom), String(zoom)).toBe(css(PALETTES.dark.reliefLight));
+    expect(evaluate(hillshadeHighlight("dark", 0.5), 12)).not.toBe(evaluate(hillshadeHighlight("dark", 0), 12));
+    expect(evaluate(hillshadeHighlight("dark", 0.5), 12)).not.toBe(evaluate(hillshadeHighlight("dark", 1), 12));
+    const luminance = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    expect(luminance(PALETTES.dark.reliefLevelLight)).toBeGreaterThan(luminance(PALETTES.dark.reliefCruiseLight));
+    // Light and Satellite already light theirs white: nothing to give, so they are as they were on every look.
+    for (const key of ["light", "satellite"] as const) {
+      expect(PALETTES[key].reliefLevelLight, key).toBe(PALETTES[key].reliefCruiseLight);
+      for (const zoom of [10, 13.6, 18]) expect(evaluate(hillshadeHighlight(key, 1), zoom), key).toBe(css(PALETTES[key].reliefLight));
+    }
+  });
+
+  it("takes the level look's share by the camera's tilt as the haze does, none at Chase's 75 or Top's 0, in steps the map is told of only when they change", () => {
+    expect(reliefLevel(0)).toBe(0);
+    expect(reliefLevel(75)).toBe(0);
+    expect(reliefLevel(85)).toBe(1);
+    expect(reliefLevel(90)).toBe(1);
+    expect(reliefLevel(110)).toBe(1);
+    let last = 0;
+    for (let pitch = 75; pitch <= 85; pitch += 0.1) {
+      const level = reliefLevel(pitch);
+      expect(level).toBeGreaterThanOrEqual(last);
+      expect(Math.abs(level - hazeStrength(pitch))).toBeLessThanOrEqual(0.025 + 1e-9);
+      expect(Math.round(level * 20)).toBeCloseTo(level * 20, 9);
+      last = level;
     }
   });
 

@@ -9,13 +9,14 @@
  *   origin and would block the embed.
  * - Everything the browser itself fetches is named: OpenFreeMap (vector tiles, glyphs), the USGS
  *   satellite imagery, RainViewer (the radar index and its tiles, on a host the index names, always a
- *   rainviewer.com subdomain: radar.ts checks it), Planespotters (the photo API, and the photos on
- *   plnspttrs.net) and AWS Terrain Tiles (the en-route view's 3D terrain, in connect-src only: MapLibre's
- *   workers fetch the tiles and decode the bytes themselves, never through an image). The terrain is named
+ *   rainviewer.com subdomain: radar.ts checks it), Planespotters' photos (on plnspttrs.net; the photo
+ *   API is read by our server, /api/photo, since it answers no page of another origin) and AWS Terrain
+ *   Tiles (the en-route view's 3D terrain, in connect-src only: MapLibre's workers fetch the tiles and decode the bytes themselves, never through an image). The terrain is named
  *   by the Terrarium path the style requests, so no other S3 bucket, nor another path in that one, is let in
  *   by a request made to it; a path does not hold after a redirect, though (CSP matches only the host of a
  *   redirected request), so it narrows what the app asks for, not where a redirect from that path may go.
- *   adsb.lol, adsb.fi, adsbdb, the FAA and aviationweather.gov are read by the server.
+ *   adsb.lol, adsb.fi, adsbdb, the FAA, aviationweather.gov and Planespotters' photo API are read by the
+ *   server.
  * - MapLibre runs its tile workers from /maplibre (same origin) and may hand them blobs; its canvas
  *   textures and the aircraft icons are data: and blob: images.
  */
@@ -23,7 +24,6 @@
 const OPENFREEMAP = "https://tiles.openfreemap.org";
 const USGS = "https://basemap.nationalmap.gov";
 const RAINVIEWER = ["https://api.rainviewer.com", "https://*.rainviewer.com"];
-const PLANESPOTTERS_API = "https://api.planespotters.net";
 /** AWS Terrain Tiles' Terrarium tiles (map-style.ts `terrainSource`), fetched by MapLibre's workers only while an en-route 3D camera is on. */
 const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/";
 const PLANESPOTTERS_IMAGES = ["https://*.plnspttrs.net", "https://*.planespotters.net"];
@@ -38,7 +38,7 @@ export function contentSecurityPolicy({ dev = false }: { dev?: boolean } = {}): 
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:", OPENFREEMAP, USGS, ...RAINVIEWER, ...PLANESPOTTERS_IMAGES],
     "font-src": ["'self'", "data:"],
-    "connect-src": ["'self'", OPENFREEMAP, USGS, ...RAINVIEWER, PLANESPOTTERS_API, TERRAIN_TILES],
+    "connect-src": ["'self'", OPENFREEMAP, USGS, ...RAINVIEWER, TERRAIN_TILES],
     "worker-src": ["'self'", "blob:"],
     "frame-ancestors": FRAME_ANCESTORS,
     "base-uri": ["'self'"],

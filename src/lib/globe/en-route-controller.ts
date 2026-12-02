@@ -5,12 +5,12 @@ import type { JourneyFix } from "../journey-follow";
 import type { OrbitView } from "../scene/orbit";
 import type { ThemeKey } from "../scene/theme";
 import { groundView, type Lens, type MapCamera, mapToOrbit, MAX_PITCH, orbitToMap } from "./camera";
-import { bandPadding, blendPadding, EN_ROUTE_MAX_PITCH, type EnRouteCamera, EnRoutePeek, type EnRoutePlacement, enRoutePose, EnRouteRig, enRouteShot, eyeOf, fitDistance, type Insets, is3D, mapCamera, mapMetres, peekPlacement, sightPlacement } from "./en-route";
-import { blendPlacement, FALLBACK_NOTICE, type FallbackCause, FrameWatch, RETURN_TO_MAP_S, shareBlend, ShareEase } from "./en-route-journey";
+import { bandPadding, EN_ROUTE_MAX_PITCH, type EnRouteCamera, EnRoutePeek, type EnRoutePlacement, enRoutePose, EnRouteRig, enRouteShot, eyeOf, fitDistance, type Insets, is3D, mapCamera, mapMetres, peekPlacement } from "./en-route";
+import { enRouteFrame, FALLBACK_NOTICE, type FallbackCause, FrameWatch, RETURN_TO_MAP_S, shareBlend, ShareEase } from "./en-route-journey";
 import type { EnRouteLayer } from "./en-route-layer";
 import type { Rect } from "./journey-frame";
 import { LABEL_LAYERS, STREETS } from "./map-labels";
-import { enRouteHaze, enRouteSky, flatSky, hazeStrength, horizonM, IMAGERY, type ImageryReach, imageryTileZoom, MAPLIBRE_LOD, mapBackground, HILLSHADE, HILLSHADE_UNDER, hillshadeLayer, PALETTES, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
+import { enRouteHaze, enRouteSky, flatSky, hazeStrength, horizonM, IMAGERY, type ImageryReach, imageryTileZoom, MAPLIBRE_LOD, mapBackground, HILLSHADE, HILLSHADE_UNDER, hillshadeHighlight, hillshadeLayer, PALETTES, reliefLevel, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
 
 /**
  * One of MapLibre's Mercator units (the world is 1 across) in metres at the equator: its own Earth's
@@ -83,6 +83,8 @@ export class EnRouteController {
    * map's own centre, which can be kilometres down the line of sight.
    */
   private lastPlaced: EnRoutePlacement | null = null;
+  /** The relief's light the map has now (theme and reliefLevel), so it is told only of a change; null after the style may have changed. */
+  private relief: string | null = null;
 
   constructor(
     private readonly host: EnRouteHost,
@@ -228,20 +230,14 @@ export class EnRouteController {
     const flat: EnRoutePlacement = { center: { latitude: slat, longitude: slon }, elevationM: mapShot.height, distanceM: mapMetres(mapShot.distance), bearingDeg: mapShot.azimuthDeg, pitchDeg: 90 - mapShot.elevationDeg };
     const flatCam = orbitToMap({ azimuthDeg: flat.bearingDeg, elevationDeg: mapShot.elevationDeg, target: [0, 0], height: 0, distance: mapShot.distance }, flat.center, lens);
     this.flatShot = { center: [flatCam.lng, flatCam.lat], zoom: flatCam.zoom, bearing: flatCam.bearing, pitch: flatCam.pitch };
-    const eased = blendPlacement(flat, framed, shareBlend(share));
+    // The 3D framing blended into the flat shot by the share, its centre out along the line of sight about as far as
+    // the eye is over the ground (sightPlacement), so MapLibre sizes its tiles and skirts for the ground it draws, not
+    // for a point kilometres above it; the band's padding eased in by the same share, so the flat shot never steps.
+    const bandInsets = band ? bandPadding({ width: container.clientWidth, height: container.clientHeight }, band) : null;
+    const { eased, placed, padding } = enRouteFrame({ flat, framed, blend: shareBlend(share), aircraft: pose, drawsModel: camera !== "cockpit", groundM: ground, lens, own: this.host.padding(), band: bandInsets });
     this.lastPlaced = eased;
-    // The same eye and look with the map's centre out along the line of sight, about as far as the eye is over the
-    // ground (sightPlacement), so MapLibre sizes its tiles and skirts for the ground it draws, not for a point
-    // kilometres above it. The nearest thing drawn: the aircraft's model (Cockpit draws none) or the ground under the eye.
     const eye = eyeOf(eased);
     const overGround = eye.altitudeM - ground;
-    const [east, north] = toLocal(eye, fix.latitude, fix.longitude);
-    const toModel = Math.hypot(east, north, pose.altitudeM - eye.altitudeM);
-    const nearestM = camera === "cockpit" ? overGround : Math.min(toModel, overGround);
-    const placed = sightPlacement({ ...eased, eye }, { groundM: ground, nearestM, fovDeg: lens.fovDeg });
-    // The band's padding eases in with the 3D camera, so at none of it the map has its own and the flat shot never steps.
-    const own = this.host.padding();
-    const padding = band ? blendPadding(own, bandPadding({ width: container.clientWidth, height: container.clientHeight }, band), shareBlend(share)) : own;
     // In MapLibre's own metres (mapCamera), the ones sightPlacement moved the centre in and the model is drawn to.
     this.host.place({ ...mapCamera(placed, lens), padding });
     // From the Cockpit the aircraft is the one the eye sits in: its model is not drawn, so a peek back never fills the view with it.
@@ -249,6 +245,13 @@ export class EnRouteController {
     // The far ground's haze round the eye, in the theme's horizon colour (a look near level sees the ground to it).
     const theme = this.host.theme();
     this.layer?.setHaze({ eye, aboveM: overGround, colour: enRouteHaze(theme), strength: hazeStrength(placed.pitchDeg), floorHeights: PALETTES[theme].hazeFloorHeights });
+    // A look near level sees only far ground, where Dark's relief reads flattest: its lit slopes brighter there (#28), by the haze's share.
+    const level = reliefLevel(placed.pitchDeg);
+    const relief = `${theme}:${level}`;
+    if (relief !== this.relief && map.getLayer(HILLSHADE)) {
+      map.setPaintProperty(HILLSHADE, "hillshade-highlight-color", hillshadeHighlight(theme, level));
+      this.relief = relief;
+    }
     // Satellite's large-scale imagery reaches as far as the haze is full (imageryTileZoom reads this each tile).
     this.imageryReach.metres = horizonM(overGround);
     this.imageryReach.metresPerUnit = MERCATOR_UNIT_M * Math.cos((eye.latitude * Math.PI) / 180);
@@ -258,6 +261,8 @@ export class EnRouteController {
   /** Brings the map to the En-route view: terrain, the aircraft's layer, the followed flight's flat marks and the camera's clamp to the ground. Waits for the style (the map's load and a theme's new style call it again). */
   apply(): void {
     const { map } = this.host;
+    // The style may be new (a theme switch) or the hillshade added afresh: the next frame sets the relief's light.
+    this.relief = null;
     const on = this.on3D;
     // In a 3D camera the map's own drags are off: a drag peeks round the aircraft (onPeekDown) and never
     // moves the map, so it does not end the journey as a drag on the flat map does. The wheel still does.
