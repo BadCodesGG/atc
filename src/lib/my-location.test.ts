@@ -10,6 +10,7 @@ import {
   isRoughFix,
   MILE_M,
   overhead,
+  privateView,
   RADII_MI,
   stripPosition,
 } from "./my-location";
@@ -100,5 +101,13 @@ describe("privacy: the written address and share link never hold the coordinates
     const out = stripPosition("https://atc.example/share?c=33.641,-84.428", HERE);
     expect(holdsPosition(out, HERE)).toBe(false);
     expect(out).toBe("https://atc.example/share");
+  });
+});
+
+describe("privateView", () => {
+  it("a view near the position is private, one far from it is not, and none is without a position", () => {
+    expect(privateView({ latitude: 33.7, longitude: -84.4 }, HERE)).toBe(true);
+    expect(privateView({ latitude: 40.64, longitude: -73.78 }, HERE)).toBe(false);
+    expect(privateView({ latitude: 33.7, longitude: -84.4 }, null)).toBe(false);
   });
 });

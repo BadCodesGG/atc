@@ -1,4 +1,5 @@
-import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
+import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, Marker, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
+import { type Position, privateView } from "../my-location";
 import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
@@ -947,11 +948,85 @@ export class GlobeMap {
     return this.enRouteBlend > 0 ? this.journeyCamera : this.camera;
   }
 
+  /**
+   * My location: the viewer's position, in memory only (never written anywhere). While it is held, the map draws a
+   * dot with its accuracy ring there, and the address's `#map=` is not written for a view near it (privateView).
+   */
+  private here: (Position & { accuracyM: number }) | null = null;
+  private hereMarker: Marker | null = null;
+  private hereRing: HTMLElement | null = null;
+  private readonly sizeRing = () => {
+    if (!this.here || !this.hereRing) return;
+    const metresPerPx = (40_075_016.686 * Math.cos((this.here.latitude * Math.PI) / 180)) / (512 * 2 ** this.map.getZoom());
+    const px = Math.max(16, Math.min(4000, (2 * this.here.accuracyM) / metresPerPx));
+    this.hereRing.style.width = this.hereRing.style.height = `${px}px`;
+  };
+
+  /** Shows (or, with null, takes away) the viewer's position on the map. */
+  setHere(here: (Position & { accuracyM: number }) | null): void {
+    this.here = here;
+    if (!here) {
+      this.hereMarker?.remove();
+      this.hereMarker = null;
+      this.hereRing = null;
+      this.map.off("zoom", this.sizeRing);
+      return;
+    }
+    if (!this.hereMarker) {
+      const el = document.createElement("div");
+      el.className = "here-dot";
+      el.dataset.hereDot = "";
+      el.setAttribute("aria-hidden", "true");
+      const ring = document.createElement("div");
+      ring.className = "here-ring";
+      const dot = document.createElement("div");
+      dot.className = "here-core";
+      el.append(ring, dot);
+      this.hereRing = ring;
+      this.hereMarker = new Marker({ element: el }).setLngLat([here.longitude, here.latitude]).addTo(this.map);
+      this.map.on("zoom", this.sizeRing);
+    } else this.hereMarker.setLngLat([here.longitude, here.latitude]);
+    this.sizeRing();
+  }
+
+  /** Flies the map to the viewer's position, low enough to read the traffic around it. */
+  flyToHere(): void {
+    if (!this.here) return;
+    this.select(null);
+    this.map.flyTo({ center: [this.here.longitude, this.here.latitude], zoom: FOUND_ZOOM, bearing: 0, pitch: 0, duration: 2000 });
+  }
+
+  /** Whether the viewer's position is on screen. */
+  hereInView(): boolean {
+    return !!this.here && this.map.getBounds().contains([this.here.longitude, this.here.latitude]);
+  }
+
+  /** The aircraft the map's feed holds now, where they are (degrees), for the Overhead list. */
+  aircraftNow(): (TrackedAircraft & Position)[] {
+    return this.traffic.at(this.trafficTime()).map((a) => {
+      const [latitude, longitude] = toGeo(MAP_ORIGIN, a.x, a.y);
+      return { ...a, latitude, longitude };
+    });
+  }
+
+  /** Selects an aircraft on the map by its hex (a row of the Overhead list). */
+  pickAircraft(id: string): void {
+    this.select(id);
+  }
+
+  /** The camera a share link may carry: none for a view near the viewer's position. */
+  get shareableCamera(): MapCamera | null {
+    const cam = this.addressCamera;
+    return privateView({ latitude: cam.lat, longitude: cam.lng }, this.here) ? null : cam;
+  }
+
   /** Writes addressCamera into the address's `#map=`, at most every ADDRESS_MS (a journey moves the map every frame, and the browser throttles an address written faster). */
   private writeAddress(): void {
     if (this.addressTimer) return;
     this.addressTimer = window.setTimeout(() => {
       this.addressTimer = 0;
+      // A view near the viewer's position would put it in the address: the last view written stays instead.
+      if (!this.shareableCamera) return;
       const { hash, pathname, search } = window.location;
       const next = withMapHash(hash, this.addressCamera);
       if (next !== hash) pageAddress().write(`${pathname}${search}${next}`);
@@ -966,6 +1041,7 @@ export class GlobeMap {
   };
 
   dispose(): void {
+    this.setHere(null);
     this.enRoute.dispose();
     window.clearTimeout(this.addressTimer);
     window.removeEventListener("hashchange", this.onHashChange);
