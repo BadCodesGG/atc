@@ -24,7 +24,7 @@ const PLACE_ELEVATION = 55;
 const RUNWAY_FRAMING = 0.9;
 /** How long a picked place's ring glows, ms; its name stays until the view is moved. */
 const LIT_MS = 3_600;
-/** How long a switched-to airport waits for a flight to appear in the feed, and how often it looks. */
+/** How long a switched-to airport waits for a flight to appear in the feed, from its first drawn traffic, and how often it looks. */
 const FLIGHT_WAIT_MS = 20_000;
 const FLIGHT_POLL_MS = 500;
 
@@ -156,9 +156,13 @@ export function useSearch({ map, entriesRef, sceneRef, labelsRef, goalRef, viewR
     if (!map) return;
     const wanted = new URLSearchParams(window.location.search).get("flight")?.toUpperCase();
     if (!wanted) return;
-    const end = Date.now() + FLIGHT_WAIT_MS;
+    // The wait starts once the picture shows traffic: it runs PLAYBACK_DELAY behind the feed (more on a slowed
+    // recording), so timed from the ground plan's load it could lapse before any aircraft was drawn.
+    let end = Infinity;
     const timer = window.setInterval(() => {
-      const found = entriesRef.current.find((e) => (e.aircraft.callsign ?? e.aircraft.id.toUpperCase()) === wanted);
+      const entries = entriesRef.current;
+      if (end === Infinity && entries.length > 0) end = Date.now() + FLIGHT_WAIT_MS;
+      const found = entries.find((e) => (e.aircraft.callsign ?? e.aircraft.id.toUpperCase()) === wanted);
       if (!found && Date.now() < end) return;
       window.clearInterval(timer);
       if (found) {
