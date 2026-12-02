@@ -1,5 +1,5 @@
 import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, Marker, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
-import { circleBounds, type Position, RADII_MI } from "../my-location";
+import { circleBounds, type Position, RADII_MI, writableView } from "../my-location";
 import { AIRPORTS, type Airport } from "../airports";
 import { type Read, recordFeedAnswer, recordFeedFailure, startFeed, summariseReads } from "../feed-health";
 import { filtersActive, type Filters, Ghosts, GHOST_MS, matches, NO_FILTERS, type Subject } from "../filters";
@@ -961,6 +961,8 @@ export class GlobeMap {
   private hereMarker: Marker | null = null;
   private hereParts: { ring: HTMLElement; circle: HTMLElement; root: HTMLElement } | null = null;
   private frozen = false;
+  /** The last position shown, kept in memory after the dot goes: no view over it is ever written to the address. */
+  private lastHere: Position | null = null;
   /** A followed flight's camera, set aside while the reader looks at their own area (one-sheet grill, 3). */
   private parkedDriver: ((now: number) => void) | null = null;
   private readonly sizeHere = () => {
@@ -974,6 +976,7 @@ export class GlobeMap {
   /** Shows (or, with null, takes away) the reader's position on the map, with Overhead's circle around it. */
   setHere(here: (Position & { accuracyM: number }) | null, radiusM = 0, look: "fix" | "rough" | "lost" = "fix"): void {
     this.here = here;
+    if (here) this.lastHere = { latitude: here.latitude, longitude: here.longitude };
     this.hereRadiusM = radiusM;
     if (!here) {
       if (!this.hereMarker) return;
@@ -1087,10 +1090,13 @@ export class GlobeMap {
     if (this.addressTimer || this.frozen) return;
     this.addressTimer = window.setTimeout(() => {
       this.addressTimer = 0;
-      // Frozen while the write waited (the My location tap): the place before it stays.
+      // Frozen while the write waited (the My location tap): the place before it stays. Nor is a view over the
+      // reader's area ever written, frozen or not (a Follow or a pick lifts the freeze before the map has left it).
       if (this.frozen) return;
+      const cam = this.addressCamera;
+      if (!writableView({ latitude: cam.lat, longitude: cam.lng }, this.lastHere)) return;
       const { hash, pathname, search } = window.location;
-      const next = withMapHash(hash, this.addressCamera);
+      const next = withMapHash(hash, cam);
       if (next !== hash) pageAddress().write(`${pathname}${search}${next}`);
     }, ADDRESS_MS);
   }
