@@ -56,7 +56,8 @@ const EN_ROUTE_LABELS: Record<EnRouteCamera, string> = { map: "Map", chase: "Cha
  */
 function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; cameras: readonly EnRouteCamera[]; onChange: (camera: EnRouteCamera) => void }) {
   return (
-    <div role="group" aria-label="En-route camera" className="grid auto-cols-auto grid-flow-col rounded-full bg-well">
+    // The scroll margin: brought into view by the Cameras button, it stands clear of the body's fade and of a line above it that grows.
+    <div role="group" aria-label="En-route camera" className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
       {cameras.map((key) => (
         <button
           key={key}
@@ -127,7 +128,8 @@ export interface CameraProps {
 /** Where the Diorama's camera looks from: the orbit, the tower, a drone over the flight or its approach. */
 export function CameraSwitch({ camera, available, onChange }: CameraProps) {
   return (
-    <div role="group" aria-label="Camera" className="grid auto-cols-auto grid-flow-col rounded-full bg-well">
+    // The scroll margin: brought into view by the Cameras button, it stands clear of the body's fade and of a line above it that grows.
+    <div role="group" aria-label="Camera" className="grid scroll-mb-8 auto-cols-auto grid-flow-col rounded-full bg-well">
       {CAMERA_OPTIONS.map(({ key, label, unavailable }) => {
         const off = !available.includes(key);
         return (

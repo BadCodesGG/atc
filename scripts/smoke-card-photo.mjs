@@ -84,17 +84,24 @@ async function pick(page) {
   return card;
 }
 
-/** Every button's and link's box in the card, outside the photo, in order (by position only: a row's text changes as its flight moves). */
+/**
+ * Every button's and link's box in the card, outside the photo, in order (by position only: a row's text changes as
+ * its flight moves), down to the card's live line: the route, or a journey's panel, which on the fixture's stubbed
+ * flight trade places every few seconds (20 px apart) whatever the photo does. The photo is above that line, so a
+ * photo that moved anything would move the controls counted here (the title row's, the En-route switch).
+ */
 const controlsOf = (card) =>
-  card.evaluate((el) =>
-    [...el.querySelectorAll("button, [role='radio'], a")]
-      .filter((b) => !b.closest("[data-photo]") && b.getClientRects().length)
+  card.evaluate((el) => {
+    const live = el.querySelector("[data-sheet-content] > [data-route], [data-sheet-content] > [data-journey]");
+    const listed = (b) => live !== null && (live.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    return [...el.querySelectorAll("button, [role='radio'], a")]
+      .filter((b) => !b.closest("[data-photo]") && !listed(b) && b.getClientRects().length)
       .map((b, i) => {
         const r = b.getBoundingClientRect();
         return `${i}@${Math.round(r.x)},${Math.round(r.y)}`;
       })
-      .join(" "),
-  );
+      .join(" ");
+  });
 
 /** The photo shows late without moving a control, credited and linked as given, on top of the type's bold line. */
 async function photoChecks(page, card, label, asked) {
@@ -185,8 +192,9 @@ export async function cardPhotoChecks({ browser, base, check: report }) {
     if ((await heightOf(page)) !== null) {
       await sheetTo(page, "tucked");
       await followed.getByRole("button", { name: "Cameras" }).click().catch(() => {});
+      // Read as the button leaves it: the card's live lines (the journey's, its notes) may grow after.
       await atRest(page);
-      await sleep(300);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     }
     const body = await followed.locator("[data-sheet-body]").boundingBox().catch(() => null);
     const groups = await followed.locator(`${CAMERAS}, [role='group'][aria-label='En-route camera']`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
