@@ -9,6 +9,7 @@ import { bandPadding, blendPadding, EN_ROUTE_MAX_PITCH, type EnRouteCamera, EnRo
 import { blendPlacement, FALLBACK_NOTICE, type FallbackCause, FrameWatch, RETURN_TO_MAP_S, shareBlend, ShareEase } from "./en-route-journey";
 import type { EnRouteLayer } from "./en-route-layer";
 import type { Rect } from "./journey-frame";
+import { LABEL_LAYERS, STREETS } from "./map-labels";
 import { enRouteHaze, enRouteSky, flatSky, hazeStrength, horizonM, IMAGERY, type ImageryReach, imageryTileZoom, MAPLIBRE_LOD, mapBackground, HILLSHADE, HILLSHADE_UNDER, hillshadeLayer, PALETTES, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
 
 /**
@@ -327,8 +328,10 @@ export class EnRouteController {
         map.triggerRepaint();
       }
     }
-    // The model stands in for the flat marker and its ring.
-    for (const id of ["journey-aircraft", "journey-beacon"]) map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
+    // The model stands in for the flat marker and its ring. The names that come in as the map is zoomed in
+    // (LABEL_LAYERS) and the streets under them go too: laid on the ground of a tilted view they crowd it, and a
+    // callsign would stand far under its aircraft.
+    for (const id of ["journey-aircraft", "journey-beacon", STREETS, ...LABEL_LAYERS]) map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
   }
 
   /** The aircraft's colours for the theme: light metal, painted in the selection colour. */

@@ -46,6 +46,13 @@ describe("selectedPath", () => {
 });
 
 describe("selectionFeatures", () => {
+  it("(c) labels the aircraft, on the side it is told, and no line of its path", () => {
+    const label = { label: "DAL1", detail: "Airbus A321 · FL350" };
+    const { features } = selectionFeatures(selectedPath([[-85, 36]], [-86, 37], route), [-86, 37], 321, 35_000, false, { ...label, side: "left" });
+    expect(features.at(-1)!.properties).toMatchObject({ part: "aircraft", ...label, side: "left" });
+    for (const f of features.slice(0, -1)) expect(f.properties).not.toHaveProperty("label");
+  });
+
   it("makes a line of each part with something to draw, and the aircraft a point turned to its heading", () => {
     const path = selectedPath([[-85, 36]], [-86, 37], route);
     const { features } = selectionFeatures(path, [-86, 37], 321, 30_000);
