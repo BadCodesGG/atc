@@ -764,16 +764,16 @@ try {
     check("30x replays from the start of the sequence", (await clock.innerText()) !== live);
     check("replaying, the LIVE dot is grey", (await page.locator("[data-time-bar] [data-live]").getAttribute("data-live")) === "replay");
     const scrubber = page.locator("main input[type='range']");
-    // The docked Sheet's foot is 400 px, as the canvas draws it: LIVE, the speeds, the scrubber, the clock and Share
-    // on one row, the scrubber taking what the others leave. Its rule: that one row, and a track of at least 80 px
-    // (wider than a 390 px phone's, which smoke-phone holds to 60).
+    // The docked Sheet's foot is 400 px wide, on two rows (owner, 2026-12-02): LIVE, the speeds, the clock and Share
+    // on one, the scrubber alone on the other, so it has the full 200 px at least. A phone's foot keeps one row
+    // (smoke-phone and the phone section below hold it to 60).
     const foot = await page.evaluate(() => {
       const box = (el) => el?.getBoundingClientRect();
       const range = box(document.querySelector("[data-sheet-foot] input[type='range']"));
       const live = box(document.querySelector("[data-sheet-foot] [data-live]")?.closest("button"));
-      return { width: range?.width ?? 0, row: !!range && !!live && Math.abs(range.top + range.height / 2 - (live.top + live.height / 2)) < 4 };
+      return { width: range?.width ?? 0, ownRow: !!range && !!live && range.top >= live.bottom - 1 };
     });
-    check("1440x900: the docked foot's scrubber has its row and at least 80 px", foot.row && foot.width >= 80, JSON.stringify(foot));
+    check("1440x900: the docked foot's scrubber has a row of its own under LIVE and at least 200 px", foot.ownRow && foot.width >= 200, JSON.stringify(foot));
     const toLive = async () => {
       await page.getByRole("button", { name: "LIVE", exact: true }).click();
       await page.waitForFunction((t) => document.querySelector("[data-time-bar] > time")?.innerText === t, live, { timeout: 8_000 }).catch(() => {});
@@ -951,16 +951,21 @@ try {
     await toggle.click();
     check("off again, the credit goes", (await toggle.getAttribute("aria-pressed")) === "false" && (await credit.count()) === 0);
 
-    // An index that is down leaves the toggle on and says so, without an error in the console.
+    // An index that is down says so, without an error in the console.
     mode = "down";
     const problems = [];
     page.on("pageerror", (e) => problems.push(String(e)));
     await toggle.click();
-    // The menu's switch says so under its name.
-    await page.getByText("Radar unavailable right now").waitFor({ timeout: 15_000 }).catch(() => {});
-    // Said twice, each once: under the menu's switch, and in the notice strip under the top bar.
+    await page.locator("[data-top-chrome] [role='status']").getByText("Radar unavailable right now").waitFor({ timeout: 15_000 }).catch(() => {});
+    // Said once, in the notice strip under the top bar; the menu's switch shows off and says nothing of it (owner, 2026-12-02).
     const said = async (selector) => page.locator(selector).getByText("Radar unavailable right now").count();
-    check("with the radar service down it says so and the page carries on", (await said("[data-radar]")) === 1 && (await said("[data-top-chrome] [role='status']")) === 1 && problems.length === 0, `menu ${await said("[data-radar]")}, strip ${await said("[data-top-chrome] [role='status']")}, ${problems.length} errors`);
+    const shown = await toggle.getAttribute("aria-pressed");
+    check("with the radar service down only the notice strip says so, the switch shows off, and the page carries on", (await said("[data-radar]")) === 0 && (await said("[data-top-chrome] [role='status']")) === 1 && shown === "false" && problems.length === 0, `menu ${await said("[data-radar]")}, strip ${await said("[data-top-chrome] [role='status']")}, pressed ${shown}, ${problems.length} errors`);
+    // The switch shows off, so a press asks the service again rather than turning the layer off: back up, it is on.
+    mode = "ok";
+    await toggle.click();
+    await page.waitForFunction(() => document.querySelector("[data-radar] button")?.getAttribute("aria-pressed") === "true", null, { timeout: 15_000 }).catch(() => {});
+    check("pressed while the service was down, the switch asks again and turns on once it answers", (await toggle.getAttribute("aria-pressed")) === "true" && (await said("[data-top-chrome] [role='status']")) === 0);
     await page.close();
   }
 
