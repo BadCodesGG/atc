@@ -69,7 +69,7 @@ describe("Overhead states", () => {
   it("denied says how to allow it, and offers search instead", () => {
     expect(overheadHeading({ kind: "denied" }, 0, 10, NOW)).toEqual({ title: "Location is off", sub: "This site may not read it" });
     const html = render({ kind: "denied" });
-    expect(html).toContain("tap or click the icon at the left of the address bar (often a lock) and turn on Location for this site");
+    expect(html).toContain("turn on Location for this site from the lock icon in the address bar");
     expect(html).toContain("site settings");
     expect(html).toContain("Search instead");
   });

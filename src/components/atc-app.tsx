@@ -958,12 +958,12 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   }, []);
 
   // share
-  /** A link to the view as it is: the map's position when the map leads, else the airport with the selected flight and camera. */
   /** The flight a share link names, by its hex and the name the link carries: the map's selection where the map leads, else the Diorama's card. */
   const sharedFlight = (): { id: string; name: string } | null => {
     if (onMap) return mapFlight ? { id: mapFlight.id, name: mapFlight.callsign ?? mapFlight.id.toUpperCase() } : null;
     return chrome.card?.callsign ? { id: chrome.card.id, name: chrome.card.callsign } : null;
   };
+  /** A link to the view as it is: the map's position when the map leads, else the airport with the selected flight and camera. */
   const shareThisView = () => {
     const globe = globeRef.current;
     const flight = sharedFlight()?.name ?? null;
