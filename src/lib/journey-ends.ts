@@ -147,6 +147,11 @@ export class JourneyEnds {
     return { climbOut, approach, onApproach, cites };
   }
 
+  /** The runway end the flight is likely landing on ("18C"), as plan() last picked it (published approach or not); null before, or with none. */
+  runway(): string | null {
+    return this.destination?.data ? this.arrival?.runway || null : null;
+  }
+
   dispose(): void {
     this.stopped = true;
     this.stopWind?.();

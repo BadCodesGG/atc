@@ -3,7 +3,8 @@
 ## Status
 
 Accepted, 2026-11-25 (ticket #21, spec #16); the other cameras, the drag and the keys added by ticket #22; the
-Handover at both ends, the fallback to Map and the small screens by ticket #23.
+Handover at both ends, the fallback to Map and the small screens by ticket #23; the way left drawn in the air
+in every 3D camera by the owner's decision of 2026-12-02.
 
 ## Context
 
@@ -48,9 +49,13 @@ it, with no second canvas.
   the aircraft off the top of the screen and then behind the eye from about 1.0 to 4.3 s after the click
   (1440x900; 3.4 s at 375x812). With the shrink nothing at 1440x900; at 375x812, over two runs each, Chase
   none or 0.17 s up to 177 px above the top, Side 0.33 to 0.39 s up to about 230 px past the right edge, Top
-  none or 0.08 s by 20 px, all while the share is under 1, likely from `blendPlacement` (it mixes the
-  centre by the share and the distance in log, the same mismatch), which was left as it is. The settled
-  framing is unchanged.
+  none or 0.08 s by 20 px, all while the share is under 1. That was `blendPlacement`, the same mismatch: it
+  moved the point looked at by the share while the distance closed in log (#28). It now moves it as the
+  distance closes (what is left of its way is what is left of the distance's), so the aircraft's offset from
+  it, over the distance, only shrinks. Measured per drawn frame on hardware GL from Map at 375x812 (Side at
+  FL390 0.36 to 0.43 s off screen, up to 506 px; Chase at FL510 0.28 s, 455 px; 320x700 Side at FL510
+  0.39 s) and now in no frame; `enRouteFrame` is the frame steer places, tested through the whole ease with
+  MapLibre's maths at both phone sizes from 1,000 to 51,000 ft. The settled framing is unchanged.
 - **Loaded only for a 3D camera.** The layer's module (and the model builder with it) is imported on the
   first 3D pick; the terrain source and the terrain are added then and removed on Map, so the flat map
   loads neither. A theme switch carries the terrain in the new style and adds the layer back after it.
@@ -81,6 +86,18 @@ it, with no second canvas.
   against 9.2; at FL510, where the blue is whole, Chase 8.4, Top 16.2), the ground's mean luminance rising
   from about 23 to 25 to 31 of 255: still night. Side stays under 4: it looks across at the far ground, low
   and in the haze. A brighter blue (#87b8ff) gave Side only 3.6 while Top at FL510 began to read as day.
+  So a look near level takes its own light (#28): `reliefLevelLight` (Dark's #87b8ff; Light and Satellite
+  white, unchanged) in place of the cruise light by `hazeStrength`'s share of the camera's tilt
+  (`reliefLevel`, in steps of 1/20 so the map is told only of a change), held to zoom 14 so FL400 has it
+  whole; Chase and Top never take it and 11,000 ft (zoom 15 up) is as it was. The haze was not the lever:
+  with its start moved out to 8, 12 and 20 eye heights Side's crop read 3.2 to 3.3 against 2.8, flat past
+  12, while the far ground left in view is coarse, gently rolling terrain at a grazing look; floored terrain
+  tiles (zoom 9) gave it nothing either. Measured on hardware GL at 1440x900, FL400, track 020, over the
+  ground band 720 to 840 px down (whose before numbers, Chase 7.1, Cockpit 4.5, Side 2.8, Top 11.7 to 13.1,
+  are closest to the issue's): Side 2.8 to 4.2, Cockpit 4.5 to 7.6, Chase 7.1 to 7.4 against 7.2, Top 11.7
+  to 13.1 against 12.5, the ground's mean luminance 24 to 26 of 255 in Side and 25 to 28 in Cockpit.
+  `scripts/measure-relief.mjs` takes this measurement again against a running server (on an RTX 4070 Ti,
+  D3D11: Chase 8.5, Cockpit 7.4, Side 4.2, Top 13.6, the mean 26 to 29).
 - **On a phone or tablet the aircraft is framed in the free band** below the Journey card (ticket #23's
   review: the card covered it). Below xl the map's padding in a 3D camera is the band's
   (`bandPadding`, from `freeBand`, the band the flat shot keeps the aircraft in), eased in from the map's
@@ -214,6 +231,27 @@ it, with no second canvas.
   seconds, as the smokes' software GL does in Top over terrain) is finished by a timer, which puts the camera
   on the journey's flat shot as it takes the terrain off, so Map is back in under 2 s of wall-clock time
   whatever the frame rate. The arrival ease has no timer: it follows the flight.
+- **The way left is drawn in the air in a 3D camera, by a layer of its own under the aircraft's** (owner's decision,
+  2026-12-02: the predicted line in every 3D camera; `WayAloftLayer`, `src/lib/globe/way-aloft-layer.ts`). On Map the
+  map's own line layers draw the way left on the ground, as before. Draped on the terrain in a 3D camera, widened,
+  they read in Chase but Side, looking level from abeam at wing height, has no ground kilometres under the aircraft
+  in its view, and MapLibre 6's line layers have no height. So in a 3D camera the way left is a second custom layer
+  with the aircraft's pattern (raw WebGL2, placed in doubles from the aircraft, depth test and write on): the estimate
+  dashed at the aircraft's height, then down a 3 degree path to the approach's first height, the published
+  climb-out and approach solid at their own heights (`wayAloft`, `src/lib/journey-aloft.ts`, on the same ground track
+  as Map's lines, so the Landing line's miles are the line's), in Map's colours, and the map's ground lines for it are
+  hidden meanwhile. A screen-space ribbon a few pixels wide, its halo in the fragment shader, all parts in one draw
+  call; its width is in CSS pixels times the map's pixel ratio, which the graphics tier caps. The way is cut into
+  pieces (50 m at the aircraft, growing to 2 km), a few hundred points, and each frame the camera has moved the CPU projects them to count
+  the pixels along the line on screen, refilling one small buffer, so the dashes are one length on screen near and
+  far whichever way the line runs (Cockpit sees it head on); the shader interpolates that count straight across the
+  screen (its value times w, over w). Counting in metres instead, or their log, packed the dashes into dots where the
+  line runs away from the eye. It is added under the aircraft's layer, which must stay topmost (the haze clears the
+  stencil), and it writes depth so the haze counts its shells against the line rather than the sky behind it (else a
+  line at eye level, as Side sees it, would take the haze of the whole horizon behind it). A destination that is not
+  built has no known height: its line ends at sea level, under the terrain near the field. The layer failing to load
+  or draw only puts the ground lines back (`WayAloftControl`, `src/lib/globe/way-aloft.ts`, which loads it on the
+  first 3D frame); unlike the aircraft's, it does not fall back to Map.
 - **It falls back to Map** with a short notice on the Journey card when its WebGL fails (the layer's module
   not loading, the layer or the terrain throwing as they are added or drawn, a lost context) or the frame rate
   stays under 20 a second for 3 seconds (`FrameWatch`, which forgives a shorter stutter or one long stall, and
@@ -241,8 +279,8 @@ The Diorama stays as it is: a separate overlay canvas on the same camera, crossf
   point from 1,000 to 51,000 ft through MapLibre's own camera, and in front of the eye and in the frame all
   through the rig's ease from the flat shot), `src/lib/globe/en-route-journey.test.ts` (the share at both ends,
   its ease, the blend, the camera held in the origin's Diorama, Approach else Orbit, the fallback rule and
-  its notice), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
-  sky unchanged, the relief's strength and Dark's light by zoom, the haze's start in eye heights); smoke: `scripts/smoke-en-route-chase.mjs`, `scripts/smoke-en-route-cameras.mjs` and
+  its notice), `src/lib/journey-aloft.test.ts`, `src/lib/globe/way-aloft-layer.test.ts` and `src/lib/globe/way-aloft.test.ts` (the way left's heights, its ribbon, pieces, dashes counted on screen and colours; the layer in place of the ground lines in a 3D camera, and the ground lines back on Map or when it fails), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
+  sky unchanged, the relief's strength and Dark's light by zoom and by a level look, the haze's start in eye heights); smoke: `scripts/smoke-en-route-chase.mjs`, `scripts/smoke-en-route-cameras.mjs` and
   `scripts/smoke-en-route-journey.mjs` (gate to gate in Chase, phone and tablet, the aircraft in the band
   below the card, the switch on one row, hillshade and sky in 3D only, the same band and the wide Chase
   framing at FL390 on track 020, the fallback).

@@ -20,26 +20,36 @@ const END_LINE = "rounded-[14px] bg-well px-3 py-2 text-[13px] leading-[1.45] te
 
 /**
  * A journey's progress, in the route line's place: the two codes with the way between them, the flown
- * part solid up to the aircraft, and the distance flown and left under it.
+ * part solid up to the aircraft, and the distance flown and left under it; with a Landing line, that line under
+ * them, which says the distance left in the straight figure's place. On the Journey card and on the flight card a
+ * followed flight has in a Diorama alike, so neither is left with no distance to go.
  */
-function JourneyPanel({ journey }: { journey: JourneyViewData }) {
+export function JourneyPanel({ journey }: { journey: JourneyViewData }) {
   const share = journey.share === null ? null : `${(Math.max(0, Math.min(1, journey.share)) * 100).toFixed(1)}%`;
   return (
-    <div data-journey className="flex flex-col gap-1">
-      <p className="flex min-w-0 items-center gap-2.5 text-base font-semibold tabular-nums">
-        <span className={journey.from ? undefined : "text-muted"}>{journey.from ?? "?"}</span>
-        <span aria-hidden className="relative h-[3px] min-w-0 flex-1 rounded-full bg-hairline">
-          {share && <span className="absolute inset-y-0 left-0 rounded-full bg-ink" style={{ width: share }} />}
-          {share && <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink shadow-[0_0_0_2.5px_var(--color-surface)]" style={{ left: share }} />}
-        </span>
-        <span className="sr-only">to</span>
-        <span className={journey.to ? undefined : "text-muted"}>{journey.to ?? "?"}</span>
-      </p>
-      <p className="flex justify-between gap-3 text-xs text-muted tabular-nums">
-        <span>{journey.flown} flown</span>
-        {journey.toGo && <span>{journey.toGo} to go</span>}
-      </p>
-    </div>
+    <>
+      <div data-journey className="flex flex-col gap-1">
+        <p className="flex min-w-0 items-center gap-2.5 text-base font-semibold tabular-nums">
+          <span className={journey.from ? undefined : "text-muted"}>{journey.from ?? "?"}</span>
+          <span aria-hidden className="relative h-[3px] min-w-0 flex-1 rounded-full bg-hairline">
+            {share && <span className="absolute inset-y-0 left-0 rounded-full bg-ink" style={{ width: share }} />}
+            {share && <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink shadow-[0_0_0_2.5px_var(--color-surface)]" style={{ left: share }} />}
+          </span>
+          <span className="sr-only">to</span>
+          <span className={journey.to ? undefined : "text-muted"}>{journey.to ?? "?"}</span>
+        </p>
+        <p className="flex justify-between gap-3 text-xs text-muted tabular-nums">
+          <span>{journey.flown} flown</span>
+          {journey.toGo && <span>{journey.toGo} to go</span>}
+        </p>
+      </div>
+      {/* Where it is landing, and how long and how far it has along the line drawn ahead of it. */}
+      {journey.landing && (
+        <p data-landing className="text-[13px] leading-[1.45]">
+          {journey.landing}
+        </p>
+      )}
+    </>
   );
 }
 

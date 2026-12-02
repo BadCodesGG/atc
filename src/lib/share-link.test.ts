@@ -4,7 +4,7 @@ import { formatMapHash, mapHashOf, parseMapHash, readShareView, shareLink, type 
 
 const BASE = "http://atc.test/";
 
-const view = (extra: Partial<ShareView> = {}): ShareView => ({ airport: "atl", theme: "light", flight: null, camera: "orbit", filters: NO_FILTERS, map: null, ...extra });
+const view = (extra: Partial<ShareView> = {}): ShareView => ({ airport: "atl", theme: "light", flight: null, camera: "orbit", filters: NO_FILTERS, map: null, follow: null, ...extra });
 
 describe("parseMapHash", () => {
   it("reads the map's view out of the hash MapLibre writes, with or without bearing and pitch", () => {

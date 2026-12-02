@@ -1,3 +1,7 @@
+import { figure } from "./airports-in-view";
+import { KNOTS } from "./geo";
+import { metres } from "./journey-procedure";
+import { MILE_M } from "./my-location";
 import type { JourneyArrival } from "./journey-follow";
 import type { FlightCard } from "./traffic-view";
 
@@ -35,4 +39,75 @@ export function selectedOf<T extends { aircraft: { id: string } }>({
 export function arrivedCard(card: FlightCard, { place }: JourneyArrival): FlightCard {
   const where = place ? `At ${place.kind} ${place.ref}` : "Parked";
   return { ...card, state: "parked", headline: where, tag: where, speed: "0 kt", gate: place && { ...place, left: false } };
+}
+
+/** Metres along each [longitude, latitude] line, added up: the way left the map draws ahead of a flight, in its parts. */
+export function lineMetres(...lines: readonly (readonly (readonly number[])[])[]): number {
+  let total = 0;
+  for (const line of lines) for (let i = 1; i < line.length; i++) total += metres(line[i - 1], line[i]);
+  return total;
+}
+
+/** Nearer than this, statute miles, the flight is landing soon: a distance and a time would only count down. */
+const SOON_MI = 3;
+/** A ground speed at or under this, knots, says nothing of when it lands (a taxi, or a bad report), as the ETA has it (journeyProgress). */
+const SLOW_KT = 50;
+
+/** "14 min" under an hour, "1 hr 55 min" (to the nearest 5 minutes) from an hour up; never under a minute. */
+function duration(minutes: number): string {
+  if (minutes < 59.5) return `${Math.max(1, Math.round(minutes))} min`;
+  const rounded = Math.round(minutes / 5) * 5;
+  const hours = Math.floor(rounded / 60);
+  const rest = rounded % 60;
+  return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
+}
+
+/** What the Landing line is worked out from. */
+export interface LandingFacts {
+  /** The destination as the card names it: its code, else its city; null with none known. */
+  destination: string | null;
+  /** The runway end it is likely landing on ("18C"); null with none known. */
+  runway: string | null;
+  /** Metres left along the line the map draws: the climb-out still ahead, the estimate and the approach. */
+  remainingM: number;
+  groundSpeedKt: number | null;
+  onGround: boolean;
+}
+
+/** Seconds to fly `remainingM` at the ground speed now; null with none, or one too slow to say anything (SLOW_KT). */
+function landingSeconds({ remainingM, groundSpeedKt }: Pick<LandingFacts, "remainingM" | "groundSpeedKt">): number | null {
+  return groundSpeedKt !== null && groundSpeedKt > SLOW_KT ? remainingM / (groundSpeedKt * KNOTS) : null;
+}
+
+/**
+ * The Journey card's Landing line: where the followed flight is landing, the runway it is likely landing on, about
+ * how long and how far it has to go along the line the map draws ahead of it ("Landing CLT, likely runway 18C,
+ * about 14 min, 120 mi to go"). Near the field it is "Landing soon at CLT". No runway known leaves the runway out;
+ * no ground speed, or one too slow to mean anything, leaves the time out; no destination, or the flight on the
+ * ground, is no line at all.
+ */
+export function landingLine(facts: LandingFacts): string | null {
+  const { destination, runway, remainingM, onGround } = facts;
+  if (!destination || onGround) return null;
+  const onRunway = runway ? `likely runway ${runway}` : null;
+  const miles = remainingM / MILE_M;
+  if (miles < SOON_MI) return [`Landing soon at ${destination}`, onRunway].filter(Boolean).join(", ");
+  const seconds = landingSeconds(facts);
+  const time = seconds === null ? null : `about ${duration(seconds / 60)}`;
+  return [`Landing ${destination}`, onRunway, time, `${figure(Math.round(miles))} mi to go`].filter(Boolean).join(", ");
+}
+
+/** The Landing line and the arrival it gives (ms, the feed's clock), on one estimate: the card's ETA clock is the line's time on from now. */
+export interface Landing {
+  line: string;
+  /** Null where the line gives no time. */
+  arrivalMs: number | null;
+}
+
+/** The Landing line (landingLine) at `nowMs`, and the arrival on the same estimate; null where there is no line. */
+export function landing(facts: LandingFacts & { nowMs: number }): Landing | null {
+  const line = landingLine(facts);
+  if (!line) return null;
+  const seconds = landingSeconds(facts);
+  return { line, arrivalMs: seconds === null ? null : facts.nowMs + seconds * 1000 };
 }

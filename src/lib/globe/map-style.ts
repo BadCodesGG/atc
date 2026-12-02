@@ -66,6 +66,12 @@ export interface MapPalette {
   reliefLight: string;
   /** The slopes facing the light from cruise heights (zoom RELIEF_CRUISE_ZOOM and down), blended from reliefLight between: Dark's lifts its relief out of the night there. */
   reliefCruiseLight: string;
+  /**
+   * The slopes facing the light from cruise heights on a look near level (Side, Cockpit; by hazeStrength's share,
+   * reliefLevel), in place of reliefCruiseLight: such a look sees only far ground, at a grazing angle, where the
+   * relief reads flattest (#28). Chase and Top keep reliefCruiseLight, so their night is as it was.
+   */
+  reliefLevelLight: string;
   /** How strongly it shades (MapLibre's hillshade exaggeration, 0 to 1) from 11,000 ft and lower (the map's zoom RELIEF_LOW_ZOOM and up). */
   reliefStrength: number;
   /** How strongly it shades from cruise heights (zoom RELIEF_CRUISE_ZOOM and down), where the relief faded at reliefStrength. */
@@ -117,6 +123,7 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#7a7468",
     reliefLight: "#ffffff",
     reliefCruiseLight: "#ffffff",
+    reliefLevelLight: "#ffffff",
     reliefStrength: 0.35,
     reliefCruiseStrength: 0.65,
     hazeFloorHeights: 4.8,
@@ -156,6 +163,8 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#000000",
     reliefLight: "#2a4468",
     reliefCruiseLight: "#6a94d0",
+    // Brighter on a level look only: from Top at FL510 this blue read as day, but Top never takes it.
+    reliefLevelLight: "#87b8ff",
     reliefStrength: 0.7,
     reliefCruiseStrength: 1,
     hazeFloorHeights: 4.8,
@@ -194,6 +203,7 @@ export const PALETTES: Record<ThemeKey, MapPalette> = {
     reliefShadow: "#000000",
     reliefLight: "#ffffff",
     reliefCruiseLight: "#ffffff",
+    reliefLevelLight: "#ffffff",
     reliefStrength: 0.15,
     reliefCruiseStrength: 0.15,
     hazeFloorHeights: 0,
@@ -206,6 +216,19 @@ const JOURNEY_ICON: [number, number][] = [
   [10, 1.15],
   [13, 1.5],
 ];
+
+/**
+ * The widths, px, of the followed flight's way flown: `flat` as Map draws it, `wide` in a 3D camera, where it lies on
+ * the ground far under the aircraft, seen at a slant, and the flat width reads as a hairline. (The way left is drawn
+ * in the air there, way-aloft-layer.ts.)
+ */
+export const JOURNEY_LINE_WIDTHS = {
+  "journey-flown": { flat: 2.4, wide: 3.2 },
+} as const;
+
+/** Each of the journey's lines with its width, wide in a 3D camera (`in3D`) or flat on Map. */
+export const journeyLineWidths = (in3D: boolean): [id: keyof typeof JOURNEY_LINE_WIDTHS, width: number][] =>
+  Object.entries(JOURNEY_LINE_WIDTHS).map(([id, w]) => [id as keyof typeof JOURNEY_LINE_WIDTHS, in3D ? w.wide : w.flat]);
 
 /** The followed flight's icon size at `zoom`, as the map's layer interpolates it: linear between the rows, held past either end. */
 export function journeyIconSize(zoom: number): number {
@@ -523,8 +546,52 @@ export function hillshadeLayer(key: ThemeKey): LayerSpecification {
     id: HILLSHADE,
     type: "hillshade",
     source: TERRAIN_SOURCE,
-    paint: { "hillshade-shadow-color": p.reliefShadow, "hillshade-accent-color": p.reliefShadow, "hillshade-highlight-color": ramp(p.reliefCruiseLight, p.reliefLight), "hillshade-exaggeration": strength },
+    paint: { "hillshade-shadow-color": p.reliefShadow, "hillshade-accent-color": p.reliefShadow, "hillshade-highlight-color": hillshadeHighlight(key, 0), "hillshade-exaggeration": strength },
   };
+}
+
+/** How many steps the level look's share takes from none to all (reliefLevel): each one is a paint change on the map. */
+const RELIEF_LEVEL_STEPS = 20;
+
+/** The level look's share of the relief's light for a camera tilted `pitchDeg` (hazeStrength's), in RELIEF_LEVEL_STEPS even steps. */
+export const reliefLevel = (pitchDeg: number): number => Math.round(hazeStrength(pitchDeg) * RELIEF_LEVEL_STEPS) / RELIEF_LEVEL_STEPS;
+
+/** A #rrggbb or rgb(r, g, b) colour's channels (the palette's relief colours are #rrggbb); anything else throws. */
+function channels(colour: string): number[] {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
+  if (hex) return hex.slice(1).map((c) => parseInt(c, 16));
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(colour);
+  if (rgb) return rgb.slice(1).map(Number);
+  throw new Error(`not a #rrggbb or rgb() colour: ${colour}`);
+}
+
+/** `a` toward `b` by `t`, as an rgb() colour. */
+function mixRgb(a: string, b: string, t: number): string {
+  const [x, y] = [channels(a), channels(b)];
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(", ")})`;
+}
+
+/**
+ * The zoom a level look holds its light to before easing to reliefLight: the map's zoom at FL400 is 13.3 to 13.7,
+ * where the plain ramp from RELIEF_CRUISE_ZOOM would already be a third of the way to the low navy.
+ */
+const RELIEF_LEVEL_HOLD_ZOOM = 14;
+
+/**
+ * The relief's lit slopes (the hillshade's highlight colour) over the map's zoom: reliefLight from zoom
+ * RELIEF_LOW_ZOOM up (11,000 ft and lower), and from cruise heights reliefCruiseLight. A look near level
+ * (`level`, reliefLevel: none for Chase and Top, all of it for Side and Cockpit) moves the cruise light toward
+ * the theme's reliefLevelLight and holds it to RELIEF_LEVEL_HOLD_ZOOM, so FL400 has it whole; from
+ * RELIEF_LOW_ZOOM up it is reliefLight still.
+ */
+export function hillshadeHighlight(key: ThemeKey, level: number): ExpressionSpecification {
+  const p = PALETTES[key];
+  const t = Math.max(0, Math.min(1, level));
+  if (t <= 0 || p.reliefLevelLight === p.reliefCruiseLight) return ["interpolate", ["linear"], ["zoom"], RELIEF_CRUISE_ZOOM, p.reliefCruiseLight, RELIEF_LOW_ZOOM, p.reliefLight];
+  // At the hold zoom the plain ramp is this far from the cruise light to reliefLight; a level look moves it toward the level light by `t`.
+  const along = (RELIEF_LEVEL_HOLD_ZOOM - RELIEF_CRUISE_ZOOM) / (RELIEF_LOW_ZOOM - RELIEF_CRUISE_ZOOM);
+  const plainAtHold = mixRgb(p.reliefCruiseLight, p.reliefLight, along);
+  return ["interpolate", ["linear"], ["zoom"], RELIEF_CRUISE_ZOOM, mixRgb(p.reliefCruiseLight, p.reliefLevelLight, t), RELIEF_LEVEL_HOLD_ZOOM, mixRgb(plainAtHold, p.reliefLevelLight, t), RELIEF_LOW_ZOOM, p.reliefLight];
 }
 
 /**
@@ -759,7 +826,7 @@ export function mapStyle(key: ThemeKey, { globe = false, radar = null, terrain =
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": ["match", ["get", "part"], "approach", theme.aircraft.arriving, theme.aircraft.departing], "line-opacity": 0.95, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.6, 12, 3.2] },
     },
-    { id: "journey-flown", type: "line", source: "journey", filter: ["==", ["get", "part"], "flown"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.9, "line-width": 2.4 } },
+    { id: "journey-flown", type: "line", source: "journey", filter: ["==", ["get", "part"], "flown"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": p.dot, "line-opacity": 0.9, "line-width": JOURNEY_LINE_WIDTHS["journey-flown"][terrain ? "wide" : "flat"] } },
     {
       id: "journey-aircraft",
       type: "symbol",

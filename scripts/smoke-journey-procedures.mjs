@@ -41,6 +41,17 @@ const GLOBE = `(() => {
   return null;
 })()`;
 
+/**
+ * Nautical miles to go as the card says it: the Landing line's statute miles along the line drawn ahead (none when
+ * it says landing soon), else the straight "NM to go" a card with no Landing line shows; NaN with neither.
+ */
+export function cardToGoNm(text) {
+  if (/Landing soon at/.test(text)) return 0;
+  const mi = /([\d,]+) mi to go/.exec(text);
+  if (mi) return Number(mi[1].replace(/,/g, "")) / 1.150779;
+  return Number(/([\d,]+) NM to go/.exec(text)?.[1].replace(/,/g, "") ?? NaN);
+}
+
 /** What the page shows of the followed flight now: the lines the map holds for it, and what its card says. */
 const SAMPLE = `(() => {
   const g = ${GLOBE};
@@ -176,7 +187,7 @@ export async function journeyProcedureChecks({ browser, base, check }) {
 
   // On a phone the card takes the top of the map and the controls the foot: the aircraft and the approach's end both stay in the band between.
   {
-    const run = await fly(browser, `${base}/?fixture=journey&flight=DAL1947&fixtureFrom=150`, (s) => s.screen && Number(/(\d+) NM to go/.exec(s.card)?.[1] ?? 1e9) <= 8, { viewport: { width: 390, height: 844 } });
+    const run = await fly(browser, `${base}/?fixture=journey&flight=DAL1947&fixtureFrom=150`, (s) => s.screen && cardToGoNm(s.card) <= 8, { viewport: { width: 390, height: 844 } });
     reached(check, "on a phone", run);
     const s = run.samples.at(-1)?.screen;
     const inside = (p) => p.x > s.strip.left && p.x < s.strip.right && p.y > s.strip.top && p.y < s.strip.bottom;
@@ -245,12 +256,20 @@ export async function mapFollowChecks({ browser, base, check }) {
     await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click();
     await page.locator("[data-journey]").first().waitFor({ timeout: 60_000 }).catch(() => {});
     if (learned) await page.waitForFunction((code) => document.querySelector("[data-journey]")?.textContent?.startsWith(code), learned.origin.code, { timeout: 30_000 }).catch(() => {});
-    const panel = (await page.locator("[data-journey]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+    // The panel and, where the card has one, its Landing line, read together: the flight may be on the Journey card on
+    // the map or on the flight card in a Diorama (Dallas-Fort Worth's here, the flight a mile out), which has no Landing line.
+    // With a Landing line the distance to go is on it, not in the panel; with none, the panel says it.
+    const { panel, landing } = await page.evaluate(() => {
+      const text = (el) => (el ? el.innerText.replace(/\s+/g, " ") : "");
+      const journey = document.querySelector("[data-journey]");
+      return { panel: text(journey), landing: text(journey?.closest("section")?.querySelector("[data-landing]")) };
+    });
     check(`journey from: a flight followed from the map with ${name}: the panel's "from" is ${from}, not the nearest built airport`, panel.startsWith(`${from} `) && (learned || !panel.includes("DFW")), panel);
     if (learned) {
       // Measured from Austin, where the route says it set out: about 190 NM flown and a few to go, not the same distance from Dallas-Fort Worth twice.
-      const [flown, toGo] = [/([\d,]+) NM flown/, /([\d,]+) NM to go/].map((re) => Number(re.exec(panel)?.[1].replace(/,/g, "")));
-      check("journey progress: a flight whose route is learned after the map pick is measured from the route's origin, not from the nearest built airport", flown > 100 && flown > toGo + 50, panel);
+      const flown = Number(/([\d,]+) NM flown/.exec(panel)?.[1].replace(/,/g, ""));
+      const toGo = cardToGoNm(`${panel} ${landing}`);
+      check("journey progress: a flight whose route is learned after the map pick is measured from the route's origin, not from the nearest built airport", flown > 100 && flown > toGo + 50, `${panel}${landing ? ` | ${landing}` : ""}`);
     }
     if (route) {
       // The wind at Austin is from the north, so its approach is to the south end of the runways: the line ends 1.7 km south of the field.

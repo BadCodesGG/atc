@@ -4,7 +4,7 @@ import { type AircraftPhoto, photos, photosEnabled } from "@/lib/aircraft-photo"
 /** A reader sweeping through the flights does not ask Planespotters about each: only the one they stop on. */
 const SETTLE_MS = 400;
 
-/** "asking" until Planespotters has answered; then the photo, or null when there is none or the API refused. */
+/** "asking" until our photo route has answered; then the photo, or null when there is none or it could not be had. */
 type Answer = "asking" | AircraftPhoto | null;
 
 /** The aircraft's photo as far as it is known; null at once on a page that asks for none (a fixture). */
@@ -49,7 +49,7 @@ export function CardPhoto({ hex }: { hex: string }) {
         // Not displayed until the picture has loaded, so a broken one never shows a box.
         <figure data-photo hidden={!shown} className="flex h-full flex-col gap-1">
           <a href={photo.link} target="_blank" rel="noopener" className="block min-h-0 flex-1 overflow-hidden rounded-[10px] bg-well outline-offset-2">
-            {/* The CDN's own URL, as given: the terms allow no proxy, rewrite or copy. */}
+            {/* The CDN's own URL, as the API gave it: the terms allow no proxy, rewrite or copy of the image. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={photo.src}

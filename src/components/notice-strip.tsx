@@ -25,10 +25,13 @@ interface Sources {
   /** Why there is no traffic to show. */
   traffic: string | null;
   radar: RadarControl;
+  /** A followed flight the address asked to follow again could not be (follow-link.ts), and letting go of that. */
+  resume: string | null;
+  dismissResume: () => void;
 }
 
 /** Everything the page has to say now, as notices. */
-export function useNotices({ alerts, channel, replaying, camera, traffic, radar }: Sources): Dismissable[] {
+export function useNotices({ alerts, channel, replaying, camera, traffic, radar, resume, dismissResume }: Sources): Dismissable[] {
   const feed = useSyncExternalStore(
     watchFeed,
     () => FEED[liveDot(currentFeedStatus(channel), replaying).state],
@@ -37,6 +40,7 @@ export function useNotices({ alerts, channel, replaying, camera, traffic, radar 
   const notices: Dismissable[] = alerts.heard.map((alert) => ({ kind: alert.kind === "emergency" ? "emergency" : "alert", text: `${alert.title}. ${alert.body}`, letGo: () => alerts.dismiss(alert) }));
   if (feed) notices.push({ kind: "feed", text: feed });
   if (camera) notices.push({ kind: "camera", text: camera });
+  if (resume) notices.push({ kind: "info", text: resume, letGo: dismissResume });
   if (traffic) notices.push({ kind: "info", text: traffic });
   if (radar.on && radar.status === "unavailable") notices.push({ kind: "info", text: "Radar unavailable right now" });
   return notices;
