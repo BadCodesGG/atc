@@ -103,6 +103,11 @@ const DEFAULT: AircraftClass = { model: "narrow", lengthM: 38 };
  */
 export const MIN_DRAWN_LENGTH = 18;
 
+/** The class the type table gives a type code, or undefined for a type it does not know (where classify falls back to a guess). */
+export function knownType(typeCode: string | null): AircraftClass | undefined {
+  return typeCode ? BY_TYPE.get(typeCode.toUpperCase()) : undefined;
+}
+
 /** A ground vehicle has no model of its own: drawn as the smallest there is, not as an airliner. */
 const VEHICLE: AircraftClass = { model: "light", lengthM: 6 };
 

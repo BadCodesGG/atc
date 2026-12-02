@@ -391,44 +391,90 @@ body {
   }
 }
 
-/* My location (components/my-location.tsx): above the Tucked Sheet beside the map's attribution on a phone, under the zoom buttons where the panel is docked. */
-.my-location {
+
+/* My location (components/my-location.tsx). On a phone the button stands above the Sheet at Tucked (clear of the
+   map's attribution) and at Half, and goes at Full; "Back to" stands level with it at the left. Docked, the button
+   is under the zoom buttons and "Back to" at the foot of the map. */
+.my-location,
+.back-from-here {
   position: absolute;
   z-index: 20;
-  right: var(--inset-right, 12px);
   bottom: calc(var(--sheet-tucked, 100px) + 0.75rem + 32px);
 }
+.my-location {
+  right: var(--inset-right, 12px);
+}
+.back-from-here {
+  left: var(--inset-left, 12px);
+}
+.my-location[data-height="half"],
+.back-from-here[data-height="half"] {
+  bottom: calc(var(--sheet-half, 300px) + 1rem);
+}
+.my-location[data-height="full"],
+.back-from-here[data-height="full"] {
+  display: none;
+}
 @media (width >= 640px), (orientation: landscape) {
+  .my-location,
+  .my-location[data-height],
+  .back-from-here,
+  .back-from-here[data-height] {
+    display: flex;
+    bottom: var(--inset-bottom);
+  }
   .my-location {
     right: calc(var(--panel) + var(--inset-right) + 1rem);
-    bottom: var(--inset-bottom);
   }
   .my-location[data-panel-hidden] {
     right: var(--inset-right);
   }
+  /* Clear of the data credits at the map's foot. */
+  .back-from-here,
+  .back-from-here[data-height] {
+    bottom: calc(var(--inset-bottom) + 2.75rem);
+  }
 }
+
+/* The dot (globe-map.ts setHere): Overhead's circle, the accuracy ring and the dot, in the theme's own blue;
+   a rough fix is a soft area with no dot, a lost signal is grey. */
 .here-dot {
   position: relative;
   width: 0;
   height: 0;
   pointer-events: none;
 }
-.here-ring {
+.here-dot > * {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--color-here) 15%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-here) 45%, transparent);
+}
+.here-circle {
+  border: 2px solid color-mix(in srgb, var(--color-here) 70%, transparent);
+  background: color-mix(in srgb, var(--color-here) 6%, transparent);
+}
+.here-ring {
+  background: color-mix(in srgb, var(--color-here) 16%, transparent);
 }
 .here-core {
-  position: absolute;
-  left: -8px;
-  top: -8px;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
+  width: 22px;
+  height: 22px;
+  border: 3px solid #ffffff;
   background: var(--color-here);
-  box-shadow: 0 0 0 3px var(--color-surface), 0 1px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.here-dot[data-look="rough"] .here-core {
+  width: 92px;
+  height: 92px;
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--color-here) 45%, transparent);
+}
+.here-dot[data-look="rough"] .here-ring {
+  background: color-mix(in srgb, var(--color-here) 22%, transparent);
+}
+.here-dot[data-look="lost"] {
+  --color-here: #6b7280;
 }
