@@ -218,10 +218,26 @@ describe("the diorama's sighting between slow frames", () => {
     expect(j.status(0).fix).toMatchObject({ latitude: fix.latitude, longitude: fix.longitude });
   });
 
-  it("lets a sighting go once no frame has drawn the flight for longer than a poll", () => {
+  it("lets a sighting go once no frame has drawn the flight for a poll's length (5 s)", () => {
     const j = follow({ route: route("ATL", "CLT") });
-    j.sight(fix, performance.now() - 6_000);
+    j.sight(fix, performance.now() - 4_900);
+    expect(j.status(0).fix).not.toBeNull();
+    j.sight(fix, performance.now() - 5_100);
     expect(j.status(0).fix).toBeNull();
+  });
+
+  it("holds nothing once the diorama says the flight is no longer in its feed", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    j.sight(fix, performance.now() - 250);
+    j.sight(null, performance.now());
+    expect(j.status(0).fix).toBeNull();
+  });
+
+  it("gives way to where it was last seen on the ground before nothing", () => {
+    const j = follow({ route: route("ATL", "CLT") });
+    const parked = { ...fix, onGround: true, altitudeFt: 0, groundSpeedKt: 0 };
+    j.sight(parked, performance.now() - 6_000);
+    expect(j.status(0).fix).toMatchObject({ onGround: true });
   });
 });
 
