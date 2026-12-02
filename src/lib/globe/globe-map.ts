@@ -27,7 +27,7 @@ import { airportFeatures, type ProcedurePiece, procedureFeatures } from "./featu
 import { frameShift, freeBand, type Rect } from "./journey-frame";
 import { type Band, globeCapable, Guide, revealChanged } from "./handover";
 import { type FlightIdentity, isFlight, type MapFlight, markLost } from "./map-flight";
-import { aircraftOpacity, arcOpacities, buildingHeight, FLOW_DASHES, mapStyle, PALETTES, radarLayer, radarSource, ripple, SELECTION_DIM } from "./map-style";
+import { aircraftOpacity, arcOpacities, buildingHeight, FLOW_DASHES, journeyLineWidths, mapStyle, PALETTES, radarLayer, radarSource, ripple, SELECTION_DIM } from "./map-style";
 import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
@@ -169,6 +169,8 @@ export class GlobeMap {
   private following = false;
   private active = true;
   private reveal = -1;
+  /** Whether the journey's lines are at their 3D widths (journeyLineWidths); null when the style is fresh and has its own. */
+  private journeyWide: boolean | null = null;
   private rise = -1;
   /** The camera `follow` last asked the map for, and the one the map made of it (its own limits can move it). */
   private followed: { asked: MapCamera; made: MapCamera } | null = null;
@@ -725,6 +727,11 @@ export class GlobeMap {
     }
     this.journeyData = { type: "FeatureCollection", features: out };
     this.map.getSource<GeoJSONSource>("journey")?.setData(this.journeyData);
+    // Wider in a 3D camera, where the way left lies far below on the ground; set when the camera changes, not each frame.
+    if (this.enRoute.in3D !== this.journeyWide) {
+      this.journeyWide = this.enRoute.in3D;
+      for (const [id, width] of journeyLineWidths(this.journeyWide)) this.map.setPaintProperty(id, "line-width", width);
+    }
     const own = !!features && (features.climbOut.length > 1 || features.approach.length > 1);
     if (own !== this.journeyProcedure) {
       this.journeyProcedure = own;
@@ -905,6 +912,7 @@ export class GlobeMap {
   private forgetReveal(): void {
     this.reveal = -1;
     this.rise = -1;
+    this.journeyWide = null;
   }
 
   /** Draws the weather radar from this frame (a newer one replaces it in place), or removes the layer when null. */

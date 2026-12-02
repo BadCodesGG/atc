@@ -1,7 +1,7 @@
 import { expression, type LayerSpecification, latest, validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import { THEMES, type ThemeKey } from "../scene/theme";
-import { arcOpacities, buildingHeight, enRouteHaze, enRouteSky, flatSky, HAZE_SHELLS, hazeShells, hazeStrength, HILLSHADE, HILLSHADE_UNDER, hillshadeLayer, horizonM, IMAGERY_NEAR_ZOOM, imageryTileZoom, journeyIconSize, mapBackground, mapStyle, PALETTES, radarLayer, radarSource, RELIEF_CRUISE_ZOOM, RELIEF_LOW_ZOOM, reliefStrength, ripple, SELECTED_SCALE, SELECTION_DIM, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
+import { arcOpacities, buildingHeight, enRouteHaze, enRouteSky, flatSky, HAZE_SHELLS, hazeShells, hazeStrength, HILLSHADE, HILLSHADE_UNDER, hillshadeLayer, horizonM, IMAGERY_NEAR_ZOOM, imageryTileZoom, journeyIconSize, journeyLineWidths, mapBackground, mapStyle, PALETTES, radarLayer, radarSource, RELIEF_CRUISE_ZOOM, RELIEF_LOW_ZOOM, reliefStrength, ripple, SELECTED_SCALE, SELECTION_DIM, TERRAIN, TERRAIN_SOURCE, terrainSource } from "./map-style";
 
 const KEYS = Object.keys(THEMES) as ThemeKey[];
 const paint = (key: ThemeKey, id: string, prop: string) => {
@@ -266,8 +266,10 @@ describe("the en-route view's terrain", () => {
     expect(shaded[0]).toMatchObject({ id: HILLSHADE, source: TERRAIN_SOURCE });
     // Right under the layer the controller adds it under, so the style and a 3D camera turned on agree.
     expect(style.layers.findIndex((l) => l.id === HILLSHADE)).toBe(style.layers.findIndex((l) => l.id === HILLSHADE_UNDER) - 1);
-    // Nothing else changes: the same layers as the flat map, the hillshade and the background's colour aside.
-    const flatBackground = (l: LayerSpecification) => (l.id === "background" ? { ...l, paint: { "background-color": mapBackground(key) } } : l);
+    // Nothing else changes: the same layers as the flat map, the hillshade, the background's colour and the journey's line widths aside.
+    const flatWidths = new Map<string, number>(journeyLineWidths(false));
+    const flatBackground = (l: LayerSpecification) =>
+      l.id === "background" ? { ...l, paint: { "background-color": mapBackground(key) } } : flatWidths.has(l.id) ? ({ ...l, paint: { ...(l as { paint: object }).paint, "line-width": flatWidths.get(l.id) } } as LayerSpecification) : l;
     expect(style.layers.filter((l) => l.id !== HILLSHADE).map(flatBackground)).toEqual(mapStyle(key).layers);
     expect(validateStyleMin(style)).toEqual([]);
   });
@@ -482,5 +484,22 @@ describe("imageryTileZoom", () => {
     expect(zoom(15, km(150), km(3), km(4), 37)).toBe(9);
     moving.metres = 100_000;
     expect(zoom(15, km(150), km(3), km(4), 37)).toBe(6);
+  });
+});
+
+describe("journeyLineWidths", () => {
+  it("are the style's own widths on Map", () => {
+    for (const [id, width] of journeyLineWidths(false)) expect(paint("light", id, "line-width")).toBe(width);
+  });
+
+  it("are the 3D widths in a 3D camera's style, so a theme switch there keeps them", () => {
+    const style = mapStyle("light", { terrain: true });
+    for (const [id, width] of journeyLineWidths(true)) expect((style.layers.find((l) => l.id === id) as { paint: Record<string, unknown> }).paint["line-width"]).toBe(width);
+  });
+
+  it("are wider in a 3D camera, where the way left lies on the ground far under the aircraft and is seen at a slant", () => {
+    const flat = new Map(journeyLineWidths(false));
+    for (const [id, width] of journeyLineWidths(true)) expect(width).toBeGreaterThan(flat.get(id)!);
+    expect(journeyLineWidths(true).map(([id]) => id)).toEqual(["journey-left", "journey-flown"]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FlightCard } from "./traffic-view";
-import { arrivedCard, selectedOf } from "./journey-card";
+import { arrivedCard, HeldText, landingLine, lineMetres, selectedOf } from "./journey-card";
 
 const entry = (id: string) => ({ aircraft: { id } });
 const [a, b, c] = [entry("aaaaaa"), entry("bbbbbb"), entry("cccccc")];
@@ -40,5 +40,68 @@ describe("arrivedCard", () => {
 
   it("names no gate when the map names none", () => {
     expect(arrivedCard(card, { place: null, quiet: true })).toMatchObject({ state: "parked", headline: "Parked", tag: "Parked", speed: "0 kt", gate: null });
+  });
+});
+
+describe("lineMetres", () => {
+  it("adds up each line's length along its points, a line of one point or none adding nothing", () => {
+    // A degree of latitude is about 111.2 km on the map's sphere.
+    expect(lineMetres([[0, 0], [0, 1], [0, 2]], [[0, 2], [0, 2.5]], [[0, 9]], [])).toBeCloseTo(2.5 * 111_195, -2);
+  });
+});
+
+describe("landingLine", () => {
+  const MI = 1609.344;
+  const cruise = { destination: "CLT", runway: "18C", remainingM: 120 * MI, groundSpeedKt: 450, onGround: false };
+
+  it("says where the flight is landing, the likely runway, about how long and how far along the line it has to go", () => {
+    // 120 statute miles at 450 kt (about 518 mph) is about 14 minutes.
+    expect(landingLine(cruise)).toBe("Landing CLT, likely runway 18C, about 14 min, 120 mi to go");
+  });
+
+  it("is nothing with no destination", () => {
+    expect(landingLine({ ...cruise, destination: null })).toBeNull();
+  });
+
+  it("is nothing once the flight is on the ground", () => {
+    expect(landingLine({ ...cruise, onGround: true })).toBeNull();
+  });
+
+  it("leaves the runway out when none is known", () => {
+    expect(landingLine({ ...cruise, runway: null })).toBe("Landing CLT, about 14 min, 120 mi to go");
+  });
+
+  it("leaves the time out with no ground speed, or one too slow to say anything", () => {
+    expect(landingLine({ ...cruise, groundSpeedKt: null })).toBe("Landing CLT, likely runway 18C, 120 mi to go");
+    expect(landingLine({ ...cruise, groundSpeedKt: 40 })).toBe("Landing CLT, likely runway 18C, 120 mi to go");
+  });
+
+  it("says landing soon near the field, with no figures", () => {
+    expect(landingLine({ ...cruise, remainingM: 2 * MI, groundSpeedKt: 140 })).toBe("Landing soon at CLT, likely runway 18C");
+    expect(landingLine({ ...cruise, remainingM: 0, runway: null })).toBe("Landing soon at CLT");
+  });
+
+  it("gives hours and minutes, to the nearest 5 minutes, for an hour or more", () => {
+    // 1,000 statute miles at 450 kt is 1 h 56 min: about 1 hr 55 min.
+    expect(landingLine({ ...cruise, remainingM: 1000 * MI })).toBe("Landing CLT, likely runway 18C, about 1 hr 55 min, 1,000 mi to go");
+    // 1,036 statute miles at 450 kt is two hours to the minute.
+    expect(landingLine({ ...cruise, remainingM: 1036 * MI })).toBe("Landing CLT, likely runway 18C, about 2 hr, 1,036 mi to go");
+  });
+
+  it("never says less than a minute before the field", () => {
+    expect(landingLine({ ...cruise, remainingM: 4 * MI, groundSpeedKt: 600 })).toBe("Landing CLT, likely runway 18C, about 1 min, 4 mi to go");
+  });
+});
+
+describe("HeldText", () => {
+  it("works the text out again only once it has been held a second, so the card's line changes at most once a second", () => {
+    const held = new HeldText(1000);
+    let n = 0;
+    const next = () => `line ${++n}`;
+    expect(held.get(0, next)).toBe("line 1");
+    expect(held.get(400, next)).toBe("line 1");
+    expect(held.get(999, next)).toBe("line 1");
+    expect(held.get(1000, next)).toBe("line 2");
+    expect(held.get(1500, next)).toBe("line 2");
   });
 });

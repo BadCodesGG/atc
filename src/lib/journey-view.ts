@@ -33,6 +33,8 @@ export interface JourneyView {
   procedures: string[];
   /** The map draws a dashed estimate of the way left, which the card says is one. */
   estimated: boolean;
+  /** "Landing CLT, likely runway 18C, about 14 min, 120 mi to go" (landingLine); null with no destination, or once the way is done. */
+  landing: string | null;
 }
 
 /** Climbing or descending faster than this, feet a minute, is not level flight. */
@@ -95,5 +97,6 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
     endLine: status.arrival ? arrivalLine(status.arrival) : status.endLine,
     procedures: status.procedures,
     estimated: status.estimated,
+    landing: done ? null : status.landing,
   };
 }

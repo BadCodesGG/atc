@@ -5,6 +5,7 @@ import { lookupCallsign } from "./flight-lookup";
 import { FEET, type Origin, toGeo, toLocal } from "./geo";
 import { MAP_ORIGIN, mergeRegions } from "./globe/map-traffic";
 import type { EndsFix, JourneyEnds } from "./journey-ends";
+import { HeldText, landingLine, lineMetres } from "./journey-card";
 import { journeyLines } from "./journey-procedure";
 import type { HexSnapshot } from "./hex";
 import { type JourneyEnd, journeyEnd, journeyProgress, type JourneyProgress, type JourneyShot, journeyShot } from "./journey";
@@ -48,6 +49,8 @@ const SIGHTING_HOLD_MS = POLL_S * 1000;
 const TRAIL_S = 10;
 /** The most points the way flown holds: two hours of flight at TRAIL_S, which the map re-projects every frame while it leads. */
 export const TRAIL_MAX = 720;
+/** The Landing line is worked out again at most this often, ms of the wall's clock: the card never changes it faster. */
+const LANDING_HOLD_MS = 1000;
 
 /**
  * Keeps `points` (oldest first) to at most `max` by dropping every other point of the older half whenever
@@ -100,6 +103,8 @@ export interface JourneyStatus {
   procedures: string[];
   /** The map draws a dashed estimate of the way left now, which the card says is one. */
   estimated: boolean;
+  /** The card's Landing line (landingLine): where it is landing, the likely runway, about how long and how far along the way left; null with no destination or on the ground. */
+  landing: string | null;
   /** Where the journey ended, once the flight has parked (stage "arrived"); null before. */
   arrival: JourneyArrival | null;
   fix: JourneyFix | null;
@@ -142,6 +147,8 @@ export class Journey {
   private citedChanged = false;
   /** Whether the lines last given to the map included a dashed estimate of the way left. */
   private estimating = false;
+  /** The card's Landing line, held a second at a time. */
+  private readonly landing = new HeldText(LANDING_HOLD_MS);
   /** What the procedures' chunk has missed while it loaded: the first sightings of the aircraft on the ground and in the air, to replay. */
   private early: EndsFix[] = [];
   /** The page's one picture of the sky (docs/adr/0001-one-shared-tracker.md): its clock and its moment per frame. */
@@ -402,9 +409,31 @@ export class Journey {
       endLine: this.end.kind === "map" ? this.end.line : null,
       procedures: this.stage === "map" ? this.cited : [],
       estimated: this.stage === "map" && this.estimating,
+      landing: this.landing.get(performance.now(), () => this.landingLine(fix)),
       arrival: this.arrived(),
       fix,
     };
+  }
+
+  /**
+   * The card's Landing line for `fix`: the way left measured along the lines the map draws ahead of the flight (the
+   * climb-out still ahead, the estimate and the approach), from where the aircraft truly is, not where the flat map
+   * draws it (features() moves it down its line of sight to the ground).
+   */
+  private landingLine(fix: JourneyFix | null): string | null {
+    const dest = this.destinationPoint();
+    if (!fix || !dest || this.stage === "arrived") return null;
+    const plan = this.ends?.plan(fix);
+    const flat = ([lon, lat]: readonly number[]): [number, number] => [lon, lat];
+    const lines = journeyLines([fix.longitude, fix.latitude], [dest.longitude, dest.latitude], plan?.climbOut.map(flat) ?? [], plan?.approach.map(flat) ?? [], plan?.onApproach ?? false);
+    const named = this.route?.destination;
+    return landingLine({
+      destination: named ? named.code || named.city : null,
+      runway: this.ends?.runway() ?? null,
+      remainingM: lineMetres(lines.climbOut, lines.left, lines.approach),
+      groundSpeedKt: fix.groundSpeedKt,
+      onGround: fix.onGround,
+    });
   }
 
   /**

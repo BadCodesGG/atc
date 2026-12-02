@@ -14,6 +14,7 @@ const cruise: JourneyStatus = {
   endLine: null,
   procedures: [],
   estimated: false,
+  landing: "Landing CLT, likely runway 18C, about 13 min, 97 mi to go",
   arrival: null,
   fix: { latitude: 34.6, longitude: -82.4, altitudeFt: 29_000, onGround: false, groundSpeedKt: 439.6, headingDeg: 63, verticalRateFpm: 0, callsign: "DAL1947", typeCode: "A321" },
 };
@@ -38,6 +39,7 @@ describe("journeyView", () => {
       endLine: null,
       procedures: [],
       estimated: false,
+      landing: "Landing CLT, likely runway 18C, about 13 min, 97 mi to go",
     });
   });
 
@@ -52,6 +54,12 @@ describe("journeyView", () => {
 
   it("says when the map draws a dashed estimate of the way left", () => {
     expect(journeyView({ ...cruise, estimated: true })!.estimated).toBe(true);
+  });
+
+  it("carries the Landing line, and drops it once the way is done", () => {
+    expect(journeyView({ ...cruise, landing: null })!.landing).toBeNull();
+    expect(journeyView({ ...cruise, stage: "destination", fix: { ...cruise.fix!, onGround: true, altitudeFt: 0 } })!.landing).toBeNull();
+    expect(journeyView({ ...cruise, arrival: { place: null, quiet: false } })!.landing).toBeNull();
   });
 
   it("carries the procedures drawn on the map, and a journey whose route names no origin shows none", () => {

@@ -93,6 +93,26 @@ describe("the way flown", () => {
   });
 });
 
+describe("the Landing line", () => {
+  it("says where the flight is landing and how far it has along the way left, straight to an unbuilt field with no runway", () => {
+    // GSP is not built: the way left is the estimate straight to it, about 0.85 degrees of longitude and 0.7 of latitude.
+    const j = follow({ route: route("ATL", "GSP") });
+    j.sight(fix, performance.now());
+    const line = j.status(0).landing;
+    expect(line).toMatch(/^Landing GSP, about \d+ min, \d+ mi to go$/);
+    const miles = Number(/(\d+) mi to go/.exec(line!)![1]);
+    // 34.2,-83 to 34.8957,-82.2189 is about 107 km: 66 statute miles.
+    expect(miles).toBeGreaterThanOrEqual(65);
+    expect(miles).toBeLessThanOrEqual(68);
+  });
+
+  it("is nothing with no destination", () => {
+    const j = follow({});
+    j.sight(fix, performance.now());
+    expect(j.status(0).landing).toBeNull();
+  });
+});
+
 describe("the journey's origin as the panel says it", () => {
   it("is the route's origin code", () => {
     expect(follow({ route: route("ATL", "CLT") }).status(0).from).toBe("ATL");

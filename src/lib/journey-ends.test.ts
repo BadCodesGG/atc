@@ -88,6 +88,28 @@ describe("JourneyEnds arrival", () => {
     expect(unbuilt.plan(at(CLT, -60_000, 0))).toEqual({ climbOut: [], approach: [], onApproach: false, cites: [] });
     expect((await arriving(null, null)).plan(at(CLT, -60_000, 0)).cites).toEqual([]);
   });
+
+  it("names the runway it is likely landing on once it has planned the way in, published approach or not", async () => {
+    const west = { directionDeg: 270, speedKt: 14, gustKt: null, variable: false, range: null };
+    const ends = await arriving(west);
+    expect(ends.runway()).toBeNull();
+    ends.plan(at(CLT, -60_000, 0));
+    expect(ends.runway()).toBe("27");
+    const unpublished = await arriving(west, dataFor(CLT, ["9", "18", "36"]));
+    unpublished.plan(at(CLT, -60_000, 0));
+    expect(unpublished.runway()).toBe("27");
+  });
+
+  it("names no runway for a destination that is not built, or whose map would not load", async () => {
+    const unbuilt = new JourneyEnds(weather(null), ATL, loader({}));
+    unbuilt.setDestination(null, { latitude: 34.9, longitude: -82.2 });
+    await wait();
+    unbuilt.plan(at(CLT, -60_000, 0));
+    expect(unbuilt.runway()).toBeNull();
+    const failed = await arriving(null, null);
+    failed.plan(at(CLT, -60_000, 0));
+    expect(failed.runway()).toBeNull();
+  });
 });
 
 describe("JourneyEnds departure", () => {
