@@ -1,5 +1,6 @@
 import { toLocal } from "../geo";
 import type { FlightRoute } from "../routes";
+import type { SubjectLabel } from "./aircraft-labels";
 import { greatCircle } from "./arcs";
 import type { Coord } from "./track-history";
 
@@ -50,17 +51,17 @@ export type SelectionFeatures = {
   type: "FeatureCollection";
   features: (
     | { type: "Feature"; geometry: { type: "LineString"; coordinates: Coord[] }; properties: { part: "from" | "observed" | "ahead" } }
-    | { type: "Feature"; geometry: { type: "Point"; coordinates: Coord }; properties: { part: "aircraft"; track: number; altitude: number; lost: boolean } }
+    | { type: "Feature"; geometry: { type: "Point"; coordinates: Coord }; properties: { part: "aircraft"; track: number; altitude: number; lost: boolean } & Partial<SubjectLabel> }
   )[];
 };
 
-/** The path and the aircraft as the map's selection source holds them: the aircraft at its height, so it can be drawn to the traffic's scale, and `lost` once it has left the feed. */
-export function selectionFeatures(path: SelectedPath, aircraft: Coord, headingDeg: number, altitudeFt: number, lost = false): SelectionFeatures {
+/** The path and the aircraft as the map's selection source holds them: the aircraft at its height, so it can be drawn to the traffic's scale, and `lost` once it has left the feed. `label` is what the map writes beside it. */
+export function selectionFeatures(path: SelectedPath, aircraft: Coord, headingDeg: number, altitudeFt: number, lost = false, label: SubjectLabel | null = null): SelectionFeatures {
   const features: SelectionFeatures["features"] = [];
   for (const part of ["from", "observed", "ahead"] as const) {
     if (path[part].length > 1) features.push({ type: "Feature", geometry: { type: "LineString", coordinates: path[part] }, properties: { part } });
   }
-  features.push({ type: "Feature", geometry: { type: "Point", coordinates: aircraft }, properties: { part: "aircraft", track: headingDeg, altitude: altitudeFt, lost } });
+  features.push({ type: "Feature", geometry: { type: "Point", coordinates: aircraft }, properties: { part: "aircraft", track: headingDeg, altitude: altitudeFt, lost, ...label } });
   return { type: "FeatureCollection", features };
 }
 
