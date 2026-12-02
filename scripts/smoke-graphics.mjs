@@ -376,8 +376,8 @@ const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a
 async function startChecks({ browser, base, check }) {
   const held = async (path, options = WIDE) => {
     const opened = await open(browser, base, path, options, HOLD_MAP);
-    // A hash that names a view opens the World map, whose Sheet has no movements.
-    await opened.page.locator("#movements-rows li, main[data-on-map]").first().waitFor({ state: "attached", timeout: 60_000 });
+    // A hash that names a view opens the World map, whose Sheet has no movements; a flight in the address opens its card in their place.
+    await opened.page.locator("#movements-rows li, main[data-on-map], section[aria-label^='Selected flight']").first().waitFor({ state: "attached", timeout: 60_000 });
     await drawn(opened.page);
     return opened;
   };
