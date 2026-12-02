@@ -485,8 +485,11 @@ export function TimeBar({
           })}
         </span>
       )}
-      {/* A phone narrower than 23rem has no room for a track (the bar's other controls take it all at 44 px), so it keeps the rate chips and LIVE, which replay and return. The title sits on a wrapper as well: a disabled input shows no tooltip of its own. */}
-      <span title={idle ? IDLE : `Since ${replay!.since}`} className={`mx-1 w-0 min-w-[40px] flex-1 @max-[23rem]/page:hidden ${liveOnly ? "hidden" : "flex"}`}>
+      {/* A phone narrower than 23rem has no room for a track (the bar's other controls take it all at 44 px), so it keeps the rate chips and LIVE, which replay and return. The title sits on a wrapper as well: a disabled input shows no tooltip of its own. In the docked panel the track has a row of its own, the panel's whole width, under LIVE, the speeds, the clock and Share. */}
+      <span
+        title={idle ? IDLE : `Since ${replay!.since}`}
+        className={`mx-1 w-0 min-w-[40px] flex-1 @max-[23rem]/page:hidden in-data-[sheet=docked]:order-last in-data-[sheet=docked]:mx-0 in-data-[sheet=docked]:basis-full ${liveOnly ? "hidden" : "flex"}`}
+      >
         <input
           type="range"
           aria-label={idle ? "Replay since the page opened" : `Replay since the page opened at ${replay!.since}`}
@@ -505,7 +508,7 @@ export function TimeBar({
       </span>
       <div aria-hidden className={`h-6 w-px shrink-0 bg-hairline @max-[26rem]/page:hidden ${liveOnly ? "ml-1" : "in-data-[sheet=docked]:hidden"}`} />
       {/* On a phone the zone sits under the time, so naming it costs the scrubber none of its width; under 22rem it is only read out. */}
-      <time title={zone ? `Local time at the airport (${zone})` : undefined} className={`flex shrink-0 flex-col items-center px-3 text-sm font-semibold leading-tight tabular-nums @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-[2px]`}>
+      <time title={zone ? `Local time at the airport (${zone})` : undefined} className={`flex shrink-0 flex-col in-data-[sheet=docked]:ml-auto items-center px-3 text-sm font-semibold leading-tight tabular-nums @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-[2px]`}>
         <span>{clock}</span>
         {zone && (
           <>

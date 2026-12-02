@@ -17,6 +17,8 @@ export function useRadar(): RadarControl {
   const [on, setOn] = useState(false);
   const [frame, setFrame] = useState<RadarFrame | null>(null);
   const [failed, setFailed] = useState(false);
+  // Bumped to read the index afresh while the layer stays on.
+  const [attempt, setAttempt] = useState(0);
   // The clock the age is read against: moved on every half minute while the layer is on.
   const [now, setNow] = useState(() => Date.now());
 
@@ -49,14 +51,17 @@ export function useRadar(): RadarControl {
       ctl.abort();
       window.clearTimeout(timer);
     };
-  }, [on]);
+  }, [on, attempt]);
 
+  const unavailable = on && !frame && failed;
   const toggle = useCallback(() => {
+    // Unavailable, the menu's switch shows off, so a press asks again rather than turning the layer off.
+    if (unavailable) setAttempt((n) => n + 1);
     // Off clears what was read, so turning it back on starts from the current weather.
-    setOn((was) => !was);
+    else setOn((was) => !was);
     setFrame(null);
     setFailed(false);
-  }, []);
+  }, [unavailable]);
 
-  return { on, status: !on ? "off" : frame ? "ready" : failed ? "unavailable" : "loading", frame: on ? frame : null, age: on && frame ? radarAge(frame.time, now / 1000) : null, toggle };
+  return { on, status: !on ? "off" : frame ? "ready" : unavailable ? "unavailable" : "loading", frame: on ? frame : null, age: on && frame ? radarAge(frame.time, now / 1000) : null, toggle };
 }
