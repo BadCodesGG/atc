@@ -17,6 +17,7 @@ import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { graphicsChecks } from "./smoke-graphics.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
 import { mapSelectChecks } from "./smoke-map-select.mjs";
+import { cardPhotoChecks } from "./smoke-card-photo.mjs";
 import { phoneChecks } from "./smoke-phone.mjs";
 import { procedureChecks } from "./smoke-procedures.mjs";
 import { remoteFlightChecks } from "./smoke-remote-flight.mjs";
@@ -1283,6 +1284,7 @@ try {
 
   // A flight selected on the world map: its card, Escape, the lost state, a link, and the card clear of the chrome (scripts/smoke-map-select.mjs).
   await mapSelectChecks({ browser, base: BASE, check });
+  await cardPhotoChecks({ browser, base: BASE, check });
 
   // The published procedures in the gate-to-gate journey, and the journey panel's "from" for a flight picked on the map (scripts/smoke-journey-procedures.mjs).
   await journeyProcedureChecks({ browser, base: BASE, check });
