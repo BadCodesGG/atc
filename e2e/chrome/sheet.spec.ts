@@ -92,12 +92,16 @@ test.describe("the Sheet on a phone", () => {
     await open(page, baseURL!);
     const tap = () => page.touchscreen.tap(EMPTY.x, EMPTY.y);
     await sheetTo(page, "full");
-    expect.soft((await pickRow(page, 1)) && (await heightIs(page, "half")), "a pick from Full lowers it to Half, with the card").toBe(true);
+    const lowered = { row: await pickRow(page, 1), height: await heightIs(page, "half") };
+    expect.soft(lowered.row && lowered.height, `a pick from Full lowers it to Half, with the card: ${JSON.stringify(lowered)}`).toBe(true);
     await tap();
-    expect.soft((await heightIs(page, "tucked")) && (await cardShows(page)), "a tap on empty map tucks a raised Sheet and keeps the pick").toBe(true);
+    const mapTapped = { height: await heightIs(page, "tucked"), card: await cardShows(page) };
+    expect.soft(mapTapped.height && mapTapped.card, `a tap on empty map tucks a raised Sheet and keeps the pick: ${JSON.stringify(mapTapped)}`).toBe(true);
     await tap();
-    expect.soft((await cardGoes(page)) && (await layersAre(page, 0)), "... and on a Tucked one lets the pick go").toBe(true);
-    expect.soft((await pickRow(page, 1)) && (await heightIs(page, "half")) && (await layersAre(page, 2)), "a pick raises it from Tucked to Half").toBe(true);
+    const pickLetGo = { card: await cardGoes(page), layers: await layersAre(page, 0) };
+    expect.soft(pickLetGo.card && pickLetGo.layers, `... and on a Tucked one lets the pick go: ${JSON.stringify(pickLetGo)}`).toBe(true);
+    const pickRaised = { row: await pickRow(page, 1), height: await heightIs(page, "half"), layers: await layersAre(page, 2) };
+    expect.soft(pickRaised.row && pickRaised.height && pickRaised.layers, `a pick raises it from Tucked to Half: ${JSON.stringify(pickRaised)}`).toBe(true);
     const picked = (await page.locator(`${CARD} h2`).innerText()).trim();
     await page.locator(FOLLOW).click();
     await waitForTruthy(page, `document.querySelector(${JSON.stringify(FOLLOW)}).dataset.follow === "on"`, 5_000);
@@ -110,7 +114,8 @@ test.describe("the Sheet on a phone", () => {
     await expect.soft(page.locator("button[aria-label='Cameras']"), "... and the way to the cameras").toBeVisible();
     // A link's flight leaves it Tucked.
     await open(page, baseURL!, `fixture=1&flight=${picked}`);
-    expect.soft((await cardComes(page)) && (await heightOf(page)) === "tucked" && (await layersAre(page, 0)), "a link's flight has its card, and leaves the Sheet Tucked").toBe(true);
+    const linked = { card: await cardComes(page), height: await heightOf(page), layers: await layersAre(page, 0) };
+    expect.soft(linked.card && linked.height === "tucked" && linked.layers, `a link's flight has its card, and leaves the Sheet Tucked: ${JSON.stringify(linked)}`).toBe(true);
   });
 
   test("the map: a pick, a tap, a Journey's 3D camera and another airport", async ({ page, baseURL, app }) => {
@@ -118,13 +123,16 @@ test.describe("the Sheet on a phone", () => {
     await stubEnRouteFlight(page);
     await open(page, baseURL!, "fixture=1#map=7/33.6/-84.4");
     await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
-    expect.soft((await cardComes(page)) && (await heightIs(page, "half")), "a flight picked on the map raises it to Half").toBe(true);
+    const mapPicked = { card: await cardComes(page), height: await heightIs(page, "half") };
+    expect.soft(mapPicked.card && mapPicked.height, `a flight picked on the map raises it to Half: ${JSON.stringify(mapPicked)}`).toBe(true);
     await page.touchscreen.tap(60, 160);
-    expect.soft((await heightIs(page, "tucked")) && (await cardShows(page)), "a tap on empty map tucks it and keeps the pick").toBe(true);
+    const mapTappedAgain = { height: await heightIs(page, "tucked"), card: await cardShows(page) };
+    expect.soft(mapTappedAgain.height && mapTappedAgain.card, `a tap on empty map tucks it and keeps the pick: ${JSON.stringify(mapTappedAgain)}`).toBe(true);
     await page.locator(FOLLOW).click();
     await page.locator("section[aria-label^='Followed flight']").waitFor({ timeout: 30_000 });
     await page.locator("button[aria-label='Cameras']").click();
-    expect.soft((await heightIs(page, "half")) && (await page.getByRole("group", { name: "En-route camera" }).isVisible()), "a Journey's cameras are one press from Tucked").toBe(true);
+    const cameras = { height: await heightIs(page, "half"), group: await page.getByRole("group", { name: "En-route camera" }).isVisible() };
+    expect.soft(cameras.height && cameras.group, `a Journey's cameras are one press from Tucked: ${JSON.stringify(cameras)}`).toBe(true);
     await page.keyboard.press("2");
     expect.soft(await heightIs(page, "tucked"), "a 3D camera tucks it").toBe(true);
     await page.touchscreen.tap(60, 200);
@@ -144,16 +152,20 @@ test.describe("the Sheet on a phone", () => {
     await open(page, baseURL!);
     await sheetTo(page, "half");
     await page.locator(SEARCH).click();
-    expect.soft((await heightIs(page, "full")) && (await page.locator("#atc-search").evaluate((el) => el === document.activeElement && parseFloat(getComputedStyle(el).fontSize) >= 16 && el.getBoundingClientRect().top < 260)), "search takes a phone's Sheet to Full, its field on top and focused").toBe(true);
+    const searchAtFull = { height: await heightIs(page, "full"), field: await page.locator("#atc-search").evaluate((el) => ({ focused: el === document.activeElement, fontSize: parseFloat(getComputedStyle(el).fontSize), top: el.getBoundingClientRect().top })) };
+    expect.soft(searchAtFull.height && searchAtFull.field.focused && searchAtFull.field.fontSize >= 16 && searchAtFull.field.top < 260, `search takes a phone's Sheet to Full, its field on top and focused: ${JSON.stringify(searchAtFull)}`).toBe(true);
     await page.keyboard.press("Escape");
-    expect.soft((await heightIs(page, "half")) && (await page.locator("#atc-search").count()) === 0, "closing it gives back the height it had").toBe(true);
+    const searchClosed = { height: await heightIs(page, "half"), fields: await page.locator("#atc-search").count() };
+    expect.soft(searchClosed.height && searchClosed.fields === 0, `closing it gives back the height it had: ${JSON.stringify(searchClosed)}`).toBe(true);
     await page.keyboard.press("/");
     await page.locator("#atc-search").waitFor({ timeout: 5_000 });
-    expect.soft(await page.locator("#atc-search").evaluate((el: HTMLInputElement) => el === document.activeElement && el.value === ""), "/ opens it, empty and focused").toBe(true);
+    const slashOpened = await page.locator("#atc-search").evaluate((el: HTMLInputElement) => ({ focused: el === document.activeElement, value: el.value }));
+    expect.soft(slashOpened.focused && slashOpened.value === "", `/ opens it, empty and focused: ${JSON.stringify(slashOpened)}`).toBe(true);
     await searchFor(page, "DAL524");
     await page.locator("#atc-search-list [role='option']").first().waitFor({ timeout: 5_000 });
     await page.keyboard.press("Enter");
-    expect.soft((await cardComes(page)) && (await heightIs(page, "half")) && (await layersAre(page, 2)), "a flight found shows its card at Half").toBe(true);
+    const flightFound = { card: await cardComes(page), height: await heightIs(page, "half"), layers: await layersAre(page, 2) };
+    expect.soft(flightFound.card && flightFound.height && flightFound.layers, `a flight found shows its card at Half: ${JSON.stringify(flightFound)}`).toBe(true);
   });
 
   test("access: names, the keyboard's path, and where the focus goes", async ({ page, baseURL, app }) => {
@@ -175,7 +187,8 @@ test.describe("the Sheet on a phone", () => {
     expect.soft(seen.includes("Menu") && seen.includes("Sheet height: Tucked") && seen.includes("Movements") && !seen.some((s) => /^(column-tab|Orbit|Share this view)/.test(s)), `Tucked, the keyboard finds the bar, the handle and the row's button, and nothing that is hidden: ${seen.join(", ")}`).toBe(true);
     await page.locator(MENU).focus();
     await page.keyboard.press("Enter");
-    expect.soft((await focusIs("Menu")) && (await page.evaluate(() => document.activeElement!.tagName)) === "H2", "the menu opened by keyboard has the focus on its title").toBe(true);
+    const menuFocus = { focus: await focusIs("Menu"), tag: await page.evaluate(() => document.activeElement!.tagName) };
+    expect.soft(menuFocus.focus && menuFocus.tag === "H2", `the menu opened by keyboard has the focus on its title: ${JSON.stringify(menuFocus)}`).toBe(true);
     await page.keyboard.press("Escape");
     expect.soft(await holds("[data-open-menu]"), "... and gives it back to its button").toBe(true);
     await sheetTo(page, "half");
@@ -351,7 +364,8 @@ test.describe("the Sheet on a phone, motion on", () => {
     await open(page, baseURL!);
     await page.evaluate(`(() => { window.__eased = 0; const own = Element.prototype.animate; Element.prototype.animate = function (...a) { if (this.matches("[data-sheet]")) window.__eased++; return own.apply(this, a); }; })()`);
     await page.locator(HANDLE).click();
-    expect((await heightIs(page, "half")) && (await page.evaluate("window.__eased")) === 1, "it eases to its height").toBe(true);
+    const eased = { height: await heightIs(page, "half"), eased: await page.evaluate("window.__eased") };
+    expect(eased.height && eased.eased === 1, `it eases to its height: ${JSON.stringify(eased)}`).toBe(true);
   });
 });
 
@@ -413,7 +427,8 @@ for (const [name, options] of [
       await page.locator("[data-menu-dot]").waitFor({ timeout: 5_000 }).catch(() => {});
       expect.soft([before, await dot(), await page.locator(MENU).getAttribute("aria-label")], "a dot on the menu says a filter is on, in its name as well").toEqual([0, 1, "Menu, filters on"]);
       await closeMenu(page);
-      expect.soft((await dot()) === 1 && (docked || (await heightOf(page)) === "full"), "... with the menu closed too, and closing it gives the Sheet back its height").toBe(true);
+      const menuDot = { dot: await dot(), docked, height: await heightOf(page) };
+      expect.soft(menuDot.dot === 1 && (menuDot.docked || menuDot.height === "full"), `... with the menu closed too, and closing it gives the Sheet back its height: ${JSON.stringify(menuDot)}`).toBe(true);
       // On the World map.
       await open(page, baseURL!, "fixture=1#map=7/32.3/-97.1");
       missing.length = 0;
@@ -435,12 +450,16 @@ test.describe("the Sheet docked", () => {
         await open(page, baseURL!);
         const box = (await page.locator(SHEET).boundingBox())!;
         expect.soft((await heightOf(page)) === null && Math.round(box.width) === 400 && Math.round(width - box.x - box.width) === 16 && Math.round(box.y) === 16 && box.y + box.height <= height - 15, `docked at the right, 400 px wide, 16 px from the edges, no taller than the screen: ${JSON.stringify(box)}`).toBe(true);
-        expect.soft(await page.locator("[data-top-bar]").evaluate((el, left) => el.getBoundingClientRect().right <= left && el.getBoundingClientRect().width >= 190, box.x), "the top bar stands beside it").toBe(true);
-        expect.soft((await pickRow(page)) && (await layersAre(page, 1)), "a pick is one entry, its card's").toBe(true);
+        const topBar = { ...(await page.locator("[data-top-bar]").evaluate((el) => { const r = el.getBoundingClientRect(); return { right: r.right, width: r.width }; })), left: box.x };
+        expect.soft(topBar.right <= topBar.left && topBar.width >= 190, `the top bar stands beside it: ${JSON.stringify(topBar)}`).toBe(true);
+        const pickedOne = { row: await pickRow(page), layers: await layersAre(page, 1) };
+        expect.soft(pickedOne.row && pickedOne.layers, `a pick is one entry, its card's: ${JSON.stringify(pickedOne)}`).toBe(true);
         await page.locator("[data-sheet-hide]").click();
-        expect.soft((await page.locator("[data-sheet-show]").isVisible()) && !(await page.locator(SHEET).isVisible()) && (await layersAre(page, 1)), "Hide leaves the Show button, and the pick").toBe(true);
+        const hidden = { show: await page.locator("[data-sheet-show]").isVisible(), sheet: await page.locator(SHEET).isVisible(), layers: await layersAre(page, 1) };
+        expect.soft(hidden.show && !hidden.sheet && hidden.layers, `Hide leaves the Show button, and the pick: ${JSON.stringify(hidden)}`).toBe(true);
         await page.locator("[data-sheet-show]").click();
-        expect.soft((await page.locator(CARD).isVisible()) && (await page.locator("[data-sheet-show]").count()) === 0, "Show brings it back as it was").toBe(true);
+        const shownAgain = { card: await page.locator(CARD).isVisible(), shows: await page.locator("[data-sheet-show]").count() };
+        expect.soft(shownAgain.card && shownAgain.shows === 0, `Show brings it back as it was: ${JSON.stringify(shownAgain)}`).toBe(true);
       });
     });
   }
@@ -461,7 +480,8 @@ test.describe("the Sheet docked", () => {
       await sheetTo(page, "half");
       const raised = await layersAre(page, 1);
       await page.setViewportSize({ width: 844, height: 390 });
-      expect.soft(raised && (await layersAre(page, 0)) && (await heightOf(page)) === null, "a raised Sheet docked leaves Back nothing to lower").toBe(true);
+      const dockedRaised = { raised, layers: await layersAre(page, 0), height: await heightOf(page) };
+      expect.soft(dockedRaised.raised && dockedRaised.layers && dockedRaised.height === null, `a raised Sheet docked leaves Back nothing to lower: ${JSON.stringify(dockedRaised)}`).toBe(true);
     });
 
     test("search opens a hidden panel and fills it", async ({ page, baseURL, app }) => {
@@ -469,7 +489,8 @@ test.describe("the Sheet docked", () => {
       await open(page, baseURL!);
       await page.locator("[data-sheet-hide]").click();
       await page.locator(SEARCH).click();
-      expect((await page.locator("#atc-search").isVisible()) && (await page.locator(SHEET).isVisible()), "search opens a hidden panel and fills it").toBe(true);
+      const searchHidden = { search: await page.locator("#atc-search").isVisible(), sheet: await page.locator(SHEET).isVisible() };
+      expect(searchHidden.search && searchHidden.sheet, `search opens a hidden panel and fills it: ${JSON.stringify(searchHidden)}`).toBe(true);
     });
 
     test("Hide gives the focus to Show, and Show to Hide", async ({ page, baseURL, app }) => {
@@ -479,7 +500,8 @@ test.describe("the Sheet docked", () => {
       await page.keyboard.press("Enter");
       const shown = await waitForTruthy(page, `document.activeElement.matches("[data-sheet-show]")`, 3_000).then(() => true, () => false);
       await page.keyboard.press("Enter");
-      expect(shown && (await waitForTruthy(page, `document.activeElement.matches("[data-sheet-hide]")`, 3_000).then(() => true, () => false)), "Hide gives the focus to Show, and Show to Hide").toBe(true);
+      const focusSwapped = { shown, hide: await waitForTruthy(page, `document.activeElement.matches("[data-sheet-hide]")`, 3_000).then(() => true, () => false) };
+      expect(focusSwapped.shown && focusSwapped.hide, `Hide gives the focus to Show, and Show to Hide: ${JSON.stringify(focusSwapped)}`).toBe(true);
     });
 
     test("Hide closes the menu with the panel, and its entry", async ({ page, baseURL, app }) => {
@@ -522,7 +544,8 @@ test.describe("the notice strip's most urgent of two", () => {
     expect.soft(await kind(), "... and the feed's notice is under it once that is dismissed").toBe("feed");
     expect.soft(await page.evaluate(() => document.activeElement!.matches("[data-notice] button")), "... with the focus on the button that dismisses it").toBe(true);
     await page.keyboard.press("Enter");
-    expect.soft(await waitForTruthy(page, `!document.querySelector("[data-notice]") && document.activeElement.matches("[data-open-menu]")`, 5_000).then(() => true, () => false), "... and the last one dismissed leaves it on the menu's button").toBe(true);
+    const lastDismissed = { settled: await waitForTruthy(page, `!document.querySelector("[data-notice]") && document.activeElement.matches("[data-open-menu]")`, 5_000).then(() => true, () => false), notices: await page.locator("[data-notice]").count(), focus: await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)) };
+    expect.soft(lastDismissed.settled, `... and the last one dismissed leaves it on the menu's button: ${JSON.stringify(lastDismissed)}`).toBe(true);
   });
 });
 
@@ -549,7 +572,8 @@ async function airportsChecks(page: Page, baseURL: string, name: string, phone: 
   expect.soft(wide.rows.length > 10 && wide.rows.some((r) => r.n > 0) && wide.rows.every((r, i) => !i || wide.rows[i - 1].n >= r.n), `${name}: its list is every airport in view, the busiest first: ${JSON.stringify(wide.rows.slice(0, 6))}`).toBe(true);
   if (phone) {
     await page.getByRole("button", { name: "Airports", exact: true }).click();
-    expect.soft((await heightIs(page, "half")) && (await page.locator("[data-airports] button").first().isVisible()), "Airports raises the list to Half").toBe(true);
+    const airports = { height: await heightIs(page, "half"), first: await page.locator("[data-airports] button").first().isVisible() };
+    expect.soft(airports.height && airports.first, `Airports raises the list to Half: ${JSON.stringify(airports)}`).toBe(true);
   }
   await page.evaluate(`(${GLOBE}.map.jumpTo({ center: [-97, 32.8], zoom: 8 }), 0)`);
   await sleep(1500);

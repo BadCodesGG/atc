@@ -51,6 +51,15 @@ test.describe("search at the airport", () => {
     await expect(status(page), "nothing matches: it says so, at ATL, with what to try").toHaveText(`No match at ATL for "qqqq". Try a callsign, airline, gate or airport.`, { timeout: 5_000 });
     await expect(options(page)).toHaveCount(0);
   });
+
+  test("a gate at the airport on show, and another airport by its code, are found", async ({ app, page }) => {
+    await app.open("fixture=1", { hold: false });
+    await app.waitForDiorama();
+    await searchFor(page, "gate a1");
+    await expect(options(page).filter({ hasText: /\bGate A1\b/ }).first(), `"gate a1" finds ATL's gate A1`).toBeVisible({ timeout: 10_000 });
+    await searchFor(page, "DFW");
+    await expect(options(page).filter({ hasText: /\bDFW\b/ }).filter({ hasText: /Dallas/ }).first(), "DFW finds Dallas-Fort Worth among the airports").toBeVisible({ timeout: 10_000 });
+  });
 });
 
 test.describe("search for a flight elsewhere", () => {

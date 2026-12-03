@@ -106,7 +106,7 @@ for (const theme of THEMES) {
     for (const [surface, query, hash, ready] of surfaces) {
       test(`${surface}: every control on screen at every size, at each height and with each part open, and 44 px`, async ({ app, page }) => {
         test.setTimeout(900_000);
-        // The radar's frames come from a third party: with none, its note (the longest it has) is what is laid out.
+        // The radar's frames come from a third party: with none, the notice strip says it is unavailable, and that is laid out.
         await noRadar(page);
         if (surface === "flight" || surface === "journey") await stubEnRouteFlight(page);
         await app.open(query, { hash, hold: false });
@@ -176,7 +176,7 @@ test.describe("text inputs at 16 px", () => {
         await app.open("fixture=1", { hold: false });
         await page.locator(HANDLE).waitFor({ state: "attached", timeout: 60_000 });
         const all = await inputSizes(page);
-        expect(all.length === 3 && all.every(([, px]) => px >= 16), JSON.stringify(all)).toBe(true);
+        expect(all.length === 3 && all.every(([, px]) => px >= 16), `${JSON.stringify(all)}`).toBe(true);
       });
     });
   }
@@ -185,7 +185,7 @@ test.describe("text inputs at 16 px", () => {
     await app.open("fixture=1", { hash: "#map=8.5/33.6/-85.4", hold: false });
     await app.waitForMap();
     const all = await inputSizes(page);
-    expect(all.length >= 3 && all.every(([, px]) => px >= 16), JSON.stringify(all)).toBe(true);
+    expect(all.length >= 3 && all.every(([, px]) => px >= 16), `${JSON.stringify(all)}`).toBe(true);
   });
 
   test.describe("1440x900", () => {

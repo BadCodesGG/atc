@@ -53,6 +53,18 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
       await expect(families.filter({ hasText: lastName }), "the chosen chip is among them").toHaveAttribute("aria-pressed", "true");
     });
 
+    test("on the World map, the groups are of the aircraft in view, and a long one folds", async ({ app, page }) => {
+      // From zoom 5.5 the map draws the recorded regions round ATL: dozens of airlines in view (atc-app.tsx reads
+      // the map's subjects in view for the options there).
+      await app.open("fixture=1", { hash: "#map=6.5/33.6/-84.4", hold: false });
+      await app.waitForMap();
+      await openFilters(page);
+      const all = group(page, "Airline").getByRole("button", { name: /^Show all \d+$/ });
+      await expect(all, "the map's Airline group, past 8, folds").toBeVisible({ timeout: 30_000 });
+      expect(Number(/\d+/.exec(await all.innerText())![0]), "Show all names more than the fold").toBeGreaterThan(FOLD_AT);
+      await expect(chips(page, "Airline"), "folded, 8 chips show").toHaveCount(FOLD_AT);
+    });
+
     test("a filter narrows the count, is written in the address, and Clear takes it off", async ({ app, page }) => {
       await app.open("fixture=1", { hold: false });
       await app.waitForDiorama();
@@ -79,6 +91,8 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
       await expect.poll(() => new URL(page.url()).searchParams.get("theme"), { message: "and the address" }).toBe("dark");
       const graphics = menu.getByRole("group", { name: "Graphics" });
       for (const tier of ["Low", "Medium", "High"]) await expect(graphics.getByRole("button", { name: tier, exact: true }), `the graphics entry offers ${tier}`).toBeVisible();
+      await graphics.getByRole("button", { name: "Low", exact: true }).click();
+      await expect(graphics.getByRole("button", { name: "Low", exact: true }), "a tier pressed is the one chosen").toHaveAttribute("aria-pressed", "true");
       await expect(menu.locator("[data-alerts]"), "the alerts entry is in the menu").toBeVisible();
       // The view group turns the Diorama: the map under it follows its bearing.
       const bearing = () => page.evaluate(`${GLOBE}.map.getBearing()`) as Promise<number>;

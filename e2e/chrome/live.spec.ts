@@ -35,7 +35,7 @@ test.describe("the chrome on the live feed @live", () => {
       await app.waitForMap(90_000);
       const callsign = await airborneCallsign(page);
       await searchFor(page, callsign);
-      await expect(page.locator("section[aria-label='Search'] [role='status']"), `search for ${callsign}`).toHaveText(new RegExp(`^(\\d+ results?|${callsign} is not airborne right now\\.)$`), { timeout: 20_000 });
+      await expect(page.locator("section[aria-label='Search'] [role='status']"), `search for ${callsign}`).toHaveText(new RegExp(`^([1-9]\\d* results?|${callsign} is not airborne right now\\.)$`), { timeout: 20_000 });
       expect(errors).toEqual([]);
     });
   });

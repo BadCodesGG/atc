@@ -26,7 +26,7 @@ test("/ opens search from anywhere outside a field, and is typed when inside one
 test("the Diorama's view keys turn and zoom its camera, and the map under it follows", async ({ app, page }) => {
   await app.open("fixture=1", { hold: false });
   await app.waitForDiorama();
-  const view = async () => (await page.evaluate(`(() => { const m = ${GLOBE}.map; return [m.getBearing(), m.getZoom()]; })()`)) as [number, number];
+  const view = async () => (await page.evaluate(`(() => { const m = ${GLOBE}.map; const c = m.getCenter(); return [m.getBearing(), m.getZoom(), c.lng, c.lat]; })()`)) as [number, number, number, number];
   await page.locator("[role='application']").focus();
   await sleep(1500);
   const [b0, z0] = await view();
@@ -37,6 +37,14 @@ test("the Diorama's view keys turn and zoom its camera, and the map under it fol
   await expect.poll(async () => (await view())[0], { message: "Q turns it back", timeout: 10_000 }).not.toBeCloseTo(b1, 0);
   await page.keyboard.press("+");
   await expect.poll(async () => (await view())[1], { message: "+ zooms in", timeout: 10_000 }).toBeGreaterThan(z0 + 0.05);
+  const [, z1] = await view();
+  await page.keyboard.press("-");
+  await expect.poll(async () => (await view())[1], { message: "- zooms out", timeout: 10_000 }).toBeLessThan(z1 - 0.05);
+  const [b2, , lng2, lat2] = await view();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => { const [, , lng, lat] = await view(); return Math.hypot(lng - lng2, lat - lat2); }, { message: "an arrow pans the view", timeout: 10_000 }).toBeGreaterThan(1e-6);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(async () => (await view())[0], { message: "Shift and an arrow turns it", timeout: 10_000 }).not.toBeCloseTo(b2, 0);
 });
 
 test.describe("a Journey's camera keys @gpu", () => {
