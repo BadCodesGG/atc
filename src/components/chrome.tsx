@@ -436,6 +436,7 @@ const IDLE = "Replay builds up while the page is open";
 export function TimeBar({
   clock,
   zone = "",
+  title = "",
   replay,
   onLive,
   onRate,
@@ -444,8 +445,10 @@ export function TimeBar({
   share,
 }: {
   clock: string;
-  /** The clock's time zone, "EDT": the airport's own, which need not be the reader's. */
+  /** The clock's time zone, "EDT": the reader's own on the world map, the airport's in a Diorama. */
   zone?: string;
+  /** Whose time the clock is, "Local time at the airport (EDT)" or "Your local time (GMT)" (clockFace). */
+  title?: string;
   replay?: TimeBarReplay | null;
   /** On the world map: the replay is the diorama's, so only LIVE and the clock are shown. */
   liveOnly?: boolean;
@@ -508,7 +511,7 @@ export function TimeBar({
       </span>
       <div aria-hidden className={`h-6 w-px shrink-0 bg-hairline @max-[26rem]/page:hidden ${liveOnly ? "ml-1" : "in-data-[sheet=docked]:hidden"}`} />
       {/* On a phone the zone sits under the time, so naming it costs the scrubber none of its width; under 22rem it is only read out. */}
-      <time title={zone ? `Local time at the airport (${zone})` : undefined} className={`flex shrink-0 flex-col in-data-[sheet=docked]:ml-auto items-center px-3 text-sm font-semibold leading-tight tabular-nums @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-[2px]`}>
+      <time title={title || undefined} className={`flex shrink-0 flex-col in-data-[sheet=docked]:ml-auto items-center px-3 text-sm font-semibold leading-tight tabular-nums @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-[2px]`}>
         <span>{clock}</span>
         {zone && (
           <>

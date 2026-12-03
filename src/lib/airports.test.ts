@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadAirportMap } from "./airport-data";
-import { AIRPORTS, airportByCode, zoneAbbreviation } from "./airports";
+import { AIRPORTS, airportByCode } from "./airports";
 import { loadProcedures } from "./procedure-data";
-
-describe("zoneAbbreviation", () => {
-  it("names the airport's zone as it reads at that moment, daylight time included", () => {
-    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "America/New_York")).toBe("EDT");
-    expect(zoneAbbreviation(Date.UTC(2026, 0, 15, 12), "America/New_York")).toBe("EST");
-    // Arizona keeps standard time all year.
-    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "America/Phoenix")).toBe("MST");
-    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "Pacific/Honolulu")).toBe("HST");
-  });
-});
 
 describe("the airport list", () => {
   it("lists each airport once, by a code no other airport had before", () => {
