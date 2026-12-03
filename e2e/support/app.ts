@@ -27,6 +27,16 @@ export function metresBetween(a: { lat: number; lon: number }, b: { lat: number;
 }
 
 /**
+ * The text of the first element `locator` finds now, or null with none: a read that does not wait for one to appear
+ * (as `document.querySelector(...)?.textContent`), for a poll.
+ */
+export async function textNow(locator: Locator): Promise<string | null> {
+  const first = locator.first();
+  if (!(await first.count())) return null;
+  return first.textContent({ timeout: 1_000 }).catch(() => null);
+}
+
+/**
  * Polls `read` until `ok` holds of what it returns, every `every` ms, up to `timeout` ms; returns the value that
  * held, or throws with the last one read. The suite's one wait for the page's own state: page.waitForFunction
  * with a string needs eval, which the app's CSP forbids, so a read goes through page.evaluate (the debugger
@@ -139,6 +149,13 @@ export class AppPage {
   /** The address's `#map=` view now. */
   async mapHash(): Promise<MapHash | null> {
     return parseMapHash(this.page.url());
+  }
+
+  /** Takes the focus off any field, so a digit typed is the page's shortcut, not the reader's text. */
+  async blurFocus(): Promise<void> {
+    await this.page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
   }
 
   /** The World map's state (fiber.ts). */

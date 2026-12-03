@@ -98,6 +98,13 @@ export class EnRouteController {
       this.fallBack("webgl");
       this.drop();
     });
+    // Given back, MapLibre rebuilds the style from its snapshot taken as the context was lost: the 3D view's
+    // (terrain, the relief, the flight's flat marks hidden), which drop's apply could not take off with no style
+    // there. Once that style has loaded it is brought to the camera the view has now (Map, after the loss).
+    map.on("webglcontextrestored", () => {
+      if (map.isStyleLoaded()) this.apply();
+      else map.once("style.load", () => this.apply());
+    });
     // In a 3D camera a drag (mouse or touch) peeks round the aircraft, rather than moving the map.
     const canvas = map.getCanvasContainer();
     canvas.addEventListener("pointerdown", this.onPeekDown);

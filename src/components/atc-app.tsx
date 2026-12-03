@@ -62,9 +62,11 @@ import { isTypingTarget, SearchPane, useSearchKey } from "./search-box";
 import { ShareControl } from "./share-control";
 import { quietArrival } from "@/lib/journey-arrival";
 import { journeyFrame, type ReaderAction, releasesJourney } from "@/lib/journey-release";
-import { arrivedCard, selectedOf } from "@/lib/journey-card";
+import { arrivedCard, heldDrawn, type HeldDrawn, selectedOf } from "@/lib/journey-card";
 import { flightPhase, journeyView } from "@/lib/journey-view";
 import { type FlightIdentity, lostNote, type MapFlight, mapFlightCard, soughtStep } from "@/lib/globe/map-flight";
+import { mapFollowOrigin } from "@/lib/route-fit";
+import { skyPoint } from "@/lib/globe/map-traffic";
 // weather
 import type { Metar } from "@/lib/metar";
 import { atmosphere, backdropOver } from "@/lib/scene/atmosphere";
@@ -78,7 +80,7 @@ import { useSearch } from "./use-search";
 import type { SearchProps } from "./search-box";
 import type { FlightAnswer } from "@/lib/flight-lookup";
 import { remoteSummary, type RemoteSummary } from "@/lib/search";
-import { asksToFollow, FLIGHT_PARAM, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, withFollow } from "@/lib/follow-link";
+import { asksToFollow, FLIGHT_PARAM, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, strayFollow, withFollow } from "@/lib/follow-link";
 import { type RadarControl, useRadar } from "./use-radar";
 // alerts
 import { inBounds } from "@/lib/alerts";
@@ -125,8 +127,6 @@ const NOTICE_MS = 8000;
 const MAP_FOLLOW_MS = 250;
 /** How far down the frame, CSS pixels, the colour under the header's fade is read: the middle of its solid part. */
 const SCRIM_ROW_PX = 56;
-/** A flight followed from the map this near its origin, metres, brings that airport's diorama up first. */
-const FOLLOW_NEAR_M = 150_000;
 /**
  * How long a flight the search sent the map to may take to be selected there and still be followed,
  * ms: the fly there, and a few reads of its traffic.
@@ -569,8 +569,13 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     resumeRef.current = null;
     return resume;
   };
-  // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already.
-  useEffect(readResume, []);
+  // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already. A follow= that
+  // names no flight to follow goes from the address then, so no later `flight=` is read as a Resume's.
+  useEffect(() => {
+    readResume();
+    const clean = strayFollow(window.location.href);
+    if (clean) pageAddress().write(clean);
+  }, []);
   const resumeCameraRef = useRef<ResumeCamera | null>(null);
   const [resumeNote, setResumeNote] = useState<string | null>(null);
   const resumeFailed = (name: string, kind: ResumeMiss) => {
@@ -846,6 +851,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const sheetFrame = sheet.frameRef;
   const leaderRef = useRef<SVGLineElement>(null);
   const pickedRef = useRef<string | null>(null);
+  /** The journey's flight as this diorama last drew it, for the card to keep while the feed has lost the aircraft: kept across a scene rebuilt for a theme. */
+  const heldRef = useRef<HeldDrawn<TrafficEntry> | null>(null);
   /** The flight the page's own link picked (useSearch): its card was open before the reader did anything. */
   const linkedRef = useRef<string | null>(null);
   // A diorama made while a flight is followed on the map (one followed from the map, near its origin) opens on that flight, as the origin's does when it climbs out.
@@ -1040,11 +1047,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const hex = flight && readHex(flight.id);
     const at = globe?.selectedAt;
     if (!globe || !flight || !hex || !at || flight.lostAt !== null) return;
-    const named = flight.route && airportByCode(flight.route.origin.code.toLowerCase());
-    const nearest = AIRPORTS.reduce((best, a) => (Math.hypot(...toLocal(a, at.latitude, at.longitude)) < Math.hypot(...toLocal(best, at.latitude, at.longitude)) ? a : best));
-    const origin = named || nearest;
-    const near = origin.code !== airport.code && Math.hypot(...toLocal(origin, at.latitude, at.longitude)) < FOLLOW_NEAR_M;
-    world.startJourney({ hex, callsign: flight.callsign ?? hex.toUpperCase(), origin, route: flight.route, originKnown: !!named }, () => {
+    // The card's route already fits what the aircraft is doing (route-fit.ts); its origin, or a stand-in that is never its destination.
+    const { origin, originKnown, landHere } = mapFollowOrigin(flight.route, skyPoint(at, flight), AIRPORTS);
+    const near = origin.code !== airport.code && landHere;
+    world.startJourney({ hex, callsign: flight.callsign ?? hex.toUpperCase(), origin, route: flight.route, originKnown }, () => {
       // The page's diorama is the origin's while the flight is still near it, as it is when a flight climbs out of its own: the map's camera and the diorama's metres then agree.
       if (near) onAirport(origin.code, undefined, "landing");
       world.journeyToMap(globe.view, airportByCode(globe.airportCode) ?? origin, performance.now());
@@ -1921,8 +1927,6 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       observer.observe(host);
 
       let entries: TrafficEntry[] = entriesRef.current;
-      /** The journey's flight as this diorama last drew it, for the card to keep while the feed has lost the aircraft. */
-      let lastFollowed: TrafficEntry | null = null;
       // filters: how far each aircraft is faded out for them, and the predicted paths left once those are taken away.
       const ghosts = new Ghosts();
       const seen = seenRef.current;
@@ -2184,10 +2188,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         if (owner) pickedRef.current = owner.hex;
         // Picked by the link no longer, once another has been.
         if (pickedRef.current !== linkedRef.current) linkedRef.current = null;
-        const drawnNow = owner && entries.find((e) => e.aircraft.id === owner.hex);
-        if (drawnNow) lastFollowed = drawnNow;
-        else if (!owner || lastFollowed?.aircraft.id !== owner.hex) lastFollowed = null;
-        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: lastFollowed });
+        const drawnNow = (owner && entries.find((e) => e.aircraft.id === owner.hex)) ?? null;
+        heldRef.current = heldDrawn(heldRef.current, { airport: airport.code, journey: owner, drawn: drawnNow });
+        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: heldRef.current?.entry ?? null });
         // A flight that went quiet by its stand is shown parked there, whatever its last listing said.
         const arrived = owner?.arrived();
         const selected = found && arrived?.quiet && found.aircraft.id === owner!.hex ? { ...found, card: arrivedCard(found.card, arrived) } : found;

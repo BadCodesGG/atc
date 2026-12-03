@@ -61,6 +61,16 @@ export function withFollow(href: string, follow: FollowLink | null): URL {
   return url;
 }
 
+/**
+ * The address without its `follow=` (and the `flight=` beside it) when it asks to follow but names no flight that
+ * could be followed (`?follow=chase` alone, `?flight=&follow=side`); null when it has no follow, or one readFollow
+ * takes. Left in, a stray follow made a later search pick's `flight=` read as a Resume's on the next reload.
+ */
+export function strayFollow(href: string): URL | null {
+  if (!asksToFollow(new URL(href).searchParams) || readFollow(href)) return null;
+  return withFollow(href, null);
+}
+
 export type FollowFetcher = (url: string) => Promise<{ status: number; body: unknown }>;
 
 /** Where the followed flight is now: found on the feed, gone from it, or unknown (the feed could not be asked). */

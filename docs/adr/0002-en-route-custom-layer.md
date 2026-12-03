@@ -140,7 +140,7 @@ it, with no second canvas.
   look in its world, and `mapCamera` gives the zoom in MapLibre's metres, so the eye, the aircraft and the
   centre are on one line in the map's own maths and the aircraft is drawn on the framing point (the middle
   of the padded view) at every height, track and ground (`en-route.test.ts` projects it with MapLibre's
-  camera, 1,000 to 51,000 ft, within half a pixel; `smoke-en-route-journey.mjs` checks it at FL390 on
+  camera, 1,000 to 51,000 ft, within half a pixel; `e2e/follow/en-route-journey.spec.ts` checks it at FL390 on
   track 020 at every size).
 - **The far ground fades into the horizon's haze, drawn by the layer.** MapLibre's own fog cannot do it on
   a look near level: its fog starts at its fog matrix's near plane, the map centre's height over sea level
@@ -285,8 +285,8 @@ The Diorama stays as it is: a separate overlay canvas on the same camera, crossf
   through the rig's ease from the flat shot), `src/lib/globe/en-route-journey.test.ts` (the share at both ends,
   its ease, the blend, the camera held in the origin's Diorama, Approach else Orbit, the fallback rule and
   its notice), `src/lib/journey-aloft.test.ts`, `src/lib/globe/way-aloft-layer.test.ts` and `src/lib/globe/way-aloft.test.ts` (the way left's heights, its ribbon, pieces, dashes counted on screen and colours; the layer in place of the ground lines in a 3D camera, and the ground lines back on Map or when it fails), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
-  sky unchanged, the relief's strength and Dark's light by zoom and by a level look, the haze's start in eye heights); smoke: `scripts/smoke-en-route-chase.mjs`, `scripts/smoke-en-route-cameras.mjs` and
-  `scripts/smoke-en-route-journey.mjs` (gate to gate in Chase, phone and tablet, the aircraft in the band
+  sky unchanged, the relief's strength and Dark's light by zoom and by a level look, the haze's start in eye heights); e2e: `e2e/follow/en-route-chase.spec.ts`, `e2e/follow/en-route-cameras.spec.ts` and
+  `e2e/follow/en-route-journey.spec.ts` (gate to gate in Chase, phone and tablet, the aircraft in the band
   below the card, the switch on one row, hillshade and sky in 3D only, the same band and the wide Chase
   framing at FL390 on track 020, the fallback).
 

@@ -8,7 +8,7 @@
  *   SMOKE_URL=http://localhost:3181 node scripts/smoke-runway-visible.mjs
  *
  * The page exposes no handle on its scene, so the check reaches it through React's fiber, as
- * scripts/smoke-journey-live.mjs does.
+ * e2e/follow/journey-live.spec.ts does (through e2e/support/fiber.ts).
  */
 
 import { readFileSync } from "node:fs";

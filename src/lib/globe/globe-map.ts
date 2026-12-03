@@ -11,6 +11,7 @@ import { withMapHash } from "../share-link";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
+import { fittingRoute } from "../route-fit";
 import type { OrbitView } from "../scene/orbit";
 import type { ThemeKey } from "../scene/theme";
 import { type MapFeed, REGION_RECKON, type SharedSky, trackerFeed } from "../shared-sky";
@@ -32,7 +33,7 @@ import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
 import { WayAloftControl } from "./way-aloft";
-import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
+import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skyPoint, skySubject, subjectsInView } from "./map-traffic";
 
 /**
  * The world map under the diorama: MapLibre on OpenFreeMap's tiles, with every built airport and its
@@ -198,7 +199,7 @@ export class GlobeMap {
   private traffic: MapFeed;
   /**
    * The map's own tracker, behind `traffic` with the fixture (and live until setSky): the recorded regions as
-   * one moment. Kept as a field, not only in `traffic`'s closure, so scripts/smoke-map-select.mjs can take an
+   * one moment. Kept as a field, not only in `traffic`'s closure, so e2e/follow/map-select.spec.ts can take an
    * aircraft out of the fixture's sky.
    */
   private readonly ownTracker: Tracker;
@@ -1312,7 +1313,8 @@ export class GlobeMap {
     }
     const a = tracked[found];
     const at = aircraft.features[found].geometry.coordinates;
-    const route = this.routeOf(a.callsign);
+    // A route that does not fit what the aircraft is doing (its next leg, say) is none (route-fit.ts).
+    const route = fittingRoute(this.routeOf(a.callsign), skyPoint({ latitude: at[1], longitude: at[0] }, a), AIRPORTS);
     const path = selectedPath(this.history.track(a.id), at, route);
     this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, labelled ? this.subjectLabel(a, at, "selected") : null);
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);

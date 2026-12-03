@@ -2,7 +2,7 @@ import type { Airport } from "../airports";
 import type { Subject } from "../filters";
 import type { FlightRoute } from "../routes";
 import type { AircraftLabel } from "./aircraft-labels";
-import { KNOTS, type Origin, toGeo, toLocal } from "../geo";
+import { KNOTS, type Origin, toGeo, toLocal, turn } from "../geo";
 import type { RegionSnapshot } from "../region";
 import type { TrackedAircraft } from "../tracker";
 import type { Aircraft, TrafficSnapshot } from "../traffic";
@@ -74,14 +74,37 @@ export function mergeRegions(regions: readonly RegionSnapshot[], origin: Origin,
 }
 
 /** Degrees between two compass bearings, 0 to 180. */
-const apart = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+const apart = (a: number, b: number) => Math.abs(turn(b, a));
+
+/** An aircraft as classify and skyPhase read it. */
+export type SkyPoint = { latitude: number; longitude: number; altitudeFt: number; onGround: boolean; verticalRateFpm: number | null; headingDeg: number };
+
+/** The SkyPoint of an aircraft at `at`: what classify, skyPhase and route-fit.ts read of it. A heading not known reads as north. */
+export function skyPoint(
+  at: { latitude: number; longitude: number },
+  a: { altitudeFt: number; onGround: boolean; verticalRateFpm: number | null; headingDeg: number | null },
+): SkyPoint {
+  return { latitude: at.latitude, longitude: at.longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg ?? 0 };
+}
+
+/**
+ * What settled an aircraft's phase near a built airport: `rate`, its vertical rate (descending toward the field,
+ * climbing away from it); `heading`, only its heading low in the circuit, a guess good for a colour but not for
+ * calling its route wrong (route-fit.ts). Null on the ground or cruising, where neither is read.
+ */
+export type JudgedBy = "rate" | "heading" | null;
 
 /** What an aircraft is doing, as the map colours it. */
-export function classify(
-  a: { latitude: number; longitude: number; altitudeFt: number; onGround: boolean; verticalRateFpm: number | null; headingDeg: number },
-  airports: readonly Airport[],
-): SkyKind {
-  if (a.onGround) return "ground";
+export function classify(a: SkyPoint, airports: readonly Airport[]): SkyKind {
+  return skyPhase(a, airports).kind;
+}
+
+/**
+ * What an aircraft is doing (classify), the built airport it is arriving at or departing from (null on the ground
+ * or cruising), and what settled that (JudgedBy).
+ */
+export function skyPhase(a: SkyPoint, airports: readonly Airport[]): { kind: SkyKind; airport: Airport | null; judgedBy: JudgedBy } {
+  if (a.onGround) return { kind: "ground", airport: null, judgedBy: null };
   let nearest: { airport: Airport; distance: number; x: number; y: number } | null = null;
   for (const airport of airports) {
     // The aircraft in the airport's metres: x east, y north of it.
@@ -89,15 +112,17 @@ export function classify(
     const distance = Math.hypot(x, y);
     if (distance < ARRIVAL_RANGE_M && (!nearest || distance < nearest.distance)) nearest = { airport, distance, x, y };
   }
-  if (!nearest) return "cruise";
+  const cruise = { kind: "cruise" as const, airport: null, judgedBy: null };
+  if (!nearest) return cruise;
   const above = a.altitudeFt - nearest.airport.elevationFt;
-  if (above > ARRIVAL_CEILING_FT) return "cruise";
+  if (above > ARRIVAL_CEILING_FT) return cruise;
   const toward = apart(a.headingDeg, (Math.atan2(-nearest.x, -nearest.y) * 180) / Math.PI) < TOWARD_DEG;
   const rate = a.verticalRateFpm;
-  if (rate !== null && rate <= -CLIMB_FPM && toward) return "arriving";
-  if (rate !== null && rate >= CLIMB_FPM && !toward) return "departing";
-  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return toward ? "arriving" : "departing";
-  return "cruise";
+  const at = nearest.airport;
+  if (rate !== null && rate <= -CLIMB_FPM && toward) return { kind: "arriving", airport: at, judgedBy: "rate" };
+  if (rate !== null && rate >= CLIMB_FPM && !toward) return { kind: "departing", airport: at, judgedBy: "rate" };
+  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return { kind: toward ? "arriving" : "departing", airport: at, judgedBy: "heading" };
+  return cruise;
 }
 
 interface Point<P> {
