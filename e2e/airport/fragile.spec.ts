@@ -5,7 +5,7 @@ import { expect, test } from "../support/test";
  * Fragile spots, each a bug the app could quietly bring back, on the frozen fixture:
  *
  * - midnight: a clock built with `hour12: false` reads "24:05" in some engines; the TimeBar must read 00:05
- *   (clock.ts names the hour cycle);
+ *   (clock.ts names the hour cycle), on the map in the reader's zone and in a Diorama in the airport's;
  * - `#map=` with a pitch past the map's 78 degrees (79 to 110): read as no view at all (camera.ts MAX_PITCH,
  *   mapHashCamera, as the page opens), never handed to the map, which would throw or tilt under the ground;
  * - the address written before the router patches the history (page-address.ts write): a parameter the page
@@ -27,6 +27,34 @@ test.describe("midnight on the TimeBar", () => {
     await expect(app.clock, "the map's clock is the reader's own").toHaveAttribute("title", /^Your local time/);
     await expect(app.clock, "it reads 00:0x after midnight").toContainText(/^00:0\d/);
     await expect(app.clock).not.toContainText(/^24:/);
+  });
+
+  // The Diorama's clock is the feed's time in the airport's zone (atc-app.tsx drawnTime): a live page, its feed
+  // stubbed with one aircraft at Atlanta, its time running from five past midnight there. Every other API call is
+  // answered 503 (weather included, so no sun time moves the clock), which the console logs: held to no check here.
+  test.describe("in Atlanta's Diorama", () => {
+    test.use({ cleanConsole: false });
+
+    test("five past midnight at Atlanta reads 00:05 in its Diorama, never 24:05", async ({ app, page }) => {
+      test.setTimeout(180_000);
+      // 04:05 UTC on a summer night is 00:05 EDT, Atlanta's time and the device's.
+      const MIDNIGHT = "2026-07-15T04:05:00Z";
+      await shiftWallClock(page, MIDNIGHT);
+      const from = Date.parse(MIDNIGHT) / 1000;
+      const t0 = Date.now() / 1000;
+      // A whole Aircraft as /api/traffic answers it (src/lib/traffic.ts), as diorama-cameras.spec.ts stubs it.
+      const aircraft = { id: "a1b2c3", callsign: "TST123", registration: null, typeCode: "A320", military: false, category: "A3", latitude: 33.6405, longitude: -84.4277, x: 37, y: 423, altitudeFt: 0, onGround: true, groundSpeedKt: 0, trackDeg: 90, verticalRateFpm: 0, positionAge: 0, source: "adsb_icao", squawk: null };
+      await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
+      await page.route(
+        (url) => url.pathname === "/api/traffic/atl",
+        (route) => route.fulfill({ json: { airport: "atl", time: from + (Date.now() / 1000 - t0), aircraft: [aircraft], routes: {} } }),
+      );
+      await page.goto("/");
+      await app.waitForDiorama();
+      await expect(app.clock, "the Diorama's clock is the airport's").toHaveAttribute("title", /^Local time at the airport/, { timeout: 60_000 });
+      await expect(app.clock, "it reads 00:0x after midnight at Atlanta").toContainText(/^00:0\d/, { timeout: 30_000 });
+      await expect(app.clock).not.toContainText(/^24:/);
+    });
   });
 });
 

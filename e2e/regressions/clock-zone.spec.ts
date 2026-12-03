@@ -1,5 +1,8 @@
 import recording from "../../src/lib/__fixtures__/adsblol_atl.json" with { type: "json" };
+import { poll } from "../support/app";
 import { shiftWallClock } from "../support/clock";
+import { drawnLonLat, selectOnMap } from "../support/fiber";
+import { CALLSIGN, flatTerrainTiles, HEX, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
 
 /**
@@ -46,5 +49,51 @@ test.describe("the TimeBar's clock: the reader's time on the map, the airport's 
     }).toPass({ timeout: 60_000, intervals: [500, 1_000] });
     await expect(app.clock).toHaveAttribute("title", "Your local time (GMT)");
     await expect(app.clock).toContainText("GMT");
+  });
+});
+
+/**
+ * A followed flight crossing a time-zone line on the map: the en-route flight (stubs.ts), drawn in the fixture's sky
+ * in Alabama on Central time, flown east by the stub across the state line into Georgia on Eastern time. The map's
+ * clock is the reader's all the way, never the zone under the flight. The device's wall clock runs as it is, so the
+ * stub's feed times agree with it: London's zone is the one Intl gives for now (GMT in winter, BST in summer).
+ */
+test.describe("the TimeBar's clock across a followed flight's time-zone change @gpu", () => {
+  const READER_ZONE = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/London", timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")!.value;
+  /** The Alabama-Georgia line at latitude 33.7, near enough: west of it Central time, east Eastern. */
+  const STATE_LINE = -85.37;
+
+  test("followed east from Central into Eastern time, the map's clock stays the reader's", async ({ app, page }) => {
+    test.setTimeout(300_000);
+    await flatTerrainTiles(page);
+    await stubFlightLookup(page, CALLSIGN, { callsign: CALLSIGN, route: null });
+    await app.open("fixture=1", { hash: "#map=8/33.7/-85.3" });
+    await app.waitForMap();
+    const start = await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
+    expect(start![0], `the flight starts west of the state line, on Central time (${start![0]})`).toBeLessThan(STATE_LINE);
+    // East at 600 kt from where it is drawn: across the line in some 15 s, 0.15 degrees past it in a minute more.
+    await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: start![1], longitude: start![0], altitudeFt: 11_000, groundSpeedKt: 600, trackDeg: 90 });
+    await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+    await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
+    await app.follow();
+    await expect(app.journeyCard, "Follow starts the journey on the map").toBeVisible({ timeout: 30_000 });
+
+    // Each read: the clock's title and its zone text, with where the flight is drawn.
+    const clocks = new Set<string>();
+    const lons: number[] = [];
+    await poll(
+      async () => {
+        const title = await app.clock.getAttribute("title");
+        const text = (await app.clock.textContent())?.replace(/[\d:\s]/g, "") ?? "";
+        clocks.add(`${title} | ${text}`);
+        const at = await drawnLonLat(page, HEX);
+        if (at) lons.push(at[0]);
+        return at;
+      },
+      (at) => !!at && at[0] > STATE_LINE + 0.15,
+      { timeout: 240_000, every: 500, what: "the followed flight well east of the state line" },
+    );
+    expect.soft(Math.min(...lons), "the clock was read with the flight west of the line").toBeLessThan(STATE_LINE);
+    expect([...clocks], "the map's clock is the reader's on both sides of the line, never Central or Eastern time").toEqual([`Your local time (${READER_ZONE}) | ${READER_ZONE.replace(/[\d:\s]/g, "")}`]);
   });
 });
