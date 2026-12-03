@@ -76,6 +76,19 @@ export function fittingRoute(route: FlightRoute | null, a: SkyPoint | null, airp
   return route && (!a || routeFits(route, a, airports)) ? route : null;
 }
 
+/**
+ * Whether `route` fits an aircraft an airport's Diorama judges `state` (aircraft-state.ts assess): one in the air
+ * arriving at `here` must be on a leg into it, one departing on a leg out of it; never a callsign's next leg out of
+ * the airport it is landing at, nor the leg it flew in on as it climbs out (plan item 12). On the ground, or neither
+ * arriving nor departing, the route is not judged.
+ */
+export function routeFitsHere(route: FlightRoute, a: { onGround: boolean; state: string }, here: Airport): boolean {
+  if (a.onGround) return true;
+  if (a.state === "arriving") return names(route.destination, here);
+  if (a.state === "departing") return names(route.origin, here);
+  return true;
+}
+
 /** Within this of the airport it set out from, metres, the page lands on that airport's Diorama to follow a flight picked on the map. */
 const LAND_NEAR_M = 150_000;
 

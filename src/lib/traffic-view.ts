@@ -5,6 +5,7 @@ import { FEET, KNOTS } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
 import { aircraftNames } from "./flight-names";
 import { Pavement } from "./pavement";
+import { routeFitsHere } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
 import { FADE_IN, PLAYBACK_DELAY, type TrackedAircraft } from "./tracker";
@@ -166,6 +167,7 @@ export class TrafficView {
   /** Routes by callsign, as the feed has sent them; kept when a later answer leaves one out. */
   private readonly routes = new Map<string, FlightRoute>();
   private readonly here: string;
+  private readonly airport: Airport;
 
   constructor(
     private readonly map: AirportMap,
@@ -173,6 +175,7 @@ export class TrafficView {
   ) {
     this.ctx = { runways: map.runways, gates: map.gates, stands: map.stands, elevationFt: airport.elevationFt };
     this.here = airport.code;
+    this.airport = airport;
     this.pavement = new Pavement(map);
   }
 
@@ -217,7 +220,9 @@ export class TrafficView {
         if (!there || at.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
       }
       const speedMps = (a.groundSpeedKt ?? 0) * KNOTS;
-      const route = (a.callsign && this.routes.get(a.callsign)) || null;
+      // Routes are kept as sent and judged at each read: a route that does not fit what the aircraft is doing here is no route (route-fit.ts).
+      const sent = (a.callsign && this.routes.get(a.callsign)) || null;
+      const route = sent && routeFitsHere(sent, { onGround: a.onGround, state: situation.state }, this.airport) ? sent : null;
       const lastPlace = this.places.get(a.id);
       const here = this.here;
       entries.push({

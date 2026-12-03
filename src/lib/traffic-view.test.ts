@@ -209,6 +209,60 @@ describe("TrafficView route, direction and gate", () => {
   });
 });
 
+describe("TrafficView keeps only a route that fits what the aircraft is doing here (plan item 12)", () => {
+  // In the air 8 km out on the 9R side, at 2,500 ft: arriving heading in and descending, departing heading out and climbing.
+  const air = (callsign: string, kind: "in" | "out") =>
+    ({ id: callsign.toLowerCase(), x: -8000, y: 0, altitudeFt: 3500, headingDeg: kind === "in" ? 90 : 270, headingKnown: true, groundSpeedKt: 170, onGround: false, verticalRateFpm: kind === "in" ? -800 : 1800, callsign, typeCode: "A321", military: false, category: null, fade: 1 }) as const;
+  const end = (code: string) => ({ code, city: code, country: "US" });
+
+  it("reads the aircraft it judges as arriving and departing", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    const [inbound, outbound] = view.frame([air("DAL10", "in"), air("DAL20", "out")]).entries;
+    expect(inbound.situation.state).toBe("arriving");
+    expect(outbound.situation.state).toBe("departing");
+  });
+
+  it("drops an arriving flight's next leg out of this airport, and says it is inbound", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("ATL"), destination: end("LAX") } });
+    const e = view.frame([air("DAL10", "in")]).entries[0];
+    expect(e.card.route).toBeNull();
+    expect(e.card.direction).toBe("inbound");
+    expect(e.ends).toEqual({ route: null, direction: "inbound" });
+  });
+
+  it("drops a departing flight's leg that ends here (the one it flew in on)", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL20: { origin: end("MEM"), destination: end("ATL") } });
+    const e = view.frame([air("DAL20", "out")]).entries[0];
+    expect(e.card.route).toBeNull();
+    expect(e.card.direction).toBe("outbound");
+  });
+
+  it("drops a leg with neither end here for an aircraft arriving or departing here", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("JAX"), destination: end("MSP") } });
+    expect(view.frame([air("DAL10", "in")]).entries[0].card.route).toBeNull();
+  });
+
+  it("keeps the leg that fits: into here while arriving, out of here while departing, by IATA or ICAO code", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("LAX"), destination: end("KATL") }, DAL20: { origin: end("ATL"), destination: end("MEM") } });
+    const [inbound, outbound] = view.frame([air("DAL10", "in"), air("DAL20", "out")]).entries;
+    expect(inbound.card.route?.origin.code).toBe("LAX");
+    expect(outbound.card.route?.destination.code).toBe("MEM");
+  });
+
+  it("keeps the route it was sent and judges it again as the aircraft changes (a route held per airport)", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("ATL"), destination: end("LAX") } });
+    expect(view.frame([air("DAL10", "in")]).entries[0].card.route).toBeNull();
+    // On the ground the page cannot tell its legs apart by what it does: the route is not judged there.
+    const parked = { ...air("DAL10", "in"), altitudeFt: 0, onGround: true, groundSpeedKt: 0, verticalRateFpm: null };
+    expect(view.frame([parked]).entries[0].card.route?.destination.code).toBe("LAX");
+  });
+});
+
 describe("TrafficView tail number and vertical rate", () => {
   const air = (verticalRateFpm: number | null, extra: { onGround?: boolean; registration?: string | null } = {}) =>
     new TrafficView(map, DEFAULT_AIRPORT).frame([
