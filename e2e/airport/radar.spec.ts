@@ -4,7 +4,7 @@ import { closeMenu, openMenu } from "../../scripts/lib/sheet.mjs";
 import { textOf } from "./smoke-helpers";
 
 /**
- * The weather radar layer (RainViewer), ported from scripts/smoke.mjs lines 891-961: off until asked for, nothing
+ * The weather radar layer (RainViewer), ported from scripts/smoke.mjs (as it was at ee508ba) lines 891-961: off until asked for, nothing
  * fetched before then, credited while on; a service that is down said once, in the notice strip, the switch left
  * on; a press while down turns it off for real; on again, the app's own retry brings it back with no hammering.
  * One test: the flow shares the page, its request counts and the stub's mode.

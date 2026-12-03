@@ -3,7 +3,7 @@ import type { AppPage } from "../support/app";
 import { expect, test } from "../support/test";
 
 /**
- * The Diorama on the frozen fixture, ported from scripts/smoke.mjs lines 147-323: every theme draws with a clean
+ * The Diorama on the frozen fixture, ported from scripts/smoke.mjs (as it was at ee508ba) lines 147-323: every theme draws with a clean
  * console (147-163, one test a theme), and the interaction walk on the light theme at a wide size (165-323, one
  * test, the smoke's step order): a row selects its flight, the card's route and delays, Follow and what lets go
  * of it, the wheel and Reset view, nothing scrolls the page, the keyboard, a camera mode and Escape's order, and

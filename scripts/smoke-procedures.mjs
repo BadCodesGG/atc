@@ -1,7 +1,7 @@
 /**
  * Smoke checks for the published approach and climb-out paths (src/data/procedures, from the FAA's
  * CIFP): on the frozen fixture at ATL, and at ORD and HNL (which have no recorded fixture) on one
- * stubbed aircraft each, as smoke.mjs stubs the flight lookup. scripts/smoke.mjs runs them with the
+ * stubbed aircraft each (the flight lookup stubbed, as e2e/support/stubs.ts does). scripts/smoke.mjs runs them with the
  * rest; on their own, against a server already running:
  *
  *   SMOKE_URL=http://localhost:3124 node scripts/smoke-procedures.mjs

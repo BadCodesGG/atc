@@ -4,7 +4,7 @@ import { CARD, closeMenu, heightIs, isDocked, openMenu, sheetTo } from "../../sc
 import { type Box, boxes, clashesOf, DATA_CREDIT, LOADED, overlaps } from "./smoke-helpers";
 
 /**
- * A phone and a short landscape window, and 320 px reflow, ported from scripts/smoke.mjs lines 1083-1211 and
+ * A phone and a short landscape window, and 320 px reflow, ported from scripts/smoke.mjs (as it was at ee508ba) lines 1083-1211 and
  * 1213-1260. A phone, and a short landscape window, which docks the Sheet at the right: the top bar, the Sheet (its
  * title row, tabs, card and time bar) and the menu's controls are all on screen and nothing overlaps, at rest and
  * with the card of a routed flight (the tallest card) open. At 320 px, WCAG 1.4.10's reflow width, in each theme:

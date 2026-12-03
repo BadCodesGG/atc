@@ -2,7 +2,7 @@ import { searchFor } from "../../scripts/lib/sheet.mjs";
 import { expect, test } from "../support/test";
 
 /**
- * The airport picker and search, ported from scripts/smoke.mjs lines 325-377: choosing PIT loads it, keeps the
+ * The airport picker and search, ported from scripts/smoke.mjs (as it was at ee508ba) lines 325-377: choosing PIT loads it, keeps the
  * fixture in the address, and with no recorded traffic says so in one line (325-342); a gate from the search
  * is named where the camera stops, `?airport=dfw&flight=` opens DFW with the flight selected, and on the map a
  * gate at the airport already chosen lands on the Diorama (344-377). (A flight found elsewhere is

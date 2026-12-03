@@ -6,7 +6,7 @@ import { closeMenu, headText, openMenu } from "../../scripts/lib/sheet.mjs";
 import { LOADED } from "./smoke-helpers";
 
 /**
- * The other filters, ported from scripts/smoke.mjs lines 460-573: each through the address (the fixture's 29
+ * The other filters, ported from scripts/smoke.mjs (as it was at ee508ba) lines 460-573: each through the address (the fixture's 29
  * aircraft: 12 taxiing, 3 at gates, 3 holding, 10 arriving, 1 departing; 18 on the ground, 5 Boeing 737s), then a
  * click in the panel, a phone's scrolling panel, the board's filtering, and the military flag on the map.
  */

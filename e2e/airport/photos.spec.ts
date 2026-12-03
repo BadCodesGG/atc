@@ -2,7 +2,7 @@ import { expect, test } from "../support/test";
 import { LOADED } from "./smoke-helpers";
 
 /**
- * Aircraft photos (Planespotters) on the flight card, ported from scripts/smoke.mjs lines 839-889. The page asks our
+ * Aircraft photos (Planespotters) on the flight card, ported from scripts/smoke.mjs (as it was at ee508ba) lines 839-889. The page asks our
  * own route (/api/photo/<hex>, which reads the API on the server); it is answered here by a stub, so the checks do
  * not depend on a third party; what they check is how the page uses what it is given. One test: what was asked
  * adds up across the three loads, and the last check reads the card of the one before.

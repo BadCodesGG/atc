@@ -1,7 +1,7 @@
 import { expect, test } from "../support/test";
 
 /**
- * Time, ported from scripts/smoke.mjs lines 682-779: the LIVE dot carries the feed's state (682-732; `&feed=`
+ * Time, ported from scripts/smoke.mjs (as it was at ee508ba) lines 682-779: the LIVE dot carries the feed's state (682-732; `&feed=`
  * starts the fixture's feed late or offline, as a rate-limited upstream would leave it; the label is what a
  * reader sees), on the Diorama and on the World map, and reduced motion stops its pulse; and the recorded
  * sequence (734-779): the replay plays and seeks through it, the board shows what happened in it, and the docked

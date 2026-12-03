@@ -3,11 +3,11 @@ import { type AppPage, poll } from "../support/app";
 import { expect, test } from "../support/test";
 
 /**
- * The airline filter, ported from scripts/smoke.mjs lines 379-458: the airline choice narrows the counts and the
+ * The airline filter, ported from scripts/smoke.mjs (as it was at ee508ba) lines 379-458: the airline choice narrows the counts and the
  * movements list, lives in the address, fades the rest in the Diorama (which still draws), Escape and Clear; a
  * link carrying it opens the same way, a bad code dropped; and on the World map the Sheet's title row counts
  * the aircraft in view that pass. The fixture is Atlanta's frozen moment: 29 aircraft, 17 of them Delta. (The
- * other filters, smoke.mjs 460-573, are another spec's.) Each smoke check keeps its name, as the message of an
+ * other filters, smoke.mjs 460-573 at ee508ba, are another spec's.) Each smoke check keeps its name, as the message of an
  * expect.soft.
  */
 

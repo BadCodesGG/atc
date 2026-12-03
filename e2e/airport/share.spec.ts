@@ -4,7 +4,7 @@ import { watchConsole } from "../support/console";
 import { expect, test } from "../support/test";
 
 /**
- * Share links, ported from scripts/smoke.mjs lines 575-680: the button copies a link, shows it, and the link
+ * Share links, ported from scripts/smoke.mjs (as it was at ee508ba) lines 575-680: the button copies a link, shows it, and the link
  * opens the same view; a camera, a selected flight, a theme and filters survive the trip, as does a map view;
  * another airport is named; a hash with no usable view is dropped; with no Clipboard API the panel says to copy by
  * hand; replay time does not survive, and says so. Each smoke check keeps its name, as the message of an

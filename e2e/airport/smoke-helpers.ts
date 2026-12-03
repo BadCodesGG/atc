@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 /**
- * What scripts/smoke.mjs's own checks share (its lines 1-135), for the specs that port them: the Notification
+ * What scripts/smoke.mjs's own checks shared (its lines 1-135 at ee508ba), for the specs that port them: the Notification
  * recorder, the canvas check, boxes and overlaps, and the data's credit line. Plus `settle`, the smoke's
  * `waitForFunction(...).catch(() => {})` as a wait that never throws, so the named check after it reports.
  */

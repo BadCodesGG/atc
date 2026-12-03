@@ -3,7 +3,7 @@ import { expect, test } from "../support/test";
 import { notes, recorder } from "./smoke-helpers";
 
 /**
- * Gate to gate, on `?fixture=journey`, ported from scripts/smoke.mjs lines 1050-1081: a recorded Atlanta to Charlotte
+ * Gate to gate, on `?fixture=journey`, ported from scripts/smoke.mjs (as it was at ee508ba) lines 1050-1081: a recorded Atlanta to Charlotte
  * flight, played compressed, through the live code. Follow on the flight turns its route line into the journey's
  * progress, and once it has climbed out of the Diorama the map takes the camera and the journey's own card goes with
  * it. Alerts on (the recorder), to see the live path (the poll, not a script) tell of the followed flight. The

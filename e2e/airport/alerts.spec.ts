@@ -6,7 +6,7 @@ import { openMenu } from "../../scripts/lib/sheet.mjs";
 import { askedCount, boxes, clashesOf, LOADED, notes, recorder } from "./smoke-helpers";
 
 /**
- * Browser alerts, ported from scripts/smoke.mjs lines 963-1048: opt-in from the bell, never asked on load, each
+ * Browser alerts, ported from scripts/smoke.mjs (as it was at ee508ba) lines 963-1048: opt-in from the bell, never asked on load, each
  * event notified once. The Notification API is replaced by a recorder (smoke-helpers.ts `recorder`, an init
  * script), and "?alerts=" plays a scripted run of traffic through the detector.
  */

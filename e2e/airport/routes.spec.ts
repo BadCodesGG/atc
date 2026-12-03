@@ -2,14 +2,14 @@ import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { expect, test } from "../support/test";
 
 /**
- * The routes, ported from scripts/smoke.mjs lines 136-145: the page, the traffic and status reads, and the input
+ * The routes, ported from scripts/smoke.mjs (as it was at ee508ba) lines 136-145: the page, the traffic and status reads, and the input
  * checks the API makes before it asks an upstream. Each smoke check keeps its name, as the message of an
  * expect.soft. The traffic and status reads hit the live upstreams (rate limited): a non-200 is tried again,
  * 4 tries 5 s apart, as the smoke's fetchOk. They run on sw (untagged) and on the live lane (`@live`), from one
  * function; the input checks (400, 404) and the page's own answer run on sw.
  */
 
-/** The upstreams are live and rate limited, so a 502 is retried a few times before it counts (smoke.mjs fetchOk). */
+/** The upstreams are live and rate limited, so a 502 is retried a few times before it counts (smoke.mjs fetchOk, at ee508ba). */
 async function fetchOk(request: APIRequestContext, url: string, tries = 4): Promise<APIResponse> {
   let res: APIResponse | null = null;
   for (let i = 0; i < tries; i++) {

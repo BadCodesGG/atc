@@ -3,7 +3,7 @@ import { isDocked, sheetTo } from "../../scripts/lib/sheet.mjs";
 import { type Box, boxes, DATA_CREDIT, overlaps } from "./smoke-helpers";
 
 /**
- * The World map's chrome, ported from scripts/smoke.mjs lines 781-837: on the map (`#map=` opens on it) the
+ * The World map's chrome, ported from scripts/smoke.mjs (as it was at ee508ba) lines 781-837: on the map (`#map=` opens on it) the
  * Diorama's chrome (the flight card, the counts, the camera modes, the replay) goes, and what stays covers neither
  * the map's middle nor its credit line. Light and night: the night theme's wider type is what once pushed the map
  * style onto the view buttons. One test per size; the smoke's "console stays clean" is the `consoleProblems`
