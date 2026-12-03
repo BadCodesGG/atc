@@ -26,31 +26,31 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
     test.use({ viewport });
 
     test("the filters fold a long group at 8, Show all and Show fewer, and a chosen chip stays shown", async ({ app, page }) => {
-      // The World map over the fixture's whole sky: more airlines and types in view than a group shows folded.
-      await app.open("fixture=1", { hash: "#map=5/35/-90", hold: false });
-      await app.waitForMap();
+      // ATL's frozen recording: 9 aircraft families in the Aircraft group, one past the fold (7 airlines, which do not
+      // fold). The World map is no stage for it: its sky moves on, and below zoom 5.5 it draws no aircraft at all.
+      await app.open("fixture=1", { hold: false });
+      await app.waitForDiorama();
       await openFilters(page);
-      await expect.poll(() => filtersPanel(page).getByRole("button", { name: /^Show all \d+$/ }).count(), { message: "a group in view has more than 8 chips, so it folds", timeout: 30_000 }).toBeGreaterThan(0);
-      const title = await filtersPanel(page).getByRole("button", { name: /^Show all \d+$/ }).first().evaluate((el) => document.getElementById(el.closest("[role='group']")!.getAttribute("aria-labelledby")!)!.textContent!);
-      const airlines = chips(page, title);
+      const title = "Aircraft";
+      const families = chips(page, title);
       const all = group(page, title).getByRole("button", { name: /^Show all \d+$/ });
-      await expect(all, `the ${title} group folds`).toBeVisible();
+      await expect(all, `the ${title} group, past 8, folds`).toBeVisible();
       const total = Number(/\d+/.exec((await all.innerText()) ?? "")![0]);
-      expect(total, "Show all names every airline").toBeGreaterThan(FOLD_AT);
-      await expect(airlines, "folded, 8 chips show").toHaveCount(FOLD_AT);
+      expect(total, "Show all names every family").toBeGreaterThan(FOLD_AT);
+      await expect(families, "folded, 8 chips show").toHaveCount(FOLD_AT);
       await expect(all).toHaveAttribute("aria-expanded", "false");
       await all.click();
-      await expect(airlines, "Show all shows every one").toHaveCount(total);
+      await expect(families, "Show all shows every one").toHaveCount(total);
       const fewer = group(page, title).getByRole("button", { name: "Show fewer" });
       await expect(fewer).toHaveAttribute("aria-expanded", "true");
       // A chip past the fold, chosen, then the group folded again: it stays, after the first 8.
-      const last = airlines.nth(total - 1);
+      const last = families.nth(total - 1);
       const lastName = (await last.innerText()).replace(/\s*\d+$/, "").trim();
       await last.click();
       await expect(last).toHaveAttribute("aria-pressed", "true");
       await fewer.click();
-      await expect(airlines, "folded again, the 8 and the chosen one show").toHaveCount(FOLD_AT + 1);
-      await expect(airlines.filter({ hasText: lastName }), "the chosen chip is among them").toHaveAttribute("aria-pressed", "true");
+      await expect(families, "folded again, the 8 and the chosen one show").toHaveCount(FOLD_AT + 1);
+      await expect(families.filter({ hasText: lastName }), "the chosen chip is among them").toHaveAttribute("aria-pressed", "true");
     });
 
     test("a filter narrows the count, is written in the address, and Clear takes it off", async ({ app, page }) => {
@@ -97,8 +97,14 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
       await expect(radar).toHaveAttribute("aria-pressed", "false");
       await radar.click();
       await expect(radar, "Radar on").toHaveAttribute("aria-pressed", "true");
+      // With no current frame from the service, the notice strip alone says so; the menu's switch stays the reader's
+      // choice, on, and says nothing of it (use-radar.ts, notice-strip.tsx; owner, 2026-12-02).
+      const notice = page.locator("[data-top-chrome] [role='status']").getByText("Radar unavailable right now");
+      await expect(notice, "with no frame from the service, the notice strip says so").toHaveCount(1, { timeout: 15_000 });
+      await expect(page.locator("[data-radar]"), "and the menu's switch does not").not.toContainText(/unavailable/i);
       await radar.click();
       await expect(radar, "and off").toHaveAttribute("aria-pressed", "false");
+      await expect(notice, "off, the notice goes").toHaveCount(0);
       await page.getByRole("button", { name: "Reset view" }).click();
       await expect(app.main, "Reset view lands on the airport's Diorama").not.toHaveAttribute("data-on-map", { timeout: 60_000 });
       await sleep(500);
