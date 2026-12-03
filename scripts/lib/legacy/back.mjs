@@ -1,16 +1,17 @@
 /**
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-back.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
+ */
+
+/**
  * Smoke checks for Back, Escape and the address, on the frozen fixture at a phone's size: each open layer (search,
  * a menu or a picker, a picked flight's card, the Sheet's height) is one entry that Back and Escape both close, and
  * neither moves the map, changes the address, ends a Journey or, for Escape, leaves the site. What the page writes
- * in the address outlives the router's refresh. scripts/smoke.mjs runs them with the rest; on their own, against a
- * server already running, all of them or one part (a name in PARTS):
- *
- *   SMOKE_URL=http://localhost:3133 node scripts/smoke-back.mjs [part]
+ * in the address outlives the router's refresh. scripts/smoke.mjs runs them with the rest.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
-import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
-import { CAMERAS, CARD, HANDLE, heightOf, sheetTo } from "./lib/sheet.mjs";
+import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "../page.mjs";
+import { CAMERAS, CARD, HANDLE, heightOf, sheetTo } from "../sheet.mjs";
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const MAP = "/?fixture=1#map=7/32.3/-97.1";
@@ -512,22 +513,3 @@ export async function backChecks({ browser, base, check, only }) {
   }
 }
 
-if (process.argv[1]?.endsWith("smoke-back.mjs")) {
-  let failures = 0;
-  const results = [];
-  const check = (name, ok, detail = "") => {
-    results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    console.log(results.at(-1));
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await backChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3133", check, only: process.argv[2] });
-  } catch (error) {
-    check("back run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${results.length - failures}/${results.length} checks passed`);
-  process.exit(failures ? 1 : 0);
-}

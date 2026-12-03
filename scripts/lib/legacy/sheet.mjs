@@ -1,16 +1,18 @@
 /**
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-sheet.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
+ */
+
+/**
  * Smoke checks for the Sheet (CONTEXT.md), on the frozen fixture: its three heights on a phone, by its handle, the
  * keyboard, a drag and a flick; that a drag is its transform alone; what a tap on the map, a pick and a 3D camera do
  * to it; the home of every control; and the panel it is docked as everywhere else. scripts/smoke.mjs runs them with
- * the rest; on their own, against a server already running, all of them or one part (a name in PARTS):
- *
- *   SMOKE_URL=http://localhost:3133 node scripts/smoke-sheet.mjs [part]
+ * the rest.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
-import { CALLSIGN, HEX } from "./lib/en-route.mjs";
-import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
-import { CAMERAS, CARD, closeMenu, FOLLOW, HANDLE, heightIs, heightOf, layersAre, MENU, openMenu, press, ROWS, SEARCH, searchFor, sheetTo } from "./lib/sheet.mjs";
+import { CALLSIGN, HEX } from "../en-route.mjs";
+import { fiber, GLOBE, selectOnMap, sleep, waitForTruthy } from "../page.mjs";
+import { CAMERAS, CARD, closeMenu, FOLLOW, HANDLE, heightIs, heightOf, layersAre, MENU, openMenu, press, ROWS, SEARCH, searchFor, sheetTo } from "../sheet.mjs";
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const SCENE = fiber("c.composer && c.renderer", { from: "[role='application']" });
@@ -529,22 +531,3 @@ export async function sheetChecks({ browser, base, check, only }) {
   }
 }
 
-if (process.argv[1]?.endsWith("smoke-sheet.mjs")) {
-  let failures = 0;
-  const results = [];
-  const check = (name, ok, detail = "") => {
-    results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    console.log(results.at(-1));
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await sheetChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3133", check, only: process.argv[2] });
-  } catch (error) {
-    check("sheet run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${results.length - failures}/${results.length} checks passed`);
-  process.exit(failures ? 1 : 0);
-}

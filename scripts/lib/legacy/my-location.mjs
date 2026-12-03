@@ -1,4 +1,9 @@
 /**
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-my-location.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
+ */
+
+/**
  * Smoke checks for My location and Overhead, on the frozen fixture (its ATL region): with geolocation granted at a
  * fixture position near ATL, the button flies the map there and draws the dot; the Sheet lists the airborne aircraft
  * around it nearest first, more with a wider circle; a row picks its aircraft; the address stays frozen on the place
@@ -7,14 +12,11 @@
  * one entry; a flight followed in a Diorama or in an En-route 3D camera comes back with "Back to" it. With the browser's
  * geolocation stood in for (fakeGeolocation): a rough fix, a failed one and Try again, an empty circle, a lost signal,
  * "Filters hide N" with Show all, and the cut to the reader under reduced motion. Map tiles are stubbed.
- * scripts/smoke.mjs runs them with the rest; on their own, against a server already running:
- *
- *   SMOKE_URL=http://localhost:3166 node scripts/smoke-my-location.mjs
+ * scripts/smoke.mjs runs them with the rest.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
-import { CALLSIGN, flatTerrain, HEX, STATE } from "./lib/en-route.mjs";
-import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
+import { CALLSIGN, flatTerrain, HEX, STATE } from "../en-route.mjs";
+import { GLOBE, selectOnMap, sleep, waitForTruthy } from "../page.mjs";
 
 /** A fixture position near ATL, just north of the field. */
 const HERE = { latitude: 33.6807, longitude: -84.4277, accuracy: 30 };
@@ -362,23 +364,3 @@ export async function myLocationChecks({ browser, base, check }) {
   }
 }
 
-// On its own: against a server already running.
-if (process.argv[1] && process.argv[1].endsWith("smoke-my-location.mjs")) {
-  const results = [];
-  let failures = 0;
-  const check = (name, ok, detail = "") => {
-    results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    console.log(results.at(-1));
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await myLocationChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3166", check });
-  } catch (error) {
-    check("my location run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${results.length - failures}/${results.length} checks passed`);
-  process.exit(failures ? 1 : 0);
-}

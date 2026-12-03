@@ -1,13 +1,15 @@
 /**
- * Smoke check for the Sheet's title row in a short landscape window (800x494, where the Sheet is docked at the
- * right): a long airport name must never run under the counts or the row's buttons, and is shown whole in the
- * Sheet under it. scripts/smoke.mjs runs it with the rest; on its own, against a server already running:
- *
- *   SMOKE_URL=http://localhost:3146 node scripts/smoke-title-row.mjs
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-title-row.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
-import { openMenu } from "./lib/sheet.mjs";
+/**
+ * Smoke check for the Sheet's title row in a short landscape window (800x494, where the Sheet is docked at the
+ * right): a long airport name must never run under the counts or the row's buttons, and is shown whole in the
+ * Sheet under it. scripts/smoke.mjs runs it with the rest.
+ */
+
+import { openMenu } from "../sheet.mjs";
 
 /** The longest names built, which is what the check is for (src/lib/airports.ts), each in the theme that gives the title the most room taken. */
 const CASES = [
@@ -82,24 +84,3 @@ export async function titleRowPointerChecks({ browser, base, check }) {
   await page.close();
 }
 
-// On its own: against a server already running.
-if (process.argv[1] && process.argv[1].endsWith("smoke-title-row.mjs")) {
-  let failures = 0;
-  let total = 0;
-  const check = (name, ok, detail = "") => {
-    total++;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await titleRowChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3128", check });
-    await titleRowPointerChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3128", check });
-  } catch (error) {
-    check("title row run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${total - failures}/${total} checks passed`);
-  process.exit(failures ? 1 : 0);
-}

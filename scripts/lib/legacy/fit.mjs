@@ -1,18 +1,20 @@
 /**
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-fit.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
+ */
+
+/**
  * Smoke check for criterion k of the Sheet: no control off the screen, under another or smaller than 44 px (by
  * bounding rects, smoke-phone.mjs's sweep) at every size the Sheet is laid out for, portrait phones from 320 to
  * 440, short landscape windows, tablets and desktops, in all three Themes, and in each state the page has: the
  * airport, the World map, a card, a flight followed flat and in a 3D camera, search, the menu and a replay.
- * scripts/smoke.mjs runs it with the rest; on its own, against a server already running:
- *
- *   SMOKE_URL=http://localhost:3133 node scripts/smoke-fit.mjs [theme]
+ * scripts/smoke.mjs runs it with the rest.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
-import { CALLSIGN, flatTerrain, HEX, STATE } from "./lib/en-route.mjs";
-import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
-import { CARD, closeMenu, FOLLOW, openMenu, press, ROWS, searchFor } from "./lib/sheet.mjs";
-import { sweep, THEMES } from "./smoke-phone.mjs";
+import { CALLSIGN, flatTerrain, HEX, STATE } from "../en-route.mjs";
+import { GLOBE, selectOnMap, sleep, waitForTruthy } from "../page.mjs";
+import { CARD, closeMenu, FOLLOW, openMenu, press, ROWS, searchFor } from "../sheet.mjs";
+import { sweep, THEMES } from "../sizes.mjs";
 
 /** Every size criterion k names: portrait phones, then the short landscape windows, tablets and desktops the Sheet docks on. */
 const SIZES = [
@@ -178,25 +180,3 @@ export async function fitChecks({ browser, base, check, themes = THEMES }) {
   }
 }
 
-// On its own: against a server already running.
-if (process.argv[1] && process.argv[1].endsWith("smoke-fit.mjs")) {
-  let failures = 0;
-  let total = 0;
-  const check = (name, ok, detail = "") => {
-    total++;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    const base = process.env.SMOKE_URL ?? "http://localhost:3133";
-    await tallDockedChecks({ browser, base, check });
-    await fitChecks({ browser, base, check, themes: process.argv[2] ? [process.argv[2]] : undefined });
-  } catch (error) {
-    check("fit run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${total - failures}/${total} checks passed`);
-  process.exit(failures ? 1 : 0);
-}
