@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FrameCap, GraphicsControl, type GraphicsOptions, readChoice, SETTLE_MS, ShadowCadence, SLOW_MS, startTier, TIERS, TierWatch } from "./graphics";
+import { FrameWatch, SLOW_FOR_S } from "./globe/en-route-journey";
 
 const DESKTOP = { coarse: false, shortSide: 1080, cores: 16, memoryGb: 8 };
 const PHONE = { coarse: true, shortSide: 390, cores: 8, memoryGb: null };
@@ -233,5 +234,45 @@ describe("ShadowCadence", () => {
     c.due(300, 100);
     c.force();
     expect(c.due(301, 100)).toBe(true);
+  });
+});
+
+describe("Auto and a 3D camera's slow-frame fallback, on the same frames", () => {
+  /** Plays `fps` into both, as the page does once a 3D camera rides: the fallback waits while Auto can still step down. */
+  function ride(g: GraphicsControl, fps: number, ms: number) {
+    const watch = new FrameWatch();
+    let fellBackAt: number | null = null;
+    const steps: { tier: string; at: number }[] = [];
+    for (let t = 0; t < ms && fellBackAt === null; t += 1000 / fps) {
+      g.frame(t);
+      if (g.state.tier !== (steps.at(-1)?.tier ?? "high")) steps.push({ tier: g.state.tier, at: t });
+      if (watch.frame(t, g.canStepDown)) fellBackAt = t;
+    }
+    return { fellBackAt, steps };
+  }
+  const PROMPT = SLOW_FOR_S * 1000 + 1500;
+
+  it("under 20 fps, Auto steps down to Low before the camera gives way to Map", () => {
+    const { fellBackAt, steps } = ride(control(), 15, 60_000);
+    expect(steps.map((s) => s.tier)).toEqual(["medium", "low"]);
+    expect(fellBackAt).not.toBeNull();
+    expect(fellBackAt!).toBeGreaterThan(steps.at(-1)!.at + SLOW_FOR_S * 1000 - 100);
+  });
+
+  it("between 20 and 40 fps, Auto steps down and the camera stays", () => {
+    const { fellBackAt, steps } = ride(control(), 30, 60_000);
+    expect(steps.map((s) => s.tier)).toEqual(["medium", "low"]);
+    expect(fellBackAt).toBeNull();
+  });
+
+  it("with nothing left for Auto to do, the camera gives way as before (a choice by hand, held, or already at Low)", () => {
+    const byHand = control();
+    byHand.choose("high");
+    expect(ride(byHand, 15, 60_000).fellBackAt).toBeLessThan(PROMPT);
+    expect(ride(control({ held: true }), 15, 60_000).fellBackAt).toBeLessThan(PROMPT);
+    const atLow = control();
+    play(atLow, () => 15, 60_000);
+    expect(atLow.state.tier).toBe("low");
+    expect(ride(atLow, 15, 60_000).fellBackAt).toBeLessThan(PROMPT);
   });
 });

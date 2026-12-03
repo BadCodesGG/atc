@@ -89,6 +89,8 @@ export class EnRouteController {
   constructor(
     private readonly host: EnRouteHost,
     private readonly holdFrameRate: boolean,
+    /** Whether the graphics' Auto can still step down a tier, which the slow-frame fallback waits for (FrameWatch). */
+    private readonly autoCanStepDown: () => boolean = () => false,
   ) {
     const { map } = host;
     // A lost WebGL context in the 3D view: back to Map at once (nothing draws to ease through), which the map
@@ -203,8 +205,9 @@ export class EnRouteController {
       this.frameWatch.reset();
       this.apply();
     }
-    // Software GL, or a device the terrain is too much for: back to Map once it has stayed slow a few seconds.
-    if (!this.holdFrameRate && this.frameWatch.frame(now)) this.fallBack("slow");
+    // Software GL, or a device the terrain is too much for: back to Map once it has stayed slow a few seconds,
+    // counted from when the graphics' Auto has no lower tier left to try.
+    if (!this.holdFrameRate && this.frameWatch.frame(now, this.autoCanStepDown())) this.fallBack("slow");
     const [slat, slon] = toGeo(frame, mapShot.target[0], mapShot.target[1]);
     this.shot = groundView({ ...mapShot, target: toLocal(this.host.airport(), slat, slon) });
     const ground = map.queryTerrainElevation([fix.longitude, fix.latitude]) ?? 0;

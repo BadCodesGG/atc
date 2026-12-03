@@ -150,6 +150,8 @@ export interface GlobeOptions {
   fixture: boolean;
   /** Keep a 3D camera whatever its frame rate (the smokes' software GL draws a few frames a second); a WebGL failure still returns to Map. */
   holdFrameRate?: boolean;
+  /** Whether the graphics' Auto can still step down a tier: a 3D camera's slow-frame fallback waits for it. */
+  autoCanStepDown?: () => boolean;
   /** The graphics tier's cap on the pixel ratio, read every frame. */
   pixelCap: () => number;
 }
@@ -366,6 +368,7 @@ export class GlobeMap {
         padding: () => this.anchorPadding,
       },
       options.holdFrameRate ?? false,
+      options.autoCanStepDown,
     );
     this.map.on("click", (e) => this.pick(e.point, e.originalEvent));
     this.map.on("mousemove", (e) => this.hover(e.point));

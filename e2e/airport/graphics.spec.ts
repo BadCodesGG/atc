@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { closeMenu, MENU, openMenu } from "../../scripts/lib/sheet.mjs";
-import { poll } from "../support/app";
+import { type AppPage, poll } from "../support/app";
 import { DIORAMA, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -326,14 +326,17 @@ const QUALITY = fiberFind(`typeof c.tier === "string" && typeof c.choice === "st
 const TIERS = ["low", "medium", "high"];
 const quality = (page: Page) => page.evaluate(QUALITY) as Promise<{ tier: string; choice: string } | null>;
 
-/** The ten frames a second of `slow`, held back until the page sets `window.__slowFrames`: the tier's own measure, from a moment the spec picks. */
+/**
+ * Frames held to `window.__slowFps` a second once the spec sets it (from a moment the spec picks; the screen's
+ * own pace before): each frame waits a timer of 1000 / fps ms, so the rate is at most that, as a device that slow.
+ */
 const slowOnCue = () => {
-  const w = window as unknown as { __slowFrames?: boolean };
+  const w = window as unknown as { __slowFps?: number };
   const raf = window.requestAnimationFrame.bind(window);
   const caf = window.cancelAnimationFrame.bind(window);
   const timers = window.setTimeout.bind(window);
   // A timer's id is handed out negated, so a cancel finds which it was.
-  window.requestAnimationFrame = (f) => (w.__slowFrames ? -timers(() => f(performance.now()), 100) : raf(f));
+  window.requestAnimationFrame = (f) => (w.__slowFps ? -timers(() => f(performance.now()), 1000 / w.__slowFps) : raf(f));
   window.cancelAnimationFrame = (id) => (id < 0 ? window.clearTimeout(-id) : caf(id));
 };
 
@@ -351,63 +354,70 @@ interface Sample {
   sameMap: boolean;
 }
 
+/** Rides Chase on the en-route flight on a live (unheld) page, then holds the frames to `fps` and samples until `done`. */
+async function rideChaseAt(app: AppPage, baseURL: string, fps: number, done: (s: Sample) => boolean, what: string) {
+  const { page } = app;
+  // The en-route flight (JBU1897) from the hex stub, and the same aircraft in the map's region reads, so a page
+  // with no fixture draws it; the terrain flat. Page routes, which win over live()'s context-wide 503.
+  const at = await stubEnRouteFlight(page);
+  await stubApi(page, "/api/region", (route) => {
+    const url = new URL(route.request().url());
+    const cell = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")) };
+    const a = at();
+    const here = cellOf(a.latitude, a.longitude);
+    const aircraft = here.latitude === cell.latitude && here.longitude === cell.longitude ? [{ id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: a.latitude, longitude: a.longitude, altitudeFt: a.altitudeFt, onGround: false, groundSpeedKt: a.groundSpeedKt, trackDeg: a.trackDeg, verticalRateFpm: 800, positionAgeS: 0 }] : [];
+    return route.fulfill({ json: { cell, time: Date.now() / 1000, aircraft } });
+  });
+  await live(page, baseURL, { path: "/#map=7/33.6/-84.4", init: slowOnCue });
+  await app.waitForMap();
+  await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+  await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
+  await app.follow();
+  await expect(app.enRouteCameras).toBeVisible({ timeout: 30_000 });
+  expect((await quality(page))?.choice, "the page is on Auto").toBe("auto");
+  // The map, marked: a tier that re-made it would lose the mark (and the camera and the journey with it).
+  await page.evaluate(`(${GLOBE}).__e2eMark = true`);
+  await app.enRouteCameras.getByRole("button", { name: "Chase", exact: true }).click();
+  await app.waitForMapState((s) => s.camera === "chase", { timeout: 30_000, what: "Chase on" });
+  const tierAtChase = (await quality(page))?.tier ?? "none";
+  await page.evaluate((fps) => ((window as unknown as { __slowFps: number }).__slowFps = fps), fps);
+  const t0 = Date.now();
+
+  const notice = page.locator("[data-en-route-notice]");
+  const samples: Sample[] = [];
+  const read = async (): Promise<Sample> => {
+    const q = await quality(page);
+    const s = await mapState(page);
+    const j = (await page.evaluate(JOURNEY_EXPR)) as { hex: string } | null;
+    const sample = {
+      t: Date.now() - t0,
+      tier: q?.tier ?? null,
+      choice: q?.choice ?? null,
+      camera: s?.camera ?? null,
+      pressed: s?.pressed ?? null,
+      hex: j?.hex ?? null,
+      notice: (await notice.count()) ? await notice.first().innerText() : "",
+      sameMap: (await page.evaluate(`!!(${GLOBE}) && (${GLOBE}).__e2eMark === true`)) as boolean,
+    };
+    samples.push(sample);
+    return sample;
+  };
+  await poll(read, done, { timeout: 120_000, every: 250, what });
+  // A few seconds more: nothing undoes it.
+  await page.waitForTimeout(3_000);
+  const last = await read();
+  return { tierAtChase, samples, last };
+}
+
 test.describe("Auto while a 3D camera rides @gpu", () => {
   test.use(WIDE);
   // A live page, as Auto's start: the failed loads are the stubs' own, so only uncaught errors count.
   test.use({ cleanConsole: false });
 
-  test("frames that stay slow under Chase: Chase gives way to Map, then Auto steps down to Low, the flight followed throughout", async ({ app, baseURL, consoleProblems }, testInfo) => {
+  test("frames that stay under 20 fps under Chase: Auto steps down to Low, then Chase gives way to Map, the flight followed throughout", async ({ app, baseURL, consoleProblems }, testInfo) => {
     test.setTimeout(360_000);
     const { page } = app;
-    // The en-route flight (JBU1897) from the hex stub, and the same aircraft in the map's region reads, so a page
-    // with no fixture draws it; the terrain flat. Page routes, which win over live()'s context-wide 503.
-    const at = await stubEnRouteFlight(page);
-    await stubApi(page, "/api/region", (route) => {
-      const url = new URL(route.request().url());
-      const cell = { latitude: Number(url.searchParams.get("lat")), longitude: Number(url.searchParams.get("lon")) };
-      const a = at();
-      const here = cellOf(a.latitude, a.longitude);
-      const aircraft = here.latitude === cell.latitude && here.longitude === cell.longitude ? [{ id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: a.latitude, longitude: a.longitude, altitudeFt: a.altitudeFt, onGround: false, groundSpeedKt: a.groundSpeedKt, trackDeg: a.trackDeg, verticalRateFpm: 800, positionAgeS: 0 }] : [];
-      return route.fulfill({ json: { cell, time: Date.now() / 1000, aircraft } });
-    });
-    await live(page, baseURL!, { path: "/#map=7/33.6/-84.4", init: slowOnCue });
-    await app.waitForMap();
-    await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
-    await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
-    await app.follow();
-    await expect(app.enRouteCameras).toBeVisible({ timeout: 30_000 });
-    expect((await quality(page))?.choice, "the page is on Auto").toBe("auto");
-    // The map, marked: a tier that re-made it would lose the mark (and the camera and the journey with it).
-    await page.evaluate(`(${GLOBE}).__e2eMark = true`);
-    await app.enRouteCameras.getByRole("button", { name: "Chase", exact: true }).click();
-    await app.waitForMapState((s) => s.camera === "chase", { timeout: 30_000, what: "Chase on" });
-    const tierAtChase = (await quality(page))?.tier ?? "none";
-    await page.evaluate(() => ((window as unknown as { __slowFrames: boolean }).__slowFrames = true));
-    const t0 = Date.now();
-
-    const notice = page.locator("[data-en-route-notice]");
-    const samples: Sample[] = [];
-    const read = async (): Promise<Sample> => {
-      const q = await quality(page);
-      const s = await mapState(page);
-      const j = (await page.evaluate(JOURNEY_EXPR)) as { hex: string } | null;
-      const sample = {
-        t: Date.now() - t0,
-        tier: q?.tier ?? null,
-        choice: q?.choice ?? null,
-        camera: s?.camera ?? null,
-        pressed: s?.pressed ?? null,
-        hex: j?.hex ?? null,
-        notice: (await notice.count()) ? await notice.first().innerText() : "",
-        sameMap: (await page.evaluate(`!!(${GLOBE}) && (${GLOBE}).__e2eMark === true`)) as boolean,
-      };
-      samples.push(sample);
-      return sample;
-    };
-    await poll(read, (s) => s.camera === "map" && s.tier === "low", { timeout: 120_000, every: 250, what: "Chase back on Map and Auto at Low" });
-    // A few seconds more: nothing undoes either.
-    await page.waitForTimeout(3_000);
-    const last = await read();
+    const { tierAtChase, samples, last } = await rideChaseAt(app, baseURL!, 15, (s) => s.camera === "map" && s.tier === "low", "Chase back on Map and Auto at Low");
     await testInfo.attach("samples", { body: JSON.stringify({ tierAtChase, samples }, null, 1), contentType: "application/json" });
 
     const fellBack = samples.find((s) => s.camera === "map");
@@ -422,11 +432,30 @@ test.describe("Auto while a 3D camera rides @gpu", () => {
       // On software GL the map alone is slow enough for Auto to reach Low before Chase is pressed: nothing to order.
       testInfo.annotations.push({ type: "note", description: "Auto was already at Low when Chase started: the order of the fallback and the step-down was not observed in this lane." });
     } else {
-      // The documented order (atc-app.tsx: the tier's watch restarts on the camera change, use-graphics.ts/graphics.ts
-      // TierWatch 3 s settle + 2.5 s slow; en-route-journey.ts FrameWatch 1 s window + 3 s under 20 fps): Chase gives way first.
+      // Auto gets its chance first (graphics.ts canStepDown; en-route-journey.ts FrameWatch counts its 3 s under
+      // 20 fps only once Auto is at Low): Auto steps down to Low while Chase rides, then Chase gives way.
+      const atLow = samples.find((s) => s.tier === "low");
       expect.soft(TIERS.indexOf(tierAtChase), "Auto had not stepped below its start before Chase").toBeGreaterThan(0);
-      expect.soft({ fellBackAt: fellBack?.t, steppedAt: stepped?.t, fellBackFirst: !!fellBack && !!stepped && fellBack.t < stepped.t }, "the 3D camera gives way before Auto's first step").toMatchObject({ fellBackFirst: true });
+      expect.soft({ steppedAt: stepped?.t, cameraAtStep: stepped?.camera }, "Auto's first step comes while Chase still rides").toMatchObject({ cameraAtStep: "chase" });
+      expect.soft({ lowAt: atLow?.t, fellBackAt: fellBack?.t, lowFirst: !!fellBack && !!atLow && atLow.t < fellBack.t }, "Auto reaches Low before the 3D camera gives way").toMatchObject({ lowFirst: true });
     }
+    expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
+  });
+});
+
+test.describe("Auto while a 3D camera rides at 30 fps @gpu-only", () => {
+  test.use(WIDE);
+  test.use({ cleanConsole: false });
+
+  // 30 fps is under Auto's 40 but over the fallback's 20: Auto steps down, and Chase is never dropped. Only a GPU
+  // draws Chase faster than 30 fps to begin with, so SwiftShader cannot show it.
+  test("frames held to 30 fps under Chase: Auto steps down to Low and Chase stays", async ({ app, baseURL, consoleProblems }, testInfo) => {
+    test.setTimeout(360_000);
+    const { tierAtChase, samples, last } = await rideChaseAt(app, baseURL!, 30, (s) => s.tier === "low" || s.camera !== "chase", "Auto at Low (or Chase dropped)");
+    await testInfo.attach("samples", { body: JSON.stringify({ tierAtChase, samples }, null, 1), contentType: "application/json" });
+    expect.soft(TIERS.indexOf(tierAtChase), "Auto had not stepped below its start before Chase").toBeGreaterThan(0);
+    expect.soft(samples.filter((s) => s.camera !== "chase").map((s) => `${s.t} ms: ${s.camera}`), "Chase is never dropped at 30 fps").toEqual([]);
+    expect.soft({ camera: last.camera, tier: last.tier, notice: last.notice }, "... Auto at Low, Chase still on, no notice").toEqual({ camera: "chase", tier: "low", notice: "" });
     expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
   });
 });
