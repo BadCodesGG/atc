@@ -381,8 +381,9 @@ export class EnRouteController {
 
   /** The 3D view off at once, the camera brought down flat where it is. */
   private drop(): void {
-    // A fresh ease starts at its first target.
-    this.shareEase = new ShareEase();
+    // A fresh ease starts where the view now is, flat: a 3D camera whose target is all 3D (a flight handed out of
+    // the origin's Diorama past the band's inner edge) eases in from it rather than snapping in on the next frame.
+    this.shareEase = new ShareEase(0);
     this.share = 0;
     // Brought down before the 3D view goes, so the flat map's tilt limit then finds it within.
     if (this.on3D) this.host.place({ elevation: 0, pitch: Math.min(this.host.map.getPitch(), 60) });

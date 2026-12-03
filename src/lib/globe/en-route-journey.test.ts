@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toLocal } from "../geo";
-import { arrivalCamera, blendPlacement, enRouteOffered, enRouteShare, FALLBACK_NOTICE, FrameWatch, mapCamera, RETURN_TO_MAP_S, SHARE_EASE_S, SHARE_FROM, shareBlend, ShareEase, shareReach, SLOW_FOR_S } from "./en-route-journey";
+import { arrivalCamera, blendPlacement, enRouteOffered, enRouteShare, FALLBACK_NOTICE, FrameWatch, mapCamera, RETURN_TO_MAP_S, SHARE_EASE_S, shareBlend, ShareEase, SLOW_FOR_S } from "./en-route-journey";
 import type { EnRoutePlacement } from "./en-route";
 
 /** Feeds `watch` frames at `fps` for `seconds` from `from` ms; returns whether it called for Map, and the time it ended. */
@@ -79,15 +79,6 @@ describe("FALLBACK_NOTICE: what the card says on the way back to Map", () => {
   });
 });
 
-describe("shareReach: where an airport's band reaches the 3D camera", () => {
-  it("runs out to the distance the share is all 3D from", () => {
-    const reach = shareReach(band);
-    expect(reach.far).toBe(band.far * SHARE_FROM);
-    expect(enRouteShare(reach.far, band)).toBe(1);
-    expect(reach.near).toBe(band.near);
-  });
-});
-
 describe("arrivalCamera: the camera the destination's Diorama opens in at the Handover", () => {
   it("is Approach when the Diorama offers it for the flight", () => {
     expect(arrivalCamera(["orbit", "tower", "drone", "approach"])).toBe("approach");
@@ -135,6 +126,14 @@ describe("ShareEase: the share the view takes, eased over time", () => {
     let s = 0;
     for (let ms = 100; ms <= SHARE_EASE_S * 2000; ms += 100) s = ease2.step(1, ms);
     expect(s).toBe(1);
+  });
+
+  it("started from a share it is given, eases a 3D camera in from there rather than starting at the target", () => {
+    // The journey's map takes a flight out of the origin's Diorama flat (share 0), already past the band's inner
+    // edge, where the target is all 3D: the 3D camera eases in, it does not snap in on the first frame.
+    const ease = new ShareEase(0);
+    expect(ease.step(1, 0)).toBe(0);
+    expect(ease.step(1, 100)).toBeCloseTo(0.1 / SHARE_EASE_S, 9);
   });
 
   it("follows a target that moves back the other way from where it got to, with no step", () => {
@@ -231,29 +230,33 @@ describe("blendPlacement: the flat Map shot eased into the 3D camera", () => {
 
 const band = { near: 10_000, far: 32_000 };
 
+/** Atlanta's Handover band as its Diorama has it (bandOf: near its farthest view, 16.3 km; far 3.2 times that). */
+const ATL_BAND = { near: 16_325, far: 52_240 };
+
 describe("enRouteShare: how much of the 3D camera the view takes, by the Journey's own shot", () => {
-  it("is all 3D well away from the band, and none of it inside the band", () => {
-    expect(enRouteShare(400_000, band)).toBe(1);
-    expect(enRouteShare(band.far * SHARE_FROM, band)).toBe(1);
-    expect(enRouteShare(band.far, band)).toBe(0);
-    expect(enRouteShare(20_000, band)).toBe(0);
-    expect(enRouteShare(band.near, band)).toBe(0);
+  it("keeps a 3D camera on a flight minutes from landing, inside the Handover band, while the Diorama does not yet cover the map", () => {
+    // The owner's DAL599 into Atlanta at 2,900 ft: the Journey's own shot about 29 km back, the Diorama half in.
+    // The Cockpit picked there drew nothing but the flat map (the share was held at 0 from the band's outer edge).
+    expect(enRouteShare(29_000, ATL_BAND)).toBe(1);
+    expect(enRouteShare(ATL_BAND.far, ATL_BAND)).toBe(1);
+    expect(enRouteShare(ATL_BAND.near + 1, ATL_BAND)).toBe(1);
   });
 
-  it("eases between the two, never stepping, and only grows with the distance", () => {
+  it("is all 3D anywhere short of the band's inner edge, and none of it inside, where the Diorama covers the map", () => {
+    expect(enRouteShare(400_000, band)).toBe(1);
+    expect(enRouteShare(band.far, band)).toBe(1);
+    expect(enRouteShare(20_000, band)).toBe(1);
+    expect(enRouteShare(band.near, band)).toBe(0);
+    expect(enRouteShare(5_000, band)).toBe(0);
+  });
+
+  it("only grows with the distance: the step at the inner edge is eased in time (ShareEase), then smoothed once (shareBlend)", () => {
     let last = 0;
-    for (let d = band.far; d <= band.far * SHARE_FROM; d *= 1.01) {
+    for (let d = 1_000; d <= 400_000; d *= 1.01) {
       const s = enRouteShare(d, band);
       expect(s).toBeGreaterThanOrEqual(last);
-      expect(s - last).toBeLessThan(0.02);
       last = s;
     }
-  });
-
-  it("is even in log distance: the one smoothing is shareBlend's, after the ease in time", () => {
-    expect(enRouteShare(band.far * SHARE_FROM ** 0.25, band)).toBeCloseTo(0.25, 9);
-    expect(enRouteShare(band.far * SHARE_FROM ** 0.5, band)).toBeCloseTo(0.5, 9);
-    // Held steady, the share is the distance's, and the view takes smoothstep of it: smoothed once.
     expect(shareBlend(0.25)).toBeCloseTo(0.15625, 9);
     expect(shareBlend(0)).toBe(0);
     expect(shareBlend(1)).toBe(1);

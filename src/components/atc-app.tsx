@@ -14,7 +14,7 @@ import { groundView, liftView, orbitToMap } from "@/lib/globe/camera";
 import { MapStart, openingHash } from "@/lib/globe/map-start";
 import { journeyIconSize, PALETTES } from "@/lib/globe/map-style";
 import { EN_ROUTE_OFFERED, type EnRouteCamera, enRouteKey } from "@/lib/globe/en-route";
-import { arrivalCamera, enRouteOffered, enRouteShare, mapCamera, shareReach } from "@/lib/globe/en-route-journey";
+import { arrivalCamera, enRouteOffered, enRouteShare, mapCamera } from "@/lib/globe/en-route-journey";
 import { fogReach } from "@/lib/journey";
 import { type Band, landingAirport, overAirport, reveal, revealMask, switchesToLanding } from "@/lib/globe/handover";
 import { type Filters, filterOptions, NO_FILTERS, type FilterOptions, filtersActive, Ghosts, GHOST_MS, matches, NO_OPTIONS, rememberSeen, snapshotSubject, type Subject, subjectOfEntry, withFilters } from "@/lib/filters";
@@ -1984,10 +1984,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         const j = journeyRef.current;
         const journeying = j?.stage === "map";
         if (journeying) {
-          // A 3D camera gives way to the Handover at the end of the journey this Diorama is, as the journey's
-          // own shot comes near its band (enRouteShare); between the two ends there is no band to give way to.
+          // A 3D camera gives way to the Handover at the end of the journey this Diorama is, once the journey's
+          // own shot is where the Diorama covers the map (enRouteShare); between the two ends there is no band to give way to.
           const v = globe.journeyView;
-          const atEnd = (airport.code === j.origin.code || airport.code === j.destination?.code) && overAirport(v, scene.homeView, shareReach(band));
+          const atEnd = (airport.code === j.origin.code || airport.code === j.destination?.code) && overAirport(v, scene.homeView, band);
           globe.setEnRouteShare(enRouteShare(v.distance, atEnd ? band : null));
           globe.drive(now, true);
         }

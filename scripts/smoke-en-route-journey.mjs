@@ -3,7 +3,7 @@
  *
  * - Gate to gate on `?fixture=journey` (the recorded Atlanta to Charlotte flight): Chase picked on the
  *   flight card while the flight is still in Atlanta's Diorama is held there, and takes over once the map
- *   has the flight; it holds across the way, eases into the journey's own shot before the Handover, and the
+ *   has the flight; it holds across the way, eases into the journey's own shot as the Handover takes the flight, and the
  *   Handover into Charlotte's Diorama opens in its Approach camera (or Orbit when it has none for the flight).
  * - At phone (375x812 and 320x700) and tablet (768x1024) sizes the Journey card's switch shows, uncovered, on one row (as
  *   on the wide screen's card); Chase, Side and Top each frame the aircraft in the strip of map the Sheet leaves
@@ -150,16 +150,18 @@ async function gateToGate({ browser, base, check }) {
     const takeover = onMap.findIndex((s) => s.camera === "chase" && s.terrain && s.layer === "custom" && s.drawn > 5 && s.pitch > 60);
     check("en-route journey: leaving the origin's Diorama, the Chase chosen there takes over (terrain, the aircraft's model, the map tilted behind it)", takeover >= 0, takeover >= 0 ? `after ${((onMap[takeover].t - onMap[0].t) / 1000).toFixed(1)} s on the map: ${JSON.stringify(onMap[takeover])}` : JSON.stringify(onMap.slice(0, 3)));
     const leaving = onMap.slice(0, Math.max(0, takeover));
-    check("en-route journey: until it has, the flat map hands out of the Diorama as usual (the 3D view eases in only out of its band)", leaving.length > 0 && leaving[0].share < 0.5, leaving.length ? JSON.stringify(leaving[0]) : "taken over on the first sample");
+    check("en-route journey: until it has, the flat map hands out of the Diorama as usual (the 3D view eases in from the flat shot, never snapping in)", leaving.length > 0 && leaving[0].share < 0.5, leaving.length ? JSON.stringify(leaving[0]) : "taken over on the first sample");
     // Held all the way: the card keeps Chase pressed on the map until the Handover.
     const unheld = onMap.filter((s) => s.pressed !== "Chase");
     check("en-route journey: Chase holds across the way, pressed on the Journey card until the Handover", unheld.length === 0, unheld.length ? JSON.stringify(unheld[0]) : `${onMap.length} samples`);
 
-    // Criterion 1: it eases into the journey's own shot (share to 0, terrain off) before the Handover begins.
+    // Arriving, Chase holds through the Handover band's outer stretch, over Charlotte's Diorama, until the journey's
+    // own shot is where the Diorama covers the map; only then does it ease into that flat shot (share to 0, terrain
+    // off) as the Handover takes the flight. The ease itself is judged below (the tilt never steps), and the map
+    // under Charlotte's Diorama flat after it.
     const last3D = onMap.findLastIndex((s) => s.terrain);
-    const before = onMap.slice(last3D + 1);
-    const eased = before.length > 0 && before.every((s) => s.share === 0 && !s.terrain && s.layer === null);
-    check("en-route journey: arriving, Chase eases into the journey's own flat shot, terrain off, before the Handover into Charlotte", last3D >= 0 && eased, `last 3D sample ${last3D} of ${onMap.length}; then ${before.length} flat samples; ${JSON.stringify(onMap[last3D])}`);
+    const heldIn = last3D >= 0 && onMap[last3D].airport === "clt" && onMap[last3D].camera === "chase";
+    check("en-route journey: arriving, Chase holds over Charlotte's Diorama until the Handover, then eases into the journey's own flat shot", heldIn, `last 3D sample ${last3D} of ${onMap.length}: ${JSON.stringify(onMap[last3D])}`);
     // The ease is continuous: no frame-to-frame step in the tilt like the old snap back to Map (75 to 60 degrees
     // at once). Judged drawn frame to drawn frame, by the time between them on the ease's clock (judgeFrames):
     // software GL draws slowly. That clock may run no faster than the page's own, or it would excuse a jump; the
