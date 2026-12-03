@@ -46,6 +46,13 @@ test.describe("the airport's weather", () => {
     await expect(weatherLine(page).first(), "the wind line shows").toHaveText(/Wind 270° 8 kt/, { timeout: 15_000 });
   });
 
+  test("with no route of its own, a spec reads the suite's default weather (test.ts offlineWeather)", async ({ app, page }) => {
+    // The page's catch-all passes the weather on to the context's routes, where offlineWeather answers it.
+    await stubApis(page, (route) => route.fallback());
+    await openAtlanta(page, () => app.open("airport=atl"));
+    await expect(weatherLine(page).first(), "the default stub's wind shows").toHaveText(/Wind 270° 8 kt/, { timeout: 15_000 });
+  });
+
   test("no report (the route's unavailable answer): no wind, and a clean console", async ({ app, page }) => {
     await stubApis(page, (route) => route.fulfill({ json: { unavailable: true }, headers: { "Cache-Control": "public, s-maxage=30" } }));
     await openAtlanta(page, () => app.open("airport=atl"));

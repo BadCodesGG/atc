@@ -12,7 +12,7 @@ import { fetchMetar, type Metar } from "@/lib/metar";
  * lower-case address is answered (the only spelling `airportByCode` knows; any other is a 404); a query
  * string is a permanent redirect to it, and the page asks for it bare.
  *
- * With no report (the upstream down, or a field with no current report, which some always are) the answer is
+ * With no report (the upstream down, or a field with no current report) the answer is
  * `{ unavailable: true }`, a 200 held 30 s, as /api/photo answers a missing picture: the weather is decoration (the
  * wind line, the scene's sky), the page simply shows none, and a 5xx would put a failed load in the reader's
  * console every poll. The page and the journey read any body without a report as a failed read.
