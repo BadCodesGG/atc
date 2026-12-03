@@ -77,3 +77,27 @@ export const dioramaNear = (page: Page): Promise<number | null> => page.evaluate
 
 /** Selects the aircraft `hex` on the World map with a click where it is drawn, as a reader would (scripts/lib/page.mjs). */
 export { selectOnMap };
+
+/**
+ * Raw expressions, for a spec that reads what MapState does not carry (the label layers, the graphics tier, the
+ * Diorama's passes): each is a string for page.evaluate, wrapped as `(${GLOBE}).map.getZoom()`.
+ *
+ * - GLOBE: the World map's instance (GlobeMap), or null before it is made.
+ * - EN_ROUTE: the En-route view's state (scripts/lib/en-route.mjs STATE).
+ * - DIORAMA: the Diorama's scene (AirportScene), found from the model's own element, or null.
+ * - JOURNEY_EXPR: the journey, or null with none.
+ * - fiberFind: any other value React holds (scripts/lib/page.mjs fiber).
+ */
+export { GLOBE, STATE as EN_ROUTE, fiber as fiberFind };
+export const DIORAMA = fiber(`c.composer && c.renderer && c.canvas instanceof HTMLCanvasElement`, { from: "[role='application']" });
+export const JOURNEY_EXPR = JOURNEY;
+
+/** Evaluates `expression` in the page until it is truthy (scripts/lib/page.mjs waitForTruthy); true, or false after `timeout` ms. */
+export async function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {
+  const end = Date.now() + timeout;
+  for (;;) {
+    if (await page.evaluate(expression).catch(() => false)) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
