@@ -1,11 +1,11 @@
 import { type AirsideContext, assess, countTraffic, type FlightState, groundHeading, pickFeatured, type Place, type Situation, type TrafficCounts } from "./aircraft-state";
 import type { AirportMap } from "./airport-map";
-import type { Airport } from "./airports";
-import { FEET, KNOTS } from "./geo";
+import { AIRPORTS, type Airport } from "./airports";
+import { FEET, KNOTS, toGeo } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
 import { aircraftNames } from "./flight-names";
 import { Pavement } from "./pavement";
-import { routeFitsHere } from "./route-fit";
+import { routeFits } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
 import { FADE_IN, PLAYBACK_DELAY, type TrackedAircraft } from "./tracker";
@@ -95,6 +95,8 @@ interface LastRead {
   before: FlightState | undefined;
   situation: Situation;
   card: { route: FlightRoute | null; place: LastPlace | undefined; built: FlightCard } | null;
+  /** The route sent for its callsign as last judged against this read (routeFits), and whether it fit. */
+  fit: { sent: FlightRoute; fits: boolean } | null;
 }
 
 /**
@@ -209,7 +211,7 @@ export class TrafficView {
       const before = this.previous.get(a.id);
       const last = this.reads.get(a.id);
       const same = last !== undefined && last.before === before && READ_FROM.every((k) => last.aircraft[k] === a[k]);
-      const read: LastRead = same ? last : { aircraft: a, before, situation: assess(a, this.ctx, before), card: null };
+      const read: LastRead = same ? last : { aircraft: a, before, situation: assess(a, this.ctx, before), card: null, fit: null };
       if (!same) this.reads.set(a.id, read);
       const { situation } = read;
       this.previous.set(a.id, situation.state);
@@ -220,9 +222,11 @@ export class TrafficView {
         if (!there || at.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
       }
       const speedMps = (a.groundSpeedKt ?? 0) * KNOTS;
-      // Routes are kept as sent and judged at each read: a route that does not fit what the aircraft is doing here is no route (route-fit.ts).
+      // Routes are kept as sent and judged at each new read, as the World map judges them (route-fit.ts): a route
+      // that does not fit what the aircraft is doing (a callsign's next leg out of here as it lands) is no route.
       const sent = (a.callsign && this.routes.get(a.callsign)) || null;
-      const route = sent && routeFitsHere(sent, { onGround: a.onGround, state: situation.state }, this.airport) ? sent : null;
+      if (sent && read.fit?.sent !== sent) read.fit = { sent, fits: this.fits(sent, a) };
+      const route = sent && read.fit?.fits ? sent : null;
       const lastPlace = this.places.get(a.id);
       const here = this.here;
       entries.push({
@@ -259,6 +263,12 @@ export class TrafficView {
     for (const id of this.reads.keys()) if (!seen.has(id)) this.reads.delete(id);
     const featured = pickFeatured(entries.map((e) => ({ x: e.aircraft.x, y: e.aircraft.y, situation: e.situation, entry: e })))?.entry ?? null;
     return { entries, counts: countTraffic(entries.map((e) => ({ onGround: e.aircraft.onGround, situation: e.situation }))), featured };
+  }
+
+  /** Whether `route` fits the aircraft `a` as the World map judges it (routeFits), from where the aircraft is. */
+  private fits(route: FlightRoute, a: TrackedAircraft): boolean {
+    const [latitude, longitude] = a.latitude !== undefined && a.longitude !== undefined ? [a.latitude, a.longitude] : toGeo(this.airport, a.x, a.y);
+    return routeFits(route, { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS);
   }
 
   /**

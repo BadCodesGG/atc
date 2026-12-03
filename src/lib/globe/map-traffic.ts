@@ -84,9 +84,13 @@ export function classify(a: SkyPoint, airports: readonly Airport[]): SkyKind {
   return skyPhase(a, airports).kind;
 }
 
-/** What an aircraft is doing (classify), and the built airport it is arriving at or departing from (null on the ground or cruising). */
-export function skyPhase(a: SkyPoint, airports: readonly Airport[]): { kind: SkyKind; airport: Airport | null } {
-  if (a.onGround) return { kind: "ground", airport: null };
+/**
+ * What an aircraft is doing (classify), and the built airport it is arriving at or departing from (null on the ground
+ * or cruising). `sure` when its vertical rate says so (descending toward the field, climbing away); false when only its
+ * heading low in the circuit does, a guess good for a colour but not for calling its route wrong (route-fit.ts).
+ */
+export function skyPhase(a: SkyPoint, airports: readonly Airport[]): { kind: SkyKind; airport: Airport | null; sure: boolean } {
+  if (a.onGround) return { kind: "ground", airport: null, sure: true };
   let nearest: { airport: Airport; distance: number; x: number; y: number } | null = null;
   for (const airport of airports) {
     // The aircraft in the airport's metres: x east, y north of it.
@@ -94,16 +98,16 @@ export function skyPhase(a: SkyPoint, airports: readonly Airport[]): { kind: Sky
     const distance = Math.hypot(x, y);
     if (distance < ARRIVAL_RANGE_M && (!nearest || distance < nearest.distance)) nearest = { airport, distance, x, y };
   }
-  const cruise = { kind: "cruise" as const, airport: null };
+  const cruise = { kind: "cruise" as const, airport: null, sure: true };
   if (!nearest) return cruise;
   const above = a.altitudeFt - nearest.airport.elevationFt;
   if (above > ARRIVAL_CEILING_FT) return cruise;
   const toward = apart(a.headingDeg, (Math.atan2(-nearest.x, -nearest.y) * 180) / Math.PI) < TOWARD_DEG;
   const rate = a.verticalRateFpm;
   const at = nearest.airport;
-  if (rate !== null && rate <= -CLIMB_FPM && toward) return { kind: "arriving", airport: at };
-  if (rate !== null && rate >= CLIMB_FPM && !toward) return { kind: "departing", airport: at };
-  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return { kind: toward ? "arriving" : "departing", airport: at };
+  if (rate !== null && rate <= -CLIMB_FPM && toward) return { kind: "arriving", airport: at, sure: true };
+  if (rate !== null && rate >= CLIMB_FPM && !toward) return { kind: "departing", airport: at, sure: true };
+  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return { kind: toward ? "arriving" : "departing", airport: at, sure: false };
   return cruise;
 }
 

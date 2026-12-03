@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AirportMap } from "./airport-map";
-import { DEFAULT_AIRPORT } from "./airports";
-import { KNOTS } from "./geo";
+import { AIRPORTS, DEFAULT_AIRPORT } from "./airports";
+import { KNOTS, toGeo } from "./geo";
+import { routeFits } from "./route-fit";
 import { GROUND_DEAD_RECKON_MAX, Tracker } from "./tracker";
 import { parseTraffic } from "./traffic";
 import { fixtureTime, TrafficView } from "./traffic-view";
@@ -251,6 +252,26 @@ describe("TrafficView keeps only a route that fits what the aircraft is doing he
     const [inbound, outbound] = view.frame([air("DAL10", "in"), air("DAL20", "out")]).entries;
     expect(inbound.card.route?.origin.code).toBe("LAX");
     expect(outbound.card.route?.destination.code).toBe("MEM");
+  });
+
+  it("keeps an arrival's route on downwind: level, heading away, a few thousand feet up (the map's rule, which leaves that unjudged)", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL30: { origin: end("LAX"), destination: end("ATL") } });
+    const downwind = { ...air("DAL30", "in"), x: 6000, y: 5000, altitudeFt: 4000, verticalRateFpm: 0 };
+    const e = view.frame([downwind]).entries[0];
+    expect(e.card.route?.origin.code).toBe("LAX");
+    expect(e.card.direction).toBe("inbound");
+  });
+
+  it("agrees with the World map's judgement of the same flight (routeFits)", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    const legs = { DAL10: { origin: end("ATL"), destination: end("LAX") }, DAL20: { origin: end("ATL"), destination: end("MEM") } };
+    view.addRoutes(legs);
+    for (const e of view.frame([air("DAL10", "in"), air("DAL20", "out")]).entries) {
+      const [latitude, longitude] = toGeo(DEFAULT_AIRPORT, e.aircraft.x, e.aircraft.y);
+      const a = { latitude, longitude, altitudeFt: e.aircraft.altitudeFt, onGround: e.aircraft.onGround, verticalRateFpm: e.aircraft.verticalRateFpm, headingDeg: e.aircraft.headingDeg };
+      expect(e.card.route, e.aircraft.callsign!).toBe(routeFits(legs[e.aircraft.callsign as keyof typeof legs], a, AIRPORTS) ? legs[e.aircraft.callsign as keyof typeof legs] : null);
+    }
   });
 
   it("keeps the route it was sent and judges it again as the aircraft changes (a route held per airport)", () => {

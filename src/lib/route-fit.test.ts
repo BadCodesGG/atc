@@ -44,6 +44,13 @@ describe("routeFits: a flight's route agrees with what the aircraft is doing (pl
     expect(routeFits(route(MEM, ATL), at(33.6, -84.2, 5_000, 2_000, 90), AIRPORTS)).toBe(false);
   });
 
+  it("an arrival level in the circuit, heading away from the field (downwind), keeps its route into it", () => {
+    // 8 km north-east of Atlanta at 4,000 ft (about 3,000 ft above the field), level, heading east: the map colours
+    // it departing by its heading alone, which is a guess, not a reason to call its route a wrong leg.
+    expect(routeFits(route(LAX, ATL), at(33.68, -84.36, 4_000, 0, 90), AIRPORTS)).toBe(true);
+    expect(routeFits(route(LAX, ATL), at(33.68, -84.36, 4_000, null, 90), AIRPORTS)).toBe(true);
+  });
+
   it("a cruise far off the leg's great circle does not fit; one on it does", () => {
     // Over Ohio at FL350: nowhere near Memphis to Los Angeles.
     expect(routeFits(route(MEM, LAX), at(40.0, -83.0, 35_000, 0, 270), AIRPORTS)).toBe(false);

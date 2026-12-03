@@ -60,9 +60,10 @@ function onLeg(from: Origin, to: Origin, p: Origin): { offM: number; alongM: num
  */
 export function routeFits(route: FlightRoute, a: SkyPoint, airports: readonly Airport[]): boolean {
   if (a.onGround) return true;
+  // Only a phase its vertical rate settles calls a route wrong: level in the circuit, heading away, may be downwind.
   const phase = skyPhase(a, airports);
-  if (phase.kind === "arriving" && phase.airport && !names(route.destination, phase.airport)) return false;
-  if (phase.kind === "departing" && phase.airport && !names(route.origin, phase.airport)) return false;
+  if (phase.sure && phase.kind === "arriving" && phase.airport && !names(route.destination, phase.airport)) return false;
+  if (phase.sure && phase.kind === "departing" && phase.airport && !names(route.origin, phase.airport)) return false;
   const from = placeOf(route.origin);
   const to = placeOf(route.destination);
   if (!from || !to) return true;
@@ -74,19 +75,6 @@ export function routeFits(route: FlightRoute, a: SkyPoint, airports: readonly Ai
 /** The route, where it fits the aircraft `a` (routeFits); null when it does not. With no aircraft to judge by, the route as given. */
 export function fittingRoute(route: FlightRoute | null, a: SkyPoint | null, airports: readonly Airport[]): FlightRoute | null {
   return route && (!a || routeFits(route, a, airports)) ? route : null;
-}
-
-/**
- * Whether `route` fits an aircraft an airport's Diorama judges `state` (aircraft-state.ts assess): one in the air
- * arriving at `here` must be on a leg into it, one departing on a leg out of it; never a callsign's next leg out of
- * the airport it is landing at, nor the leg it flew in on as it climbs out (plan item 12). On the ground, or neither
- * arriving nor departing, the route is not judged.
- */
-export function routeFitsHere(route: FlightRoute, a: { onGround: boolean; state: string }, here: Airport): boolean {
-  if (a.onGround) return true;
-  if (a.state === "arriving") return names(route.destination, here);
-  if (a.state === "departing") return names(route.origin, here);
-  return true;
 }
 
 /** Within this of the airport it set out from, metres, the page lands on that airport's Diorama to follow a flight picked on the map. */
