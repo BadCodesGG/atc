@@ -2,6 +2,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import atl from "../../data/airports/atl.json";
 import type { AirportMap } from "../airport-map";
+import { groundView } from "../globe/camera";
 import { placeCamera } from "./camera";
 import {
   approachView,
@@ -253,6 +254,46 @@ describe("far arrivals keep their runway in frame", () => {
     const p = picked(over);
     expect(modeShot("drone", map, p as never, [0, 0], ASPECT, NO_LOOK)!.view).toEqual(droneView(subjectOf(p.scene as never), ASPECT));
   });
+});
+
+describe("every mode keeps an arrival on a long final in frame, from over the field", () => {
+  // DAL599 as the owner saw it: on the 9R final, 820 ft (250 m) up, landing east. The tower's view once ran away
+  // from about 3 km out: its eye raised for the horizon, which then needed a steeper look, which raised it again,
+  // until it looked straight down from hundreds of kilometres east of the field (the map's #map= 8.5/34.04/-79.81/-97/1).
+  const threshold9R = map.runways.flatMap((r) => r.ends).find((e) => e.ref === "09R")!;
+  const TOWER: [number, number] = [593.3, 557];
+  const area = { home: [0, 0] as [number, number], radius: 4000 };
+  const onFinal = (out: number, heightM: number) => ({
+    scene: { x: threshold9R.x - out, y: threshold9R.y, heightM, headingDeg: 90, model: "narrow", size: 1, speedMps: 69, climbMps: -4, fade: 1 },
+    runway: "9R",
+    state: "arriving" as const,
+  });
+
+  for (const mode of ["tower", "drone", "approach"] as const) {
+    it(`${mode}: frames the arrival from near the field, whatever its distance out, height and the frame's shape`, () => {
+      for (const aspect of [ASPECT, 1, 375 / 812]) {
+        for (let out = 0; out <= 16_000; out += 500) {
+          for (const heightM of [60, 250, 600]) {
+            const p = onFinal(out, heightM);
+            const view = modeShot(mode, map, p as never, [0, 0], aspect, NO_LOOK, area)!.view;
+            const at = `${mode} ${out} m out, ${heightM} m up, aspect ${aspect.toFixed(2)}: ${JSON.stringify(view)}`;
+            const [x, y, h] = eyeOf(view);
+            // The eye stays within the arrival's own distance of the tower, lower than the horizon's reach, and the
+            // ground the map is put on under it (groundView, the address's #map=) stays within a few tens of kilometres, not hundreds.
+            expect(Math.hypot(x - TOWER[0], y - TOWER[1]), at).toBeLessThanOrEqual(Math.hypot(p.scene.x - TOWER[0], p.scene.y - TOWER[1]) + 1000);
+            expect(h, at).toBeLessThan(HORIZON_REACH);
+            expect(view.elevationDeg, at).toBeLessThanOrEqual(LOOK_MAX_PITCH + 1e-6);
+            const ground = groundView(view).target;
+            expect(Math.hypot(ground[0], ground[1]), at).toBeLessThan(40_000);
+            // And the arrival is in the frame.
+            const v = new Vector3(p.scene.x, p.scene.heightM, -p.scene.y).project(cameraFor(view, aspect));
+            expect(Math.abs(v.x), at).toBeLessThan(1);
+            expect(Math.abs(v.y), at).toBeLessThan(1);
+          }
+        }
+      }
+    });
+  }
 });
 
 describe("cameraModes", () => {

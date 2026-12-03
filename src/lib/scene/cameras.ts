@@ -334,14 +334,15 @@ export function towerView(map: Pick<AirportMap, "towers" | "terminals" | "buildi
 function towerShot(map: Pick<AirportMap, "towers" | "terminals" | "buildings">, subject: Subject | null, field: Point, aspect: number, look: ModeLook, area: MappedArea | null): Shot | null {
   const framed = towerFrame(map, subject, field, aspect);
   if (!framed) return null;
-  const { eye, view } = framed;
+  const { eye, view, far } = framed;
   const fov = clamp(FOV.tower * look.zoom, TOWER_LENS.min, TOWER_LENS.max);
   const azimuth = view.azimuthDeg + look.bearingDeg;
   // The middle of the frame stays on the field, grown to take in what the mode looks at when that lies beyond it (an arrival on final).
   const mapped = area && { home: area.home, radius: Math.max(area.radius, Math.hypot(view.target[0] - area.home[0], view.target[1] - area.home[1])) };
   const run = mapped ? runWithin(mapped, [eye[0], eye[1]], azimuth) : Infinity;
   const onField = Math.atan2(eye[2] - view.height, run) * DEG;
-  const floor = Math.max(minPitch(fov, aspect, eye[2], HORIZON_REACH), onField);
+  // An arrival too far out for the horizon to be kept out has the haze pushed past it instead, and only the least tilt holds, as the drone's and approach's do.
+  const floor = Math.max(far ? GOAL.minPitch : minPitch(fov, aspect, eye[2], HORIZON_REACH), onField);
   const base = Math.max(view.elevationDeg, floor);
   const pitch = Math.max(floor, Math.min(base + look.pitchDeg, Math.max(LOOK_MAX_PITCH, view.elevationDeg)));
   const out: ModeLook = { bearingDeg: wrap180(look.bearingDeg), pitchDeg: pitch - base, zoom: fov / FOV.tower };
@@ -349,11 +350,15 @@ function towerShot(map: Pick<AirportMap, "towers" | "terminals" | "buildings">, 
   // Where the turned line of sight meets the ground at the height looked at.
   const az = azimuth / DEG;
   const across = (eye[2] - view.height) / Math.tan(pitch / DEG);
-  return { view: lookFrom(eye, [eye[0] + Math.sin(az) * across, eye[1] + Math.cos(az) * across, view.height], fov), look: out };
+  const turned = lookFrom(eye, [eye[0] + Math.sin(az) * across, eye[1] + Math.cos(az) * across, view.height], fov);
+  return { view: view.haze === undefined ? turned : { ...turned, haze: view.haze }, look: out };
 }
 
-/** The tower's own framing: its eye, and its view from there. */
-function towerFrame(map: Pick<AirportMap, "towers" | "terminals" | "buildings">, subject: Subject | null, field: Point, aspect: number): { eye: Vec3; view: OrbitView } | null {
+/**
+ * The tower's own framing: its eye, and its view from there; `far` for an arrival too far out for any raised eye
+ * to keep the horizon out of the frame.
+ */
+function towerFrame(map: Pick<AirportMap, "towers" | "terminals" | "buildings">, subject: Subject | null, field: Point, aspect: number): { eye: Vec3; view: OrbitView; far: boolean } | null {
   if (!map.towers.length) return null;
   const tower = map.towers.reduce((a, b) => (b.height > a.height ? b : a));
   const roofs = Math.max(0, ...[...map.terminals, ...map.buildings].map((b) => b.height)) * MODEL.heightScale;
@@ -367,11 +372,19 @@ function towerFrame(map: Pick<AirportMap, "towers" | "terminals" | "buildings">,
     height = Math.max(lowest, look[2] + d * Math.tan(pitch / DEG));
     pitch = Math.max(TOWER.pitch, minPitch(FOV.tower, aspect, height, HORIZON_REACH));
   }
+  // Judged at the eye the raise ended on: a raise that has not settled within the tower's steepest look never will.
+  if (Math.max(pitch, minPitch(FOV.tower, aspect, height, HORIZON_REACH)) > TOWER.maxPitch) {
+    // Far out (an arrival on a long final): each raise of the eye would need a steeper look, which would raise it
+    // again, until it looked straight down from hundreds of kilometres away. The eye stays over the tower instead,
+    // just high enough to look down on the aircraft at the least tilt, and the haze ends past it.
+    const eye: Vec3 = [tower.x, tower.y, Math.max(lowest, look[2] + d * Math.tan(GOAL.minPitch / DEG))];
+    return { eye, view: { ...lookFrom(eye, look, FOV.tower), haze: Math.min(GOAL.maxHaze, d * GOAL.haze) }, far: true };
+  }
   // Too close to the tower to look at from it without looking straight down: back off along the line.
   const span = Math.max(d, (height - look[2]) / Math.tan(TOWER.maxPitch / DEG));
   const [ux, uy] = d > 1 ? [(tower.x - look[0]) / d, (tower.y - look[1]) / d] : [0, -1];
   const eye: Vec3 = [look[0] + ux * span, look[1] + uy * span, height];
-  return { eye, view: lookFrom(eye, look, FOV.tower) };
+  return { eye, view: lookFrom(eye, look, FOV.tower), far: false };
 }
 
 /**
