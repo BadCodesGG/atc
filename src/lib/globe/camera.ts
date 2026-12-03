@@ -223,7 +223,7 @@ const MAP_HASH = /(^#|&)map=([^&]*)/;
  * The camera the address's `#map=zoom/lat/lng[/bearing/pitch]` names, or null when it names none, any part is
  * not a finite number, or its tilt is past the map's own limit (MAX_PITCH), which the map refuses (it would open
  * on the world instead): an En-route 3D camera's own view, in an address made before the address carried the
- * journey's flat shot.
+ * journey's flat shot. A share link reads the same limit (share-link.ts parseMapHash), so it never names a tilt the map refuses.
  */
 export function mapHashCamera(hash: string): MapCamera | null {
   const m = MAP_HASH.exec(hash);
