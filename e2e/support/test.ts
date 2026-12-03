@@ -1,5 +1,6 @@
 import { test as base, expect } from "@playwright/test";
 import { AppPage } from "./app";
+import { older, PATCHED_CHROME } from "../../scripts/lib/chrome.mjs";
 import { watchConsole } from "./console";
 import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
 
@@ -10,7 +11,7 @@ import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
  * - `app`: the page object (app.ts).
  * - `consoleProblems`: the page's console errors and warnings and uncaught errors (console.ts's allow-list);
  *   the test fails at its end when any came, unless it sets `cleanConsole: false` (test.use).
- * - on gpu, a check before the test that the page's WebGL renderer is the GPU's, not SwiftShader or another
+ * - before every test, the lane's own Chrome checked against the CVE-patched build; on gpu, a check that the page's WebGL renderer is the GPU's, not SwiftShader or another
  *   software one: a run that fell back to software would pass the 3D specs for the wrong reason.
  */
 export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; gpuRenderer: void }>({
@@ -24,7 +25,9 @@ export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: str
     if (cleanConsole) expect(problems, "the console stays clean").toEqual([]);
   },
   gpuRenderer: [
-    async ({ page, lane }, provide) => {
+    async ({ page, lane, browser }, provide) => {
+      // The browser this lane really runs, not only global-setup's own launch, is no older than the CVE-patched build.
+      expect(older(browser.version(), PATCHED_CHROME), `Chrome ${browser.version()} is older than ${PATCHED_CHROME}, the first build patched for CVE-2026-118306 et al: update Chrome`).toBe(false);
       if (lane === "gpu") {
         await page.goto("about:blank");
         const renderer = await page.evaluate(() => {
