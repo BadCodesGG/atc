@@ -1,5 +1,5 @@
 import { poll, steady } from "../support/app";
-import { drawnLonLat, selectOnMap } from "../support/fiber";
+import { drawnLonLat, journeyLonLat, selectOnMap } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { searchFor } from "../chrome/chrome";
@@ -48,11 +48,14 @@ test.describe("a callsign's next leg is not the aircraft's route", () => {
     await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
     await expect(app.selectedCard.locator("h2"), `the map picked ${CALLSIGN}`).toHaveText(CALLSIGN, { timeout: 15_000 });
     await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, trackDeg: 95, verticalRateFpm: -700 });
+    const before = lookups;
     await app.follow();
     const journey = page.locator("[data-journey]").first();
     await expect(journey, `Follow starts ${CALLSIGN}'s journey`).toBeAttached({ timeout: 30_000 });
-    // The route is judged once the lookup has answered: then the way's line (its two ends) holds still.
-    await poll(async () => lookups, (n) => n > 0, { timeout: 30_000, what: "the journey's route lookup" });
+    // The journey has the flight where the stub puts it, west of Atlanta: the next leg is judged against that fix.
+    await poll(() => journeyLonLat(page), (p) => !!p && Math.abs(p[0] + 84.7) < 0.15 && Math.abs(p[1] - 33.66) < 0.1, { timeout: 30_000, what: "the journey's fix at the stubbed position, west of Atlanta" });
+    // The route is judged once the journey's own lookup has answered (not the map's, at the pick): then the way's line holds still.
+    await poll(async () => lookups, (n) => n > before, { timeout: 30_000, what: "the journey's route lookup, after Follow" });
     const way = journey.locator("p").first();
     await steady(async () => (await way.innerText()).replace(/\s+/g, " "), "the Journey's way once the lookup has answered");
     const shown = (await page.locator("[data-journey], [data-landing]").allInnerTexts()).join(" ").replace(/\s+/g, " ");
