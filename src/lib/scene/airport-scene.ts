@@ -723,8 +723,19 @@ export class AirportScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    // A restored context comes back with an empty shadow map.
-    this.canvas.addEventListener("webglcontextrestored", () => this.shadows.force());
+    // A restored context comes back with an empty shadow map. The top row's read (topColour) holds a buffer and a fence of the lost context, which the restored one
+    // does not own: polling the fence would warn. Dropped on the loss and again on the restore (a read made
+    // between the two belongs to neither), they are made again on the next read.
+    const dropTopRead = () => {
+      this.top.buffer = null;
+      this.top.fence = null;
+      this.top.row = new Uint8Array(0);
+    };
+    this.canvas.addEventListener("webglcontextlost", dropTopRead);
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      dropTopRead();
+      this.shadows.force();
+    });
     this.renderer = renderer;
 
     const scene = this.scene;
@@ -1664,6 +1675,8 @@ export class AirportScene {
   topColour(fromTopPx: number): string | null {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const top = this.top;
+    // A lost context reads nothing; the last colour stands until it is restored.
+    if (gl.isContextLost()) return top.colour;
     if (top.fence) {
       // Polled, never waited on: until the GPU has written the row, the last colour stands.
       if (gl.getSyncParameter(top.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return top.colour;
