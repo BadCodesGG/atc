@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Albert_Sans, IBM_Plex_Mono, IBM_Plex_Sans_Condensed, Instrument_Sans } from "next/font/google";
-import { SITE_URL } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { serializeJsonLd, webApplication } from "@/lib/structured-data";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -45,7 +46,7 @@ export const metadata: Metadata = {
   // Airports, flights and views are query and hash state on the one page, so every variant of it
   // (a shared ?airport=dfw link) points search engines back at the page itself.
   alternates: { canonical: "/" },
-  openGraph: { type: "website", url: "/", siteName: "ATC", title: TITLE, description: DESCRIPTION, images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "ATC: live US airport traffic in 3D" }] },
+  openGraph: { type: "website", url: "/", siteName: SITE_NAME, title: TITLE, description: DESCRIPTION, images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "ATC: live US airport traffic in 3D" }] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.jpg"] },
 };
 
@@ -58,7 +59,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${instrumentSans.variable} ${plexCondensed.variable} ${plexMono.variable} ${albertSans.variable} h-full antialiased`}>
-      <body className="h-full overflow-hidden">{children}</body>
+      <body className="h-full overflow-hidden">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(webApplication({ description: DESCRIPTION })) }} />
+        {children}
+      </body>
     </html>
   );
 }

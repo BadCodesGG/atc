@@ -210,20 +210,30 @@ export async function mapLabelChecks({ browser, base, check }) {
   await page.evaluate(`(${GLOBE}).setFilters(window.__filters)`);
 
   // (e) A tap on a callsign goes through it; one on its aircraft still picks it.
+  // The fixture's traffic flies on from when the page opened, so where each aircraft is by now depends on how long
+  // the steps above took. The aircraft clicked next must itself be well inside the map, not only its callsign: one
+  // at the edge flies off it before selectOnMap clicks. The one nearest the middle has the most room. ROOM is
+  // about the most an aircraft was seen to move here on a loaded machine before its last click (some 125 px),
+  // with margin; the desktop map leaves a wide field inside it.
   await go(page, BUSY, 11.2);
   await until(page, (s) => of(s, "aircraft-labels").length > 0);
   const spot = await page.evaluate(`(() => {
     const g = ${GLOBE};
     const box = g.map.getContainer().getBoundingClientRect();
     const all = g.drawn.map((f) => ({ id: f.properties.id, ...g.map.project(f.geometry.coordinates) }));
+    const ROOM = 200;
+    const onCanvas = (p) => document.elementFromPoint(box.left + p.x, box.top + p.y)?.tagName === "CANVAS";
+    const inside = (p) => p.x >= ROOM && p.x <= box.width - ROOM && p.y >= ROOM && p.y <= box.height - ROOM && onCanvas(p);
+    const fromMiddle = (p) => Math.hypot(p.x - box.width / 2, p.y - box.height / 2);
+    const candidates = [];
     for (const f of g.map.queryRenderedFeatures({ layers: ["aircraft-labels"] })) {
       const me = all.find((a) => a.id === f.properties.id);
-      if (!me) continue;
+      if (!me || !inside(me)) continue;
       const at = { x: me.x + 34, y: me.y };
-      const top = document.elementFromPoint(box.left + at.x, box.top + at.y);
-      if (top?.tagName === "CANVAS" && all.every((a) => Math.hypot(a.x - at.x, a.y - at.y) > 24) && g.map.queryRenderedFeatures([at.x, at.y], { layers: ["aircraft-labels"] }).some((x) => x.properties.id === me.id)) return { id: me.id, x: box.left + at.x, y: box.top + at.y };
+      if (onCanvas(at) && all.every((a) => Math.hypot(a.x - at.x, a.y - at.y) > 24) && g.map.queryRenderedFeatures([at.x, at.y], { layers: ["aircraft-labels"] }).some((x) => x.properties.id === me.id)) candidates.push({ id: me.id, x: box.left + at.x, y: box.top + at.y, fromMiddle: fromMiddle(me) });
     }
-    return null;
+    const best = candidates.sort((a, b) => a.fromMiddle - b.fromMiddle)[0];
+    return best ? { id: best.id, x: best.x, y: best.y } : null;
   })()`);
   if (spot) await page.mouse.click(spot.x, spot.y);
   await sleep(800);
