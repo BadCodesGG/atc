@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { freeStripOf } from "../../scripts/lib/sheet.mjs";
-import { judgeFrames, TILT_STEP_DEG, tiltStep } from "../../scripts/lib/tilt-step.mjs";
+import { judgeFrames, SHARE_EASE_S, TILT_STEP_DEG, tiltStep } from "../../scripts/lib/tilt-step.mjs";
 import { type AppPage, poll, textNow } from "../support/app";
 import {
   aircraftDrawnAt,
@@ -47,6 +47,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** How long the page may show nothing new before the gate-to-gate run gives up on it, and the most it may take in all. */
 const STALL_MS = 120_000;
 const CAP_MS = 30 * 60_000;
+/** What the first 3D frame of the ease in may hold above the ease's pace for the time since the last flat frame: a small tolerance over the exact bound. */
+const FIRST_SHARE_SLACK = 0.05;
 
 /** How the drawn aircraft is judged still (settledAt): moved under SETTLE_PX between two reads at least SETTLE_MS and SETTLE_FRAMES drawn frames apart, waited for up to SETTLE_CAP_MS. */
 const SETTLE_PX = 0.5;
@@ -389,6 +391,9 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     // Software GL draws Chase at a few frames a second: without `fps=hold` the view gives up after a few seconds. A
     // GPU draws it fast, so there the frames are throttled to that rate (support/frames.ts).
     const group = await followOnMap(app, { width: 1440, height: 900 }, { hold: false, before: async () => (lane === "gpu" ? throttleFrames(page, 8) : undefined) });
+    // How long Chase stayed on is read from the page's own frames (the ease's clock, the one the frame watch keeps),
+    // not from when a poll first saw it: a loaded machine can see Chase on late and so shorten the stay.
+    await recordShareFrames(page);
     await group.getByRole("button", { name: "Chase", exact: true }).click();
     const on = await reached(page, (s) => !!s.terrain && s.layer === "custom", 30_000, "Chase on").then((ok) => (ok ? Date.now() : null));
     const back = await poll(
@@ -412,8 +417,14 @@ test.describe("the En-route view joining the Journey @gpu", () => {
           requestAnimationFrame(f);
         }),
     );
+    // Chase began at the first frame with any share of the 3D view; it gave way at the first frame after that whose
+    // share fell (the fallback turns the target to 0, so the next step eases down, or the return timer drops it).
+    const frames = await shareFrames(page);
+    const roseAt = frames.findIndex((f) => f.share > 0);
+    const fellAt = roseAt < 0 ? -1 : frames.findIndex((f, k) => k > roseAt && f.share < frames[k - 1].share);
+    const chaseMs = roseAt >= 0 && fellAt > 0 ? frames[fellAt].at - frames[roseAt].at : null;
     expect.soft(
-      { on: !!on, back: !!back, flat, afterLongEnough: !!on && !!back && back - on >= 2_500, secondsInChase: on && back ? (back - on) / 1000 : null, fpsOnMap: fps },
+      { on: !!on, back: !!back, flat, afterLongEnough: chaseMs !== null && chaseMs >= 2_500, secondsInChase: chaseMs === null ? null : chaseMs / 1000, framesRecorded: frames.length, fpsOnMap: fps },
       "en-route fallback: a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's notice",
     ).toMatchObject({ on: true, back: true, flat: true, afterLongEnough: true });
     // The notice goes after a while: the strip under the top bar takes it away (or shows the next notice in its place).
@@ -508,8 +519,9 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     // Diorama's map is already tilted, so the first sample on the map may already count as taken over. The ease in is
     // the frames from the last flat one (share 0) to the first at the full share: each step rises, by no more than the
     // ease's pace allows in the time between the two frames (tiltStep's `paced`), so half the 3D view takes at least
-    // half the ease's time; how many frames that is depends on the frame rate. As the script judged its first sample on
-    // the map, the first frame of the 3D view is under half of it.
+    // half the ease's time; how many frames that is depends on the frame rate. The first frame of the 3D view holds no
+    // more of it than the ease allows for the time since the last flat frame (on a GPU a sliver, on software GL's one
+    // slow frame maybe past half), so it never snaps in, at any frame rate.
     const recorded = await shareFrames(page);
     const riseAt = recorded.findIndex((f) => f.share > 0);
     const flatAt = riseAt - 1;
@@ -518,10 +530,15 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     const steps = easeIn.slice(1).map((f, k) => ({ ...tiltStep(easeIn[k], f), rises: f.share >= easeIn[k].share, at: f.at }));
     const unpaced = steps.find((s) => !s.paced || !s.rises) ?? null;
     const halfAt = easeIn.findIndex((f) => f.share >= 0.5);
+    const firstGapMs = easeIn.length > 1 ? easeIn[1].at - easeIn[0].at : null;
+    const firstAllowed = firstGapMs === null ? null : Math.min(1, firstGapMs / 1000 / SHARE_EASE_S + FIRST_SHARE_SLACK);
     expect.soft(
       {
         flatFirst: flatAt >= 0 && recorded[flatAt].share === 0,
-        firstUnderHalf: easeIn.length > 1 && easeIn[1].share < 0.5,
+        firstWithinEase: firstAllowed !== null && easeIn[1].share <= firstAllowed,
+        firstShare: easeIn.length > 1 ? easeIn[1].share : null,
+        firstAllowed,
+        firstGapMs: firstGapMs === null ? null : Math.round(firstGapMs),
         reachesHalf: halfAt > 0,
         everyStepPaced: steps.length > 0 && unpaced === null,
         halfTookMs: halfAt > 0 ? Math.round(easeIn[halfAt].at - easeIn[0].at) : null,
@@ -532,7 +549,7 @@ test.describe("the En-route view joining the Journey @gpu", () => {
         first: easeIn.slice(0, 3),
       },
       "en-route journey: until it has, the flat map hands out of the Diorama as usual (the 3D view eases in from the flat shot, never snapping in)",
-    ).toMatchObject({ flatFirst: true, firstUnderHalf: true, reachesHalf: true, everyStepPaced: true });
+    ).toMatchObject({ flatFirst: true, firstWithinEase: true, reachesHalf: true, everyStepPaced: true });
     // Held all the way: the card keeps Chase pressed on the map until the Handover.
     const unheld = onMap.filter((s) => s.pressed !== "Chase");
     expect.soft({ unheld: unheld.length, first: unheld[0] ?? null, samples: onMap.length }, "en-route journey: Chase holds across the way, pressed on the Journey card until the Handover").toMatchObject({ unheld: 0 });
