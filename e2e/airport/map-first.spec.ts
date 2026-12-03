@@ -32,11 +32,18 @@ for (const lane of [
         await app.waitForMap();
         const canvas = page.getByRole("region", { name: "World map of live air traffic" }).locator("canvas").first();
         await expect(canvas).toBeVisible();
+        // Polled on what is drawn, not on the map's word alone: a second after the page opens, before it has asked
+        // for a tile, areTilesLoaded() is already true (nothing is loading) with no feature drawn; a read then saw 0
+        // on a map that drew 400 and more a second or two later (gap 11, diagnosed in 10 loops on the live feed).
         await expect
-          .poll(async () => (await page.evaluate(DRAWN_STATE)) as { loaded: boolean; features: number } | null, { message: "the map's tiles load and its base map draws features", timeout: 60_000, intervals: [1_000] })
-          .toMatchObject({ loaded: true, features: expect.any(Number) });
-        const drawn = (await page.evaluate(DRAWN_STATE)) as { loaded: boolean; features: number };
-        expect.soft(drawn.features, "the base map has features on screen (roads, water, places)").toBeGreaterThan(20);
+          .poll(
+            async () => {
+              const drawn = (await page.evaluate(DRAWN_STATE)) as { loaded: boolean; features: number } | null;
+              return drawn && { ...drawn, moreThan20: drawn.features > 20 };
+            },
+            { message: "the map's tiles load and its base map has features on screen (roads, water, places)", timeout: 60_000, intervals: [1_000] },
+          )
+          .toMatchObject({ loaded: true, moreThan20: true });
         await expect.poll(() => app.detail(canvas), { message: "the canvas shows a picture, not a flat fill", timeout: 30_000, intervals: [2_000] }).toBeGreaterThan(DRAWN);
         const s = await app.map();
         expect.soft(s && Math.abs(s.zoom - 8) < 0.6 && Math.abs(s.centre[1] - 40.7) < 0.2 && Math.abs(s.centre[0] + 80.1) < 0.2, `the map is where the address said (${JSON.stringify(s && { zoom: s.zoom, centre: s.centre })})`).toBe(true);
