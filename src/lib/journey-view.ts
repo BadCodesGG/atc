@@ -1,4 +1,5 @@
 import type { FlightState } from "./aircraft-state";
+import { clockFormat } from "./clock";
 import { aircraftNames } from "./flight-names";
 import type { JourneyArrival, JourneyFix, JourneyStatus } from "./journey-follow";
 
@@ -42,13 +43,6 @@ const LEVEL_FPM = 300;
 /** The US transition altitude: heights at and above it are flight levels. */
 const FLIGHT_LEVELS_FT = 18_000;
 
-const clocks = new Map<string, Intl.DateTimeFormat>();
-function clock(timeZone: string): Intl.DateTimeFormat {
-  let format = clocks.get(timeZone);
-  if (!format) clocks.set(timeZone, (format = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone })));
-  return format;
-}
-
 /** The badge colour of each phase: the flight card's states, with a cruise as neutral as a parked aircraft. */
 export const PHASE_STATE: Record<JourneyView["phase"], FlightState> = { "At gate": "parked", "At stand": "parked", Arrived: "parked", Taxiing: "taxiing", Climbing: "departing", Cruising: "parked", Descending: "arriving" };
 
@@ -83,7 +77,7 @@ export function journeyView(status: JourneyStatus): JourneyView | null {
   // its own estimate on from now: the card says one thing. With none, the straight way to the field as before.
   const line = status.landing;
   const arrivalMs = line ? line.arrivalMs : progress.arrival;
-  const arrival = arrivalMs === null ? null : status.timeZone ? clock(status.timeZone).format(new Date(arrivalMs)) : `${clock("UTC").format(new Date(arrivalMs))} UTC`;
+  const arrival = arrivalMs === null ? null : status.timeZone ? clockFormat(status.timeZone).format(new Date(arrivalMs)) : `${clockFormat("UTC").format(new Date(arrivalMs))} UTC`;
   return {
     callsign: status.callsign,
     hex: status.hex,

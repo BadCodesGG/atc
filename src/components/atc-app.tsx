@@ -6,7 +6,8 @@ import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, use
 import { countTraffic, pickFeatured, type TrafficCounts } from "@/lib/aircraft-state";
 import type { AirportMap, Point } from "@/lib/airport-map";
 import type { NasStatus } from "@/lib/faa-status";
-import { AIRPORTS, type Airport, airportByCode, zoneAbbreviation } from "@/lib/airports";
+import { AIRPORTS, type Airport, airportByCode } from "@/lib/airports";
+import { type ClockFace, clockFace, clockFormat, NO_CLOCK, shownClock } from "@/lib/clock";
 import type { GlobeMap } from "@/lib/globe/globe-map";
 import { AIRCRAFT_GLYPH, BEACON_RADIUS_PX, GLYPH_BOX, GLYPH_PX } from "@/lib/globe/aircraft-glyph";
 import { FrameCap, type GraphicsChoice, type GraphicsState } from "@/lib/graphics";
@@ -46,6 +47,7 @@ import type { OpsView, PathPulse } from "@/lib/path-pulse";
 import { airportsInView } from "@/lib/airports-in-view";
 import { covered, freeStrip, tapFlightOf } from "@/lib/sheet";
 import { COLUMN_START, TimeBar, type TimeBarReplay, useTrafficReadout } from "./chrome";
+import { useReaderClock } from "./use-reader-clock";
 import { CameraSwitch, ESTIMATES_NOTE, FlightCard, JourneyCard } from "./cards";
 import { AirportPane, type AirportRow, AirportTraffic, MapPane, MenuPane } from "./panes";
 import { NoticeStrip, useNotices } from "./notice-strip";
@@ -251,16 +253,8 @@ const noSubscription = () => () => {};
 /** Said in the counts' place when a fixture, a recording of other airports, is asked for at one it does not hold. */
 const NO_FIXTURE_TRAFFIC = "No recorded aircraft at this airport";
 
-const clockFormats = new Map<string, Intl.DateTimeFormat>();
-/** "14:02" in the airport's own time, one formatter per time zone. */
-function clockFormatFor(airport: Airport): Intl.DateTimeFormat {
-  let format = clockFormats.get(airport.timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: airport.timeZone });
-    clockFormats.set(airport.timeZone, format);
-  }
-  return format;
-}
+/** "14:02" in the airport's own time. */
+const clockFormatFor = (airport: Airport): Intl.DateTimeFormat => clockFormat(airport.timeZone);
 /** A diorama's drawn aircraft as the journey reads a fix: where it is, how high and how fast. */
 function journeyFix(entry: TrafficEntry, airport: Airport): JourneyFix {
   const a = entry.aircraft;
@@ -321,9 +315,8 @@ interface ChromeState {
   /** "Approach: ILS RWY 8L, from FAA CIFP cycle 2610": what the selected flight's drawn path follows, when it is published. */
   procedure: string | null;
   movements: MovementsData | null;
-  clock: string;
-  /** The clock's time zone, "EDT": it shows the airport's own time, not the reader's. */
-  zone: string;
+  /** The Diorama's clock: the airport's own time and zone, "14:02 EDT", at the moment it draws (the map shows the reader's, shownClock). */
+  clock: ClockFace;
   following: boolean;
   /** Whether the reader has moved the view off the framed one. */
   moved: boolean;
@@ -894,7 +887,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     return () => window.clearTimeout(timer);
   }, [status, mapStart]);
   const [column, setColumn] = useState(COLUMN_START);
-  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: "--:--", zone: "", following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null, airports: [] });
+  const [chrome, setChrome] = useState<ChromeState>({ counts: null, total: null, options: NO_OPTIONS, card: null, pick: NO_PICK, procedure: null, movements: null, clock: NO_CLOCK, following: false, moved: false, camera: "orbit", cameras: ["orbit"], replay: null, inView: null, airports: [] });
   /** The filters, read by the frame loop; a change of them has the chrome catch up on the next frame. */
   const filtersRef = useRef(filters);
   useEffect(() => {
@@ -2433,8 +2426,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             procedure: selected && pulse && replay.isLive ? pulse.citationOf(selected.aircraft.id) : null,
             // Every moving aircraft: the list folds to its first rows until it is expanded.
             movements: activeMovements(kept, selected?.aircraft.id ?? null),
-            clock: clockFormat.format(new Date(drawn)),
-            zone: zoneAbbreviation(drawn, airport.timeZone),
+            clock: clockFace(drawn, airport.timeZone, "airport"),
             // A journey is followed even while the map has the camera.
             following: followRef.current !== null || (!!selected && journeyRef.current?.hex === selected.aircraft.id),
             moved: viewRef.current !== null || goalRef.current !== null || rig.active,
@@ -2648,6 +2640,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   // journey: the followed flight's panel, in its card in a diorama and in a card of its own on the map.
   const journeyPanel = journey ? journeyView(journey) : null;
   const readout = useTrafficReadout(heard, chrome.counts?.tracked ?? 0);
+  // The clock: the reader's own time on the map, the airport's in a Diorama (owner, 2026-12-02).
+  const readerClock = useReaderClock();
+  const timeBarClock = shownClock({ onMap, diorama: chrome.clock, reader: readerClock });
   // The Diorama's card: the flight the reader picked or follows. The featured one, with neither, has only its tag on the model.
   const dioramaCard = !onMap && (chrome.pick.id !== null || chrome.following) ? chrome.card : null;
   const onCard = dioramaCard && journey?.hex === dioramaCard.id ? journey : null;
@@ -2687,7 +2682,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         <FlightCard
           card={mapFlightCard(mapCard)}
           phase={mapCard.lostAt !== null ? "Lost" : flightPhase({ onGround: mapCard.onGround, groundSpeedKt: mapCard.speedKt, verticalRateFpm: mapCard.verticalRateFpm })}
-          note={lostNote(mapCard, clockFormatFor(airport)) ?? (mapCard.estimated ? ESTIMATES_NOTE : null)}
+          note={lostNote(mapCard, readerClock ? clockFormat(readerClock.timeZone) : clockFormatFor(airport)) ?? (mapCard.estimated ? ESTIMATES_NOTE : null)}
           unavailable={mapCard.lostAt !== null}
           here={airport.code}
           status={undefined}
@@ -2794,7 +2789,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       <MapButtons sheet={sheet} onZoom={zoomBy} />
       <MyLocationButton state={location.state} hidden={sheet.hidden} height={sheet.docked ? "docked" : sheet.height} onTap={tapMyLocation} />
       {overheadOpen && (mapCard || backToNow) && <BackFromHere label={mapCard ? "Back to Overhead" : `Back to ${backToNow!.label}`} height={sheet.docked ? "docked" : sheet.height} onBack={mapCard ? letGoOfPick : backFromHere} />}
-      <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={chrome.clock} zone={chrome.zone} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap || overheadOpen} share={<ShareControl getLink={shareThisView} getNote={shareNote} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
+      <Sheet control={sheet} showing={showing} foot={sheet.over === "search" ? null : <TimeBar clock={timeBarClock.time} zone={timeBarClock.zone} title={timeBarClock.title} replay={chrome.replay} onLive={replayLive} onRate={replayRate} onSeek={replaySeek} liveOnly={onMap || overheadOpen} share={<ShareControl getLink={shareThisView} getNote={shareNote} replaying={!onMap && !!chrome.replay && !chrome.replay.live} />} />}>
         {pane()}
       </Sheet>
       <ShowPanel sheet={sheet} />

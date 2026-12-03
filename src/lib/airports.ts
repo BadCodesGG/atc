@@ -178,7 +178,7 @@ export function airportByIcao(icao: string): Airport | undefined {
 
 const zoneFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** The time zone's short name at a moment, "EDT" or "MST", for the clock that shows the airport's own time. */
+/** The time zone's short name at a moment, "EDT" or "MST", for the clock: the airport's own zone in a Diorama, the reader's on the map. */
 export function zoneAbbreviation(timeMs: number, timeZone: string): string {
   let format = zoneFormats.get(timeZone);
   if (!format) {
