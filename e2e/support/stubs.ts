@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { BrowserContext, Page, Route } from "@playwright/test";
 import { CALLSIGN, flatTerrain, HEX } from "../../scripts/lib/en-route.mjs";
 
 /**
@@ -81,4 +81,4 @@ export async function stubEnRouteFlight(page: Page, { altitudeFt = 11_000, track
  * Tile stubs: the terrain (AWS Terrarium elevation tiles) answered with one flat tile 300 m up, so a 3D camera
  * needs no network for its ground. Returns the list of tiles asked for (scripts/lib/en-route.mjs flatTerrain).
  */
-export const flatTerrainTiles = (page: Page): Promise<{ url: string; type: string }[]> => flatTerrain(page);
+export const flatTerrainTiles = (page: Page | BrowserContext): Promise<{ url: string; type: string }[]> => flatTerrain(page);

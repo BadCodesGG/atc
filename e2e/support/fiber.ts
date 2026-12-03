@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { STATE } from "../../scripts/lib/en-route.mjs";
 import { fiber, GLOBE, selectOnMap } from "../../scripts/lib/page.mjs";
+import { poll } from "./app";
 
 /**
  * The one place a spec reaches the page's objects through React's fiber: the page exposes no handle on its
@@ -882,3 +883,26 @@ export const clearMotionFrames = (page: Page): Promise<void> => page.evaluate(`v
 
 /** The frames hookTrackerMotion has recorded. */
 export const motionFrames = (page: Page): Promise<MotionFrame[]> => page.evaluate(`window.__motion`);
+
+/**
+ * Raw expressions, for a spec that reads what MapState does not carry (the label layers, the graphics tier, the
+ * Diorama's passes): each is a string for page.evaluate, wrapped as `(${GLOBE}).map.getZoom()`.
+ *
+ * - GLOBE: the World map's instance (GlobeMap), or null before it is made.
+ * - EN_ROUTE: the En-route view's state (scripts/lib/en-route.mjs STATE).
+ * - DIORAMA: the Diorama's scene (AirportScene), found from the model's own element, or null.
+ * - JOURNEY_EXPR: the journey, or null with none.
+ * - fiberFind: any other value React holds (scripts/lib/page.mjs fiber).
+ */
+export { GLOBE, STATE as EN_ROUTE, fiber as fiberFind };
+export const DIORAMA = fiber(`c.composer && c.renderer && c.canvas instanceof HTMLCanvasElement`, { from: "[role='application']" });
+export const JOURNEY_EXPR = JOURNEY;
+
+/** Evaluates `expression` in the page until it is truthy (scripts/lib/page.mjs waitForTruthy); true, or false after `timeout` ms. */
+export function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {
+  // app.ts's poll, answering false where it would throw, so the named check after it reports.
+  return poll(() => page.evaluate(expression), Boolean, { timeout, every: 200, what: expression }).then(
+    () => true,
+    () => false,
+  );
+}

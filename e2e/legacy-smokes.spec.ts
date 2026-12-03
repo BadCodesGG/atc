@@ -3,11 +3,10 @@ import path from "node:path";
 import { expect, test } from "./support/test";
 
 /**
- * The hand-rolled smoke scripts (scripts/smoke*.mjs), each run as one test until a journey builder ports it into a
+ * The 7 hand-rolled smoke scripts (scripts/smoke*.mjs) not yet ported, each run as one test until a journey builder ports it into a
  * spec of its own: a child process against this run's server (SMOKE_URL), its exit code the result and its
  * output attached. Porting changes the runner, not the coverage, so nothing is dropped meanwhile; delete a row
- * here in the commit that ports it. smoke.mjs runs its own checks only (SMOKE_OWN=1), as it otherwise runs every
- * suite below a second time.
+ * here in the commit that ports it. smoke.mjs itself is now only the runner of these suites, so it has no row.
  *
  * Each script launches its own Chrome (scripts/lib/chrome.mjs), so these run in the sw lane only and one at a
  * time (a file's tests run in order on one worker, and one red does not stop the rest). Tagged @legacy: `npm run test:e2e -- --grep-invert @legacy` leaves them out.
@@ -17,15 +16,10 @@ const ROOT = path.join(__dirname, "..");
 
 /** Each script, with the environment that runs what smoke.mjs runs of it, and the most it may take. */
 const SMOKES: { script: string; env?: Record<string, string>; minutes: number }[] = [
-  { script: "smoke.mjs", env: { SMOKE_OWN: "1" }, minutes: 30 },
-  { script: "smoke-airport-pick.mjs", minutes: 10 },
   { script: "smoke-back.mjs", minutes: 20 },
   { script: "smoke-fit.mjs", minutes: 30 },
-  { script: "smoke-graphics.mjs", minutes: 20 },
-  { script: "smoke-map-labels.mjs", minutes: 15 },
   { script: "smoke-my-location.mjs", minutes: 15 },
   { script: "smoke-phone.mjs", minutes: 30 },
-  { script: "smoke-runway-visible.mjs", minutes: 10 },
   { script: "smoke-sheet.mjs", minutes: 20 },
   { script: "smoke-title-row.mjs", minutes: 10 },
   { script: "smoke-wide-column.mjs", minutes: 10 },

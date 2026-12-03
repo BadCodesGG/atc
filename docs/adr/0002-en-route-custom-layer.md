@@ -261,7 +261,12 @@ it, with no second canvas.
   not loading, the layer or the terrain throwing as they are added or drawn, a lost context) or the frame rate
   stays under 20 a second for 3 seconds (`FrameWatch`, which forgives a shorter stutter or one long stall, and
   still trips on a device drawing one frame every few seconds; the page resets it when it is shown again
-  after being hidden, so a hidden tab's pause is not counted as slow). `?fps=hold` keeps a 3D camera whatever
+  after being hidden, so a hidden tab's pause is not counted as slow). With the Graphics choice on Auto, the
+  slow frames step the Graphics tier down first: the 3 seconds are counted only once Auto has no lower tier
+  left (`GraphicsControl.canStepDown`, src/lib/graphics.ts), so a lower tier gets its chance to keep the camera
+  up. Each step takes Auto's 3 s settling and 2.5 s of slow frames, so from High a slow camera rides up to
+  about 14 s before it gives way to Map; the owner approved that order on 2026-12-03 (it was a drop after
+  about 4 s, before Auto had settled). `?fps=hold` keeps a 3D camera whatever
   its frame rate: the smokes' software GL draws it at a few frames a second.
 
 The Diorama stays as it is: a separate overlay canvas on the same camera, crossfading during the Handover.

@@ -2,6 +2,7 @@ import { test as base, expect } from "@playwright/test";
 import { AppPage } from "./app";
 import { older, PATCHED_CHROME } from "../../scripts/lib/chrome.mjs";
 import { watchConsole } from "./console";
+import { stubMap } from "./map-stubs";
 import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
 
 /**
@@ -11,10 +12,11 @@ import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
  * - `app`: the page object (app.ts).
  * - `consoleProblems`: the page's console errors and warnings and uncaught errors (console.ts's allow-list);
  *   the test fails at its end when any came, unless it sets `cleanConsole: false` (test.use).
+ * - `offlineMap`: on sw, the map's third-party hosts answered from map-stubs.ts (no network for tiles, glyphs or imagery).
  * - before every test, the lane's own Chrome checked against the CVE-patched build; on gpu, a check that the page's WebGL renderer is the GPU's, not SwiftShader or another
  *   software one: a run that fell back to software would pass the 3D specs for the wrong reason.
  */
-export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; gpuRenderer: void }>({
+export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; offlineMap: void; gpuRenderer: void }>({
   cleanConsole: [true, { option: true }],
   lane: async ({}, provide, testInfo) => {
     await provide(laneOf(testInfo.project.name));
@@ -24,6 +26,16 @@ export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: str
     await provide(problems);
     if (cleanConsole) expect(problems, "the console stays clean").toEqual([]);
   },
+  offlineMap: [
+    async ({ context, lane }, provide) => {
+      // The sw lane is deterministic: the map's third-party hosts (OpenFreeMap's tiles and glyphs, the USGS
+      // imagery, the terrain) are answered from map-stubs.ts for every page of the test's context, so a host that
+      // drops a connection never reddens a run. The live lane, and the gpu lane's real drawing, keep the real hosts.
+      if (lane === "sw") await stubMap(context);
+      await provide();
+    },
+    { auto: true },
+  ],
   gpuRenderer: [
     async ({ page, lane, browser }, provide) => {
       // The browser this lane really runs, not only global-setup's own launch, is no older than the CVE-patched build.

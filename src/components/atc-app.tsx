@@ -650,7 +650,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       const named = readHash();
       window.removeEventListener("hashchange", readHash);
       // `?fps=hold` keeps a 3D camera on software GL, which the smokes draw with at a few frames a second.
-      globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold", pixelCap: () => graphics().settings.pixelRatio });
+      globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold", autoCanStepDown: () => graphics().canStepDown, pixelCap: () => graphics().settings.pixelRatio });
       globeRef.current = globe;
       graphics().setBusy("map", true);
       const loaded = () => graphics().setBusy("map", false);
