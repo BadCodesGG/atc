@@ -744,13 +744,21 @@ export interface DrawnAircraft {
   y: number;
 }
 
-/** Centres the World map on where it draws `hex`, at `zoom`, as a reader pans to it; false when it does not draw it. */
-export const lookAtDrawn = (page: Page, hex: string, zoom: number): Promise<boolean> =>
+/**
+ * Centres the World map on where it draws `hex`, at `zoom`, as a reader pans to it. The map draws only what is in
+ * view, so a flight off screen is not among what it draws: with `wide` ([lon, lat, zoom], a view that holds the
+ * flight) the map is taken there instead, flat, for the flight to be drawn and picked. False when it neither draws
+ * the flight nor has a `wide` view to go to.
+ */
+export const lookAtDrawn = (page: Page, hex: string, zoom: number, wide: [number, number, number] | null = null): Promise<boolean> =>
   page.evaluate(`(() => {
     const g = ${GLOBE};
-    const f = g && g.drawn.find((x) => x.properties.id === ${JSON.stringify(hex)});
-    if (!f) return false;
-    g.map.jumpTo({ center: f.geometry.coordinates, zoom: ${zoom}, pitch: 0, bearing: 0 });
+    if (!g) return false;
+    const f = g.drawn.find((x) => x.properties.id === ${JSON.stringify(hex)});
+    const wide = ${JSON.stringify(wide)};
+    if (f) g.map.jumpTo({ center: f.geometry.coordinates, zoom: ${zoom}, pitch: 0, bearing: 0 });
+    else if (wide) g.map.jumpTo({ center: [wide[0], wide[1]], zoom: wide[2], pitch: 0, bearing: 0 });
+    else return false;
     return true;
   })()`);
 

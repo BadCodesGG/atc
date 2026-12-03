@@ -185,7 +185,7 @@ test.describe("Stop, then Follow again, starts in Map @gpu", () => {
       // 3D camera's ride ended, zoomed in where the journey's flight was, and the map draws the flight kilometres off
       // screen: it is brought into view first, as a reader would pan to it.
       if (!(await app.selectedCard.isVisible())) {
-        expect(await lookAtDrawn(page, HEX, 9), `stop and follow (${LABEL[camera]}): the map draws the flight, to bring it into view`).toBe(true);
+        expect(await lookAtDrawn(page, HEX, 9, [-84.4, 33.6, 7]), `stop and follow (${LABEL[camera]}): the map draws the flight, to bring it into view`).toBe(true);
         await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
       }
       await expect(app.selectedCard, `stop and follow (${LABEL[camera]}): the flight's card is up to follow it again`).toBeVisible({ timeout: 15_000 });
