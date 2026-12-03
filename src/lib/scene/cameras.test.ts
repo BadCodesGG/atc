@@ -261,7 +261,7 @@ describe("every mode keeps an arrival on a long final in frame, from over the fi
   // from about 3 km out: its eye raised for the horizon, which then needed a steeper look, which raised it again,
   // until it looked straight down from hundreds of kilometres east of the field (the map's #map= 8.5/34.04/-79.81/-97/1).
   const threshold9R = map.runways.flatMap((r) => r.ends).find((e) => e.ref === "09R")!;
-  const TOWER: [number, number] = [593.3, 557];
+  const TOWER = [map.towers[0].x, map.towers[0].y];
   const area = { home: [0, 0] as [number, number], radius: 4000 };
   const onFinal = (out: number, heightM: number) => ({
     scene: { x: threshold9R.x - out, y: threshold9R.y, heightM, headingDeg: 90, model: "narrow", size: 1, speedMps: 69, climbMps: -4, fade: 1 },

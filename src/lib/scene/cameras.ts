@@ -184,6 +184,9 @@ const FOV = { drone: 30, approach: 40, tower: 30 } as const;
  */
 const GOAL = { beyond: 1500, at: 0.4, haze: 1.5, maxHaze: 25_000, minPitch: 3 } as const;
 
+/** Where a far arrival's haze ends, metres: past what the camera keeps in frame `distance` metres away, within GOAL.maxHaze. */
+const farHaze = (distance: number): number => Math.min(GOAL.maxHaze, distance * GOAL.haze);
+
 /** Where a far arrival's camera should keep its runway: its tilt for the threshold, its bearing to it, and how far it is. */
 function goalFraming(s: Subject, goal: Point | null, eyeAbove: number, fovDeg: number, back: (pitchDeg: number) => number): { pitchDeg: number; bearingDeg: number; distance: number } | null {
   if (!goal) return null;
@@ -227,7 +230,7 @@ function behindAndAbove(s: Subject, bearingDeg: number, pitchDeg: number, belowD
   const back = above / Math.tan((pitch + below) / DEG);
   const eye: Vec3 = [s.x - Math.sin(b) * back, s.y - Math.cos(b) * back, s.heightM + above];
   const reach = above / Math.tan(pitch / DEG);
-  const haze = framing ? { haze: Math.min(GOAL.maxHaze, framing.distance * GOAL.haze) } : {};
+  const haze = framing ? { haze: farHaze(framing.distance) } : {};
   return {
     view: { ...lookFrom(eye, [eye[0] + Math.sin(b) * reach, eye[1] + Math.cos(b) * reach, s.heightM], fovDeg), trueSize: 1, ...haze },
     look: { bearingDeg: wrap180(look.bearingDeg), pitchDeg: pitch - base, zoom },
@@ -278,7 +281,7 @@ function droneShot(s: Subject, aspect: number, look: ModeLook, goal: Point | nul
   // Ends twice as far as the middle of the frame's top edge reaches over the ground, within the horizon's reach.
   const top = pitch - FOV.drone / 2;
   const clear = top > 0 ? clamp((2 * eye[2]) / Math.tan(top / DEG), 2500, HORIZON_REACH) : HORIZON_REACH;
-  const haze = framing ? Math.min(GOAL.maxHaze, Math.max(clear, framing.distance * GOAL.haze)) : clear;
+  const haze = framing ? Math.max(clear, farHaze(framing.distance)) : clear;
   return { view: { ...view, haze, trueSize: 1 }, look: { bearingDeg: wrap180(look.bearingDeg), pitchDeg: pitch - base, zoom } };
 }
 
@@ -378,7 +381,7 @@ function towerFrame(map: Pick<AirportMap, "towers" | "terminals" | "buildings">,
     // again, until it looked straight down from hundreds of kilometres away. The eye stays over the tower instead,
     // just high enough to look down on the aircraft at the least tilt, and the haze ends past it.
     const eye: Vec3 = [tower.x, tower.y, Math.max(lowest, look[2] + d * Math.tan(GOAL.minPitch / DEG))];
-    return { eye, view: { ...lookFrom(eye, look, FOV.tower), haze: Math.min(GOAL.maxHaze, d * GOAL.haze) }, far: true };
+    return { eye, view: { ...lookFrom(eye, look, FOV.tower), haze: farHaze(d) }, far: true };
   }
   // Too close to the tower to look at from it without looking straight down: back off along the line.
   const span = Math.max(d, (height - look[2]) / Math.tan(TOWER.maxPitch / DEG));
