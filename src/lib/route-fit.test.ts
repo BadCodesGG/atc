@@ -17,7 +17,7 @@ const route = (origin: RouteEnd, destination: RouteEnd): FlightRoute => ({ origi
 /** An aircraft as the map and the journey read one. */
 const at = (latitude: number, longitude: number, altitudeFt: number, verticalRateFpm: number | null, headingDeg: number, onGround = false) => ({ latitude, longitude, altitudeFt, onGround, verticalRateFpm, headingDeg });
 
-describe("routeFits: a flight's route agrees with what the aircraft is doing (plan item 12)", () => {
+describe("routeFits: a flight's route agrees with what the aircraft is doing", () => {
   it("DAL1350 descending into Atlanta is not on its next leg, Memphis to Los Angeles", () => {
     // 40 km west of Atlanta at 9,000 ft, descending, heading east for the field.
     expect(routeFits(route(MEM, LAX), at(33.68, -84.86, 9_000, -1_500, 95), AIRPORTS)).toBe(false);

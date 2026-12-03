@@ -211,7 +211,7 @@ describe("TrafficView route, direction and gate", () => {
   });
 });
 
-describe("TrafficView keeps only a route that fits what the aircraft is doing here (plan item 12)", () => {
+describe("TrafficView keeps only a route that fits what the aircraft is doing here (routeFits, as the World map judges it)", () => {
   // In the air 8 km out on the 9R side, at 2,500 ft: arriving heading in and descending, departing heading out and climbing.
   const air = (callsign: string, kind: "in" | "out") =>
     ({ id: callsign.toLowerCase(), x: -8000, y: 0, altitudeFt: 3500, headingDeg: kind === "in" ? 90 : 270, headingKnown: true, groundSpeedKt: 170, onGround: false, verticalRateFpm: kind === "in" ? -800 : 1800, callsign, typeCode: "A321", military: false, category: null, fade: 1 }) as const;

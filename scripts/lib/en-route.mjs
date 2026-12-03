@@ -1,5 +1,5 @@
 /**
- * What the En-route view's smokes share (smoke-en-route-chase.mjs, -cameras.mjs and -journey.mjs): the flight
+ * What the En-route view's e2e specs share (e2e/follow/en-route-*.spec.ts, through e2e/support/fiber.ts and stubs.ts): the flight
  * they follow, the map's En-route state, and the terrain tiles answered with a flat one.
  */
 

@@ -4,7 +4,8 @@ import { type SkyPoint, skyPhase } from "./globe/map-traffic";
 import type { FlightRoute, RouteEnd } from "./routes";
 
 /**
- * Whether a flight's route agrees with what its aircraft is doing (plan item 12). adsbdb files a route under the
+ * Whether a flight's route agrees with what its aircraft is doing: the World map's card, a Diorama's flight card and a
+ * Journey show a route only where it does. adsbdb files a route under the
  * callsign, and a callsign flies several legs a day: an aircraft descending into Atlanta was shown its next leg,
  * Memphis to Los Angeles, and one at 3,800 ft over Atlanta Jacksonville to Minneapolis. A route that does not fit
  * the aircraft is no route: the page says the route is unknown rather than show a wrong one.
@@ -61,7 +62,7 @@ const LAND_NEAR_M = 150_000;
 /**
  * Where a flight followed from the World map set out (atc-app.tsx followMapFlight): the route's origin where that is
  * a built airport; else the built airport nearest the aircraft stands in for it (the Journey needs one for its
- * procedures and its first shot), never the route's destination (plan item 12: a flight from Mexico City followed
+ * procedures and its first shot), never the route's destination (a flight from Mexico City followed
  * near Atlanta was given Atlanta, its destination, as its origin). The page lands on the origin's Diorama
  * (`landHere`) while the flight is near it and it is where the flight set out: the route's, or the airport a flight
  * with no route is departing from, never a stand-in it is arriving at or passing.

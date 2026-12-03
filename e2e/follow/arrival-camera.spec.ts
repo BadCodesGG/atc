@@ -11,7 +11,7 @@ import { expect, test } from "../support/test";
  * stretch ... until the Journey's own shot reaches where the Diorama covers the map, then eases into that shot as the
  * Handover takes the flight, into the destination's Approach camera (else Orbit)".
  *
- * - Plan item 13's rule (it replaces ticket #23's "3D camera eases flat before the Handover"): the 3D camera's share
+ * - The arrival hold (it replaces ticket #23's "3D camera eases flat before the Handover"): the 3D camera's share
  *   stays 1 until the Journey's shot reaches the Diorama band's inner edge (bandOf's near, the Diorama's farthest
  *   view), then eases out over SHARE_EASE_S (1.2 s); judged frame by frame (recordArrivalFrames).
  * - The camera the destination's Diorama takes the flight in (atc-app.tsx handOver, arrivalCamera): after a 3D ride
@@ -117,7 +117,7 @@ async function followJourneyFixture(app: AppPage, query: string): Promise<void> 
 }
 
 /**
- * Judges plan item 13's rule over the frames drawn at Charlotte: from the first with the whole of the 3D camera (share
+ * Judges the arrival hold over the frames drawn at Charlotte: from the first with the whole of the 3D camera (share
  * 1), the share holds 1 while the Journey's shot is beyond the band's inner edge `near` (some of them inside the band's
  * outer stretch), drops first on a frame with the shot at the edge, then falls no faster than its even pace and reaches
  * 0 SHARE_EASE_MS after the last whole frame, no sooner and no later than one frame past it. The Handover sets a frame's
@@ -172,9 +172,9 @@ test.describe("the arrival: the 3D camera gives way at the Diorama's inner edge,
     expect(near, "staging: Charlotte's Diorama was on show, its band's inner edge read").toBeGreaterThan(0);
     expect(atClt.some((s) => s.camera === "chase" && s.terrain), "staging: the flight was ridden in Chase, with terrain, over Charlotte").toBe(true);
 
-    // Plan item 13: share 1 to the inner edge, then out over 1.2 s.
+    // The arrival hold: share 1 to the inner edge, then out over 1.2 s.
     const edge = judgeEdge(await arrivalFrames(page), near);
-    expect.soft(edge, "plan item 13: the 3D camera's share stays 1 until the Journey's shot reaches the band's inner edge, then eases out over 1.2 s").toMatchObject({
+    expect.soft(edge, "the arrival hold: the 3D camera's share stays 1 until the Journey's shot reaches the band's inner edge, then eases out over 1.2 s").toMatchObject({
       sawWhole: true,
       sawDrop: true,
       sawZero: true,
