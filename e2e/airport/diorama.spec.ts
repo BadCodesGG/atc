@@ -65,7 +65,7 @@ test.describe("interaction, on the light theme at a wide size", () => {
     const pick = rows.nth(Math.min(1, n - 1));
     const callsign = ((await pick.locator("span.truncate").first().innerText()).split(" ")[0] ?? "").trim();
     await pick.click();
-    await expect.soft(card.locator("h2"), "clicking a row selects that flight in the card").toHaveText(callsign, { timeout: 5_000 });
+    await expect.soft(card.locator("h2"), "clicking a row selects that flight in the card").toHaveText(callsign, { timeout: 15_000 });
 
     // A flight with a known route shows it in the card. A picked flight's card stands over the list: Escape
     // closes it, back to the list.

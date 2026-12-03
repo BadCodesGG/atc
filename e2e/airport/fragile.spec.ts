@@ -6,8 +6,8 @@ import { expect, test } from "../support/test";
  *
  * - midnight: a clock built with `hour12: false` reads "24:05" in some engines; the TimeBar must read 00:05
  *   (clock.ts names the hour cycle);
- * - `#map=` with a pitch past the map's 85 degrees (86 to 110): read as no view at all (share-link.ts
- *   parseMapHash), never handed to the map, which would throw or tilt under the ground;
+ * - `#map=` with a pitch past the map's 78 degrees (79 to 110): read as no view at all (camera.ts MAX_PITCH,
+ *   mapHashCamera, as the page opens), never handed to the map, which would throw or tilt under the ground;
  * - the address written before the router patches the history (page-address.ts write): a parameter the page
  *   drops at load (`camera=`) stays dropped through a later navigation and Back.
  *
@@ -31,8 +31,8 @@ test.describe("midnight on the TimeBar", () => {
 });
 
 test.describe("a #map= pitch the map cannot show", () => {
-  for (const pitch of [86, 90, 110]) {
-    test(`pitch ${pitch} is read as no view: no error, and the map never tilted past 85`, async ({ app, page, consoleProblems }) => {
+  for (const pitch of [79, 86, 110]) {
+    test(`pitch ${pitch} is read as no view: no error, and the map never tilted past 78`, async ({ app, page, consoleProblems }) => {
       await app.open("fixture=1", { hash: `#map=8/33.64/-84.43/20/${pitch}` });
       // Either the address's view is refused (the Diorama shows) or, were it read, the map's pitch is within its limit.
       await page.locator("main").waitFor();
@@ -40,21 +40,22 @@ test.describe("a #map= pitch the map cannot show", () => {
       const onMap = await app.onMap();
       if (onMap) {
         const s = await app.map();
-        expect.soft(s?.pitch ?? 0, "the map's pitch stays within 85").toBeLessThanOrEqual(85);
+        expect.soft(s?.pitch ?? 0, "the map's pitch stays within 78").toBeLessThanOrEqual(78);
       } else {
         await app.waitForDiorama();
       }
       const hash = await app.mapHash();
-      expect.soft(hash?.pitch ?? 0, `the address carries no pitch past 85 (${page.url().split("#")[1] ?? "no hash"})`).toBeLessThanOrEqual(85);
+      expect.soft(hash?.pitch ?? 0, `the address carries no pitch past 78 (${page.url().split("#")[1] ?? "no hash"})`).toBeLessThanOrEqual(78);
       expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
     });
   }
 
-  test("pitch 85, the limit, is read and kept", async ({ app }) => {
-    await app.open("fixture=1", { hash: "#map=12/33.64/-84.43/20/85" });
+  test("pitch 78, the limit, is read and kept", async ({ app }) => {
+    // Past 78 the page drops the view and opens on its airport's Diorama; at the limit the map opens on it.
+    await app.open("fixture=1", { hash: "#map=12/33.64/-84.43/20/78" });
     await app.waitForMap();
     const s = await app.waitForMapState((m) => m.pitch > 60, { timeout: 30_000, what: "the map tilted as the address says" });
-    expect.soft(s.pitch, "the map takes pitch 85").toBeGreaterThan(80);
+    expect.soft(s.pitch, "the map takes pitch 78").toBeGreaterThan(75);
   });
 });
 

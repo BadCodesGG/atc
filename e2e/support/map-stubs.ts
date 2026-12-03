@@ -5,7 +5,7 @@ import { flatTerrainTiles } from "./stubs";
 /**
  * The World map's own tiles, glyphs and imagery, made here (ported from scripts/smoke-map-labels.mjs, deleted in d686c9d), so the
  * sw lane needs no third-party map host and nothing depends on what the live map holds: a vector tile holds every
- * kind of name the map draws, on a grid round QUIET (and nothing elsewhere), and each glyph is a block. test.ts
+ * kind of name the map draws, on a grid round QUIET (elsewhere only an unnamed lake and roads), and each glyph is a block. test.ts
  * answers every sw test's map from here (its `offlineMap`); the live lane keeps the real hosts.
  */
 
@@ -85,7 +85,7 @@ interface Feature {
   props: Props;
 }
 
-/** A tile with the names that fall in it: each on a grid round QUIET, as far apart on screen at every tile zoom. */
+/** A tile with the names that fall in it (each on a grid round QUIET, as far apart on screen at every tile zoom) over a little base map. */
 function tile(z: number, x: number, y: number): Buffer {
   const at = world(QUIET);
   const layers: Record<string, Feature[]> = {};
@@ -97,6 +97,11 @@ function tile(z: number, x: number, y: number): Buffer {
     const geometry = n.line ? [9, zigzag(-64), zigzag(Math.round(spot.y)), 10, zigzag(EXTENT + 128), zigzag(0)] : [9, zigzag(Math.round(spot.x)), zigzag(Math.round(spot.y))];
     (layers[n.layer] ??= []).push({ geometry, type: n.line ? 2 : 1, props: n.ref ? n.props : { ...n.props, name: n.text } });
   });
+  // A base map in every tile, unnamed so it adds no label: a lake (a square in the tile's middle) and seven
+  // primary roads across it, so a map anywhere draws roads and water as it does live (map-first.spec.ts).
+  const q = EXTENT / 4;
+  (layers.water ??= []).push({ geometry: [9, zigzag(q), zigzag(q), 26, zigzag(2 * q), zigzag(0), zigzag(0), zigzag(2 * q), zigzag(-2 * q), zigzag(0), 15], type: 3, props: { class: "lake" } });
+  for (const k of [1, 2, 3, 4, 5, 6, 7]) (layers.transportation ??= []).push({ geometry: [9, zigzag(-64), zigzag(k * (q / 2) - 37), 10, zigzag(EXTENT + 128), zigzag(0)], type: 2, props: { class: "primary" } });
   return Buffer.concat(
     Object.entries(layers).map(([name, features]) => {
       const keys = [...new Set(features.flatMap((f) => Object.keys(f.props)))];
