@@ -1,4 +1,5 @@
 import { type GeoJSONSource, type JumpToOptions, LngLat, Map as MapLibreMap, Marker, type RasterTileSource, setWorkerUrl } from "maplibre-gl";
+import type { Feature, FeatureCollection } from "geojson";
 import { circleBounds, type Position, RADII_MI, writableView } from "../my-location";
 import { AIRPORTS, type Airport } from "../airports";
 import { aircraftLabel, AircraftLabels, clearSide, type Labelled, labelReach, type Side, type SubjectLabel } from "./aircraft-labels";
@@ -222,7 +223,7 @@ export class GlobeMap {
   private journeyHex: string | null = null;
   /** The followed flight is drawing its own published procedure (setJourney), so the diorama's path for it is not drawn under it. */
   private journeyProcedure = false;
-  private journeyData: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+  private journeyData: FeatureCollection = { type: "FeatureCollection", features: [] };
   /** The aircraft's labels, kept between frames. */
   private readonly labels = new AircraftLabels();
   /** The side the selected and the followed flight's labels stand on (clearSide). */
@@ -241,7 +242,7 @@ export class GlobeMap {
   private linked: string | null = null;
   private selectionJson = "";
   private onSelection: ((flight: MapFlight | null) => void) | null = null;
-  private selectionData: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+  private selectionData: FeatureCollection = { type: "FeatureCollection", features: [] };
   /** What the card last printed: kept when the aircraft leaves the feed, which it then marks lost. */
   private lastFlight: MapFlight | null = null;
   /** A flight a link or the search names (its hex where known, else its callsign), selected once the traffic shows it, until this time (ms). */
@@ -721,7 +722,7 @@ export class GlobeMap {
     // The followed flight is drawn apart from the traffic and has its own card: a selection of it is over.
     if (hex && hex === this.selectedId) this.select(null);
     this.journeyFlight = hex && features?.flight && features.aircraft ? { label: { ...features.flight, id: hex }, at: features.aircraft } : null;
-    const out: GeoJSON.Feature[] = [];
+    const out: Feature[] = [];
     if (features) {
       if (features.left.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.left }, properties: { part: "left" } });
       if (features.flown.length > 1) out.push({ type: "Feature", geometry: { type: "LineString", coordinates: features.flown }, properties: { part: "flown" } });
