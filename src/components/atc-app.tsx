@@ -253,8 +253,6 @@ const noSubscription = () => () => {};
 /** Said in the counts' place when a fixture, a recording of other airports, is asked for at one it does not hold. */
 const NO_FIXTURE_TRAFFIC = "No recorded aircraft at this airport";
 
-/** "14:02" in the airport's own time. */
-const clockFormatFor = (airport: Airport): Intl.DateTimeFormat => clockFormat(airport.timeZone);
 /** A diorama's drawn aircraft as the journey reads a fix: where it is, how high and how fast. */
 function journeyFix(entry: TrafficEntry, airport: Airport): JourneyFix {
   const a = entry.aircraft;
@@ -297,9 +295,9 @@ function applyWeather(live: LiveWeather, scene: AirportScene, theme: SceneTheme,
 // /weather
 // replay
 /** The time bar's view of the replay, in whole seconds so the chrome only changes when the bar would. */
-function replayStatus(replay: Replay, liveClock: number, clockFormat: Intl.DateTimeFormat): TimeBarReplay {
+function replayStatus(replay: Replay, liveClock: number, airportClock: Intl.DateTimeFormat): TimeBarReplay {
   const { live, rate, picture, start, end } = replay.status(liveClock);
-  return { live, rate, position: Math.round(picture - start), span: Math.round(end - start), since: clockFormat.format(new Date(start * 1000)) };
+  return { live, rate, position: Math.round(picture - start), span: Math.round(end - start), since: airportClock.format(new Date(start * 1000)) };
 }
 // /replay
 
@@ -915,8 +913,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   useEffect(() => {
     if (!traffic) return;
     let stopped = false;
-    const clockFormat = clockFormatFor(airport);
-    const format = (t: number) => clockFormat.format(new Date(t * 1000));
+    const airportClock = clockFormat(airport.timeZone);
+    const format = (t: number) => airportClock.format(new Date(t * 1000));
     (async () => {
       const [{ PathPulse }, { replayPulse }, procedures] = await Promise.all([
         import("@/lib/path-pulse"),
@@ -1868,7 +1866,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       if (stopped) return;
       const { map, view, clock, replay, replayView } = traffic;
       const sceneTheme = THEMES[theme];
-      const clockFormat = clockFormatFor(airport);
+      const airportClock = clockFormat(airport.timeZone);
       const scene = new AirportScene(host, map, sceneTheme, graphics().settings);
       const unsubscribe = graphics().subscribe(() => scene.setTier(graphics().settings));
       const cap = new FrameCap();
@@ -2433,7 +2431,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
             camera: rig.mode,
             cameras: cameraModes(map, selected && { runway: selected.situation.runway, state: selected.situation.state }),
             // replay
-            replay: replayStatus(replay, time, clockFormat),
+            replay: replayStatus(replay, time, airportClock),
             // /replay
             inView: leadRef.current.by === "map" ? (globeRef.current?.aircraftInView ?? null) : null,
             airports: leadRef.current.by === "map" && globeRef.current ? airportsInView(AIRPORTS, globeRef.current.airportCounts, globeRef.current.viewBounds()).map(({ airport: a, aircraft }) => ({ code: a.code, name: a.name, city: a.city, aircraft })) : [],
@@ -2682,7 +2680,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         <FlightCard
           card={mapFlightCard(mapCard)}
           phase={mapCard.lostAt !== null ? "Lost" : flightPhase({ onGround: mapCard.onGround, groundSpeedKt: mapCard.speedKt, verticalRateFpm: mapCard.verticalRateFpm })}
-          note={lostNote(mapCard, readerClock ? clockFormat(readerClock.timeZone) : clockFormatFor(airport)) ?? (mapCard.estimated ? ESTIMATES_NOTE : null)}
+          // "Last seen 14:02" on a map card is in the zone of the map's clock beside it: the reader's (the airport's only in the server's render).
+          note={lostNote(mapCard, clockFormat(readerClock?.timeZone ?? airport.timeZone)) ?? (mapCard.estimated ? ESTIMATES_NOTE : null)}
           unavailable={mapCard.lostAt !== null}
           here={airport.code}
           status={undefined}

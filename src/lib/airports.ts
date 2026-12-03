@@ -175,15 +175,3 @@ export function airportByCode(code: string): Airport | undefined {
 export function airportByIcao(icao: string): Airport | undefined {
   return AIRPORTS.find((a) => a.icao === icao) ?? AIRPORTS.find((a) => a.formerly?.icao === icao);
 }
-
-const zoneFormats = new Map<string, Intl.DateTimeFormat>();
-
-/** The time zone's short name at a moment, "EDT" or "MST", for the clock: the airport's own zone in a Diorama, the reader's on the map. */
-export function zoneAbbreviation(timeMs: number, timeZone: string): string {
-  let format = zoneFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
-    zoneFormats.set(timeZone, format);
-  }
-  return format.formatToParts(new Date(timeMs)).find((p) => p.type === "timeZoneName")?.value ?? "";
-}

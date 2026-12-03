@@ -1,5 +1,3 @@
-import { zoneAbbreviation } from "./airports";
-
 /** Whose time a clock shows: the reader's own (the world map) or the airport's (a Diorama). */
 export type ClockOwner = "reader" | "airport";
 
@@ -8,6 +6,12 @@ export interface ClockFace {
   time: string;
   zone: string;
   title: string;
+}
+
+/** The reader's own clock: the time now, to the minute, and the device's zone. */
+export interface ReaderClock {
+  nowMs: number;
+  timeZone: string;
 }
 
 /** The clock before there is a time to show. */
@@ -28,6 +32,18 @@ export function clockFormat(timeZone: string): Intl.DateTimeFormat {
   return format;
 }
 
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** The time zone's short name at a moment, "EDT" or "MST": the airport's own zone in a Diorama, the reader's on the map. */
+export function zoneAbbreviation(timeMs: number, timeZone: string): string {
+  let format = zoneFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
+    zoneFormats.set(timeZone, format);
+  }
+  return format.formatToParts(new Date(timeMs)).find((p) => p.type === "timeZoneName")?.value ?? "";
+}
+
 /** The device's own time zone, "Europe/London": the reader's. */
 export function readerTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -45,7 +61,7 @@ export function clockFace(timeMs: number, timeZone: string, owner: ClockOwner): 
  * airport, so the last one on show says nothing about it); in a Diorama, the airport's, at the moment
  * the Diorama draws. `reader` is null until the page knows the device's clock (the server's render).
  */
-export function shownClock({ onMap, diorama, reader }: { onMap: boolean; diorama: ClockFace; reader: { nowMs: number; timeZone: string } | null }): ClockFace {
+export function shownClock({ onMap, diorama, reader }: { onMap: boolean; diorama: ClockFace; reader: ReaderClock | null }): ClockFace {
   if (!onMap) return diorama;
   return reader ? clockFace(reader.nowMs, reader.timeZone, "reader") : NO_CLOCK;
 }

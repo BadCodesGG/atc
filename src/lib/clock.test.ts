@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { airportByCode } from "./airports";
-import { clockFace, clockFormat, shownClock } from "./clock";
+import { clockFace, clockFormat, shownClock, zoneAbbreviation } from "./clock";
 
 const JAN = Date.UTC(2026, 0, 15, 21, 47);
 const JUL = Date.UTC(2026, 6, 1, 21, 47);
 const zoneOf = (code: string) => airportByCode(code)!.timeZone;
+
+describe("zoneAbbreviation", () => {
+  it("names the zone as it reads at that moment, daylight time included", () => {
+    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "America/New_York")).toBe("EDT");
+    expect(zoneAbbreviation(Date.UTC(2026, 0, 15, 12), "America/New_York")).toBe("EST");
+    // Arizona keeps standard time all year.
+    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "America/Phoenix")).toBe("MST");
+    expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "Pacific/Honolulu")).toBe("HST");
+  });
+});
 
 describe("clockFormat", () => {
   it("writes the first hour after midnight as 00, never 24", () => {

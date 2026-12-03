@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { readerTimeZone } from "@/lib/clock";
+import { type ReaderClock, readerTimeZone } from "@/lib/clock";
 
 const MINUTE_MS = 60_000;
 
@@ -18,15 +18,15 @@ function subscribe(changed: () => void): () => void {
   return () => window.clearTimeout(timer);
 }
 
-let last: { nowMs: number; timeZone: string } | null = null;
+let last: ReaderClock | null = null;
 /** The minute it is and the device's zone, the same object all minute so React sees no change between. */
-function snapshot(): { nowMs: number; timeZone: string } {
+function snapshot(): ReaderClock {
   const nowMs = Date.now() - (Date.now() % MINUTE_MS);
   if (!last || last.nowMs !== nowMs) last = { nowMs, timeZone: readerTimeZone() };
   return last;
 }
 
 /** The reader's own clock, to the minute: the time now and the device's zone. Null on the server, which has neither. */
-export function useReaderClock(): { nowMs: number; timeZone: string } | null {
+export function useReaderClock(): ReaderClock | null {
   return useSyncExternalStore(subscribe, snapshot, () => null);
 }
