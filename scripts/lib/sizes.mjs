@@ -1,7 +1,7 @@
 /**
  * The phone sizes the smokes and the e2e chrome specs sweep, and the sweep itself: what of the chrome is off the
  * screen, under another or under 44 px. Moved here from scripts/smoke-phone.mjs when it was ported
- * (e2e/chrome/phone-*.spec.ts), so smoke-graphics.mjs and the specs share one sweep.
+ * (e2e/chrome/phone.spec.ts), so scripts/lib/legacy and the specs share one sweep.
  */
 
 import { sleep } from "./page.mjs";

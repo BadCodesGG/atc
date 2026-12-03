@@ -1,6 +1,7 @@
 /**
- * End-to-end smoke runner: boots the production build and runs the sub-suites (scripts/smoke-*.mjs) in one
- * browser. The page, theme, layout and graphics checks that used to live here are Playwright specs in e2e/airport, and the follow suites it ran are in e2e/follow.
+ * End-to-end smoke runner: boots the production build and runs the chrome sub-suites kept in scripts/lib/legacy in
+ * one browser. Every check is a Playwright spec now: the page, theme, layout and graphics checks that used to live
+ * here in e2e/airport, the follow suites in e2e/follow and these chrome suites in e2e/chrome.
  *
  *   npm run build && npm run test:smoke        starts `next start` on SMOKE_PORT (3119) and stops it after
  *   SMOKE_URL=http://localhost:3109 npm run test:smoke    uses a server already running
@@ -62,23 +63,23 @@ const browser = await launchChrome({ args: ["--use-gl=angle", "--use-angle=swift
 try {
   await waitFor(BASE);
 
-  // The longest airport names in that short window's title row, which the counts must not cover (scripts/smoke-title-row.mjs).
+  // The longest airport names in that short window's title row, which the counts must not cover (scripts/lib/legacy/title-row.mjs; e2e/chrome/title-row.spec.ts).
   await titleRowChecks({ browser, base: BASE, check });
   await titleRowPointerChecks({ browser, base: BASE, check });
 
-  // Phones: every control on screen at every width and text size, the inputs' size, and the hidden map at rest (scripts/smoke-phone.mjs).
+  // Phones: every control on screen at every width and text size, the inputs' size, and the hidden map at rest (scripts/lib/legacy/phone.mjs; e2e/chrome/phone.spec.ts).
   await phoneChecks({ browser, base: BASE, check });
 
-  // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/smoke-wide-column.mjs).
+  // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/lib/legacy/wide-column.mjs; e2e/chrome/wide-column.spec.ts).
   await wideColumnChecks({ browser, base: BASE, check });
 
-  // My location and Overhead: geolocation granted and denied at a fixture position near ATL, the list order, the radius change, and the position kept out of the address and a share link (scripts/smoke-my-location.mjs).
+  // My location and Overhead: geolocation granted and denied at a fixture position near ATL, the list order, the radius change, and the position kept out of the address and a share link (scripts/lib/legacy/my-location.mjs; e2e/chrome/my-location.spec.ts).
   await myLocationChecks({ browser, base: BASE, check });
 
-  // Back, Escape and the address: each open layer an entry, closed by either, with the map, the address and a Journey where they were (scripts/smoke-back.mjs).
+  // Back, Escape and the address: each open layer an entry, closed by either, with the map, the address and a Journey where they were (scripts/lib/legacy/back.mjs; e2e/chrome/back.spec.ts).
   await backChecks({ browser, base: BASE, check });
   await sheetChecks({ browser, base: BASE, check });
-  // Criterion k: no control off the screen or under another, at every size, in each Theme and state (scripts/smoke-fit.mjs).
+  // Criterion k: no control off the screen or under another, at every size, in each Theme and state (scripts/lib/legacy/fit.mjs; e2e/chrome/fit.spec.ts).
   await tallDockedChecks({ browser, base: BASE, check });
   await fitChecks({ browser, base: BASE, check });
 } catch (error) {

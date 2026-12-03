@@ -5,7 +5,7 @@
 
 /**
  * Smoke check for criterion k of the Sheet: no control off the screen, under another or smaller than 44 px (by
- * bounding rects, smoke-phone.mjs's sweep) at every size the Sheet is laid out for, portrait phones from 320 to
+ * bounding rects, scripts/lib/sizes.mjs's sweep) at every size the Sheet is laid out for, portrait phones from 320 to
  * 440, short landscape windows, tablets and desktops, in all three Themes, and in each state the page has: the
  * airport, the World map, a card, a flight followed flat and in a 3D camera, search, the menu and a replay.
  * scripts/smoke.mjs runs it with the rest.
