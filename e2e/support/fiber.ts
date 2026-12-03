@@ -555,3 +555,195 @@ export const drawnLonLat = (page: Page, hex: string): Promise<[number, number] |
 /** Lets go of touchDrag's touch. */
 export const touchUp = (page: Page): Promise<void> =>
   page.evaluate(`(() => { ${GLOBE}.map.getCanvasContainer().dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); })()`);
+
+// ---- reads for the camera and resume matrix specs ----
+
+/** The En-route camera and the followed flight's own pose at one moment (the camera matrix on `fixture=journey`, where the track and the climb change). */
+export interface RideFraming {
+  /** The journey's stage, or null with none. */
+  stage: string | null;
+  /** The airport the map is with ("atl", "clt"), or null before the map is made. */
+  airport: string | null;
+  camera: string | null;
+  pressed: string | null;
+  terrain: boolean;
+  layer: string | null;
+  /** Frames the aircraft's custom layer has drawn. */
+  drawn: number;
+  /** The map's bearing, 0 to 360, its pitch and its tilt limit; null before the map is made. */
+  bearing: number | null;
+  pitch: number | null;
+  maxPitch: number | null;
+  /** The distance of the Journey's own Map shot, metres, or null with no journey. */
+  shotDistance: number | null;
+  /**
+   * The journey's fix now (Journey.fix): its track, 0 to 360, and its climb angle as enRoutePose reckons it (vertical
+   * rate over ground speed, at most 20 degrees either way, 0 on the ground or with no rate); null with no fix.
+   */
+  track: number | null;
+  climbDeg: number | null;
+  onGround: boolean | null;
+}
+
+const RIDE_FRAMING = `(() => {
+  const g = ${GLOBE};
+  const s = ${STATE};
+  const j = ${JOURNEY};
+  const f = j ? j.fix() : null;
+  const m = g ? g.map : null;
+  const v = j && g ? g.journeyView : null;
+  let climb = null;
+  if (f) {
+    climb = 0;
+    if (!f.onGround && f.verticalRateFpm !== null) {
+      climb = (Math.atan2((f.verticalRateFpm * 0.3048) / 60, (Math.max(0, f.groundSpeedKt ?? 0) * 1852) / 3600) * 180) / Math.PI;
+      climb = Math.max(-20, Math.min(20, climb));
+    }
+  }
+  return {
+    stage: j ? j.stage : null,
+    airport: g ? g.airport.code : null,
+    camera: s ? s.camera : null,
+    pressed: s ? s.pressed : null,
+    terrain: !!(s && s.terrain),
+    layer: s ? s.layer : null,
+    drawn: s ? s.drawn : 0,
+    bearing: m ? ((m.getBearing() % 360) + 360) % 360 : null,
+    pitch: m ? m.getPitch() : null,
+    maxPitch: m ? m.getMaxPitch() : null,
+    shotDistance: v ? v.distance : null,
+    track: f ? ((f.headingDeg % 360) + 360) % 360 : null,
+    climbDeg: climb,
+    onGround: f ? !!f.onGround : null,
+  };
+})()`;
+
+/** The En-route camera and the followed flight's pose, read in one evaluate (the camera's framing is judged against the pose of the same moment). */
+export const rideFraming = (page: Page): Promise<RideFraming> => page.evaluate(RIDE_FRAMING);
+
+// ---- reads for the fallback, arrival and live follow specs ----
+
+/**
+ * Loses the World map's WebGL context through WEBGL_lose_context, as a GPU reset or a driver crash does, and keeps
+ * the context and the extension on the page (window.__atcLostMap) for mapContextLost and restoreMapContext. False
+ * when the map has no context or no such extension.
+ */
+export const loseMapContext = (page: Page): Promise<boolean> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    const c = g && g.map.painter && g.map.painter.context;
+    const gl = c && c.gl;
+    const ext = gl && gl.getExtension("WEBGL_lose_context");
+    if (!ext) return false;
+    window.__atcLostMap = { gl, ext };
+    ext.loseContext();
+    return true;
+  })()`);
+
+/** Whether the context loseMapContext lost is lost now; null before it ran. */
+export const mapContextLost = (page: Page): Promise<boolean | null> => page.evaluate(`(() => { const l = window.__atcLostMap; return l ? l.gl.isContextLost() : null; })()`);
+
+/** Gives the context loseMapContext lost back (the browser fires webglcontextrestored); false before it ran. */
+export const restoreMapContext = (page: Page): Promise<boolean> => page.evaluate(`(() => { const l = window.__atcLostMap; if (!l) return false; l.ext.restoreContext(); return true; })()`);
+
+/** From now on counts the frames the World map renders (its render events), in window.__atcMapRenders; false before the map is made. */
+export const countMapRenders = (page: Page): Promise<boolean> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    if (!g) return false;
+    if (!window.__atcMapRenders) {
+      const n = (window.__atcMapRenders = { frames: 0 });
+      g.map.on("render", () => n.frames++);
+    }
+    return true;
+  })()`);
+
+/** The frames countMapRenders has counted so far. */
+export const mapRenders = (page: Page): Promise<number> => page.evaluate(`window.__atcMapRenders ? window.__atcMapRenders.frames : 0`);
+
+/** What the World map's style has of the 3D view now (mapStyle3D). */
+export interface MapStyle3D {
+  terrain: boolean;
+  terrainSource: boolean;
+  hillshade: boolean;
+  /** The flat map's mark for the followed flight: "visible" or "none", null with no such layer. */
+  marker: string | null;
+  maxPitch: number;
+}
+
+/** The World map's style's 3D parts now: terrain, its source, the relief, the followed flight's flat marker, the tilt limit; null with no style (a lost context). */
+export const mapStyle3D = (page: Page): Promise<MapStyle3D | null> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    const m = g && g.map;
+    if (!m || !m.style) return null;
+    return {
+      terrain: !!m.getTerrain(),
+      terrainSource: !!m.getSource("terrain"),
+      hillshade: !!m.getLayer("hillshade"),
+      marker: m.getLayer("journey-aircraft") ? (m.getLayoutProperty("journey-aircraft", "visibility") ?? "visible") : null,
+      maxPitch: m.getMaxPitch(),
+    };
+  })()`);
+
+/** A frame the map drew after a step of the 3D camera's share (recordArrivalFrames). */
+export interface ArrivalFrame {
+  /** The page's Date.now() as the frame rendered, ms. */
+  t: number;
+  /** The share's ease's own clock at its step, ms; null right after a drop. */
+  at: number | null;
+  share: number;
+  /** The distance of the Journey's own Map shot (what the Handover reads), metres. */
+  distance: number;
+  airport: string;
+  stage: string;
+  /** The En-route camera chosen. */
+  camera: string;
+  terrain: boolean;
+}
+
+/**
+ * From now on records, in window.__atcArrivalFrames, every frame the map draws after a step of the 3D camera's share:
+ * the share with the Journey's shot distance, the airport and the stage of that same frame. False with no journey.
+ */
+export const recordArrivalFrames = (page: Page): Promise<boolean> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    const j = ${JOURNEY};
+    if (!g || !j) return false;
+    const frames = (window.__atcArrivalFrames = []);
+    let last = null;
+    g.map.on("render", () => {
+      const e = g.enRoute;
+      if (e.shareEase.at === last) return;
+      last = e.shareEase.at;
+      frames.push({ t: Date.now(), at: last, share: e.share, distance: g.journeyView.distance, airport: g.airport.code, stage: j.stage, camera: g.enRouteCamera, terrain: !!g.map.getTerrain() });
+    });
+    return true;
+  })()`);
+
+/** The frames recordArrivalFrames has recorded so far. */
+export const arrivalFrames = (page: Page): Promise<ArrivalFrame[]> => page.evaluate(`window.__atcArrivalFrames ?? []`);
+
+/** An aircraft the World map draws now: its hex, its kind (cruise, arriving, departing, ground), its altitude (ft), whether the filters mute it, where it is and where on the page it is drawn. */
+export interface DrawnAircraft {
+  id: string;
+  kind: string;
+  altitude: number;
+  muted: boolean;
+  at: [number, number];
+  x: number;
+  y: number;
+}
+
+/** Every aircraft the World map draws now (an empty list before the map is made). */
+export const drawnAircraft = (page: Page): Promise<DrawnAircraft[]> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    if (!g) return [];
+    const box = g.map.getContainer().getBoundingClientRect();
+    return g.drawn.map((f) => {
+      const p = g.map.project(f.geometry.coordinates);
+      return { id: f.properties.id, kind: f.properties.kind, altitude: f.properties.altitude, muted: !!f.properties.muted, at: f.geometry.coordinates, x: box.left + p.x, y: box.top + p.y };
+    });
+  })()`);

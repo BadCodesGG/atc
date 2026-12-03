@@ -27,7 +27,7 @@ export function framing(camera: Exclude<Camera, "map">, track: number, climbDeg:
 }
 
 /** The climb angle, degrees, of a climb at `fpm` at `kt` over the ground. */
-export const climbAngle = (fpm: number, kt: number): number => (Math.atan2(fpm / 60, (kt * 1852) / 60) * 180) / Math.PI;
+export const climbAngle = (fpm: number, kt: number): number => (Math.atan2((fpm * 0.3048) / 60, (kt * 1852) / 3600) * 180) / Math.PI;
 
 /** The signed difference between two bearings, -180 to 180. */
 export const turn = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
