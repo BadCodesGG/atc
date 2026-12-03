@@ -63,12 +63,11 @@ describe("routeFits: a flight's route agrees with what the aircraft is doing (pl
     expect(routeFits(route(end("ZZZ", "Nowhere"), end("YYY", "Elsewhere")), at(40.0, -83.0, 35_000, 0, 270), AIRPORTS)).toBe(true);
   });
 
-  it("fittingRoute gives the route when it fits and null when it does not, or with no aircraft to judge by", () => {
+  it("fittingRoute gives the route when it fits, and null when it does not or there is none", () => {
     const r = route(MEM, LAX);
     expect(fittingRoute(r, at(35.3, -97.5, 35_000, 0, 265), AIRPORTS)).toBe(r);
     expect(fittingRoute(r, at(33.68, -84.86, 9_000, -1_500, 95), AIRPORTS)).toBeNull();
     expect(fittingRoute(null, at(35.3, -97.5, 35_000, 0, 265), AIRPORTS)).toBeNull();
-    expect(fittingRoute(r, null, AIRPORTS)).toBe(r);
   });
 });
 

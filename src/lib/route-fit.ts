@@ -1,5 +1,5 @@
 import { type Airport, airportByCode } from "./airports";
-import { EARTH_RADIUS_M, type Origin, toLocal } from "./geo";
+import { onLeg, type Origin, toLocal } from "./geo";
 import { type SkyPoint, skyPhase } from "./globe/map-traffic";
 import type { FlightRoute, RouteEnd } from "./routes";
 
@@ -29,29 +29,6 @@ function placeOf(end: RouteEnd): Origin | null {
   return airportByCode(end.code.toLowerCase()) ?? null;
 }
 
-const RAD = Math.PI / 180;
-
-/** The initial bearing from a to b, radians. */
-function bearing(a: Origin, b: Origin): number {
-  const [p1, p2, dl] = [a.latitude * RAD, b.latitude * RAD, (b.longitude - a.longitude) * RAD];
-  return Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
-}
-
-/** The great-circle distance from a to b, radians of arc. */
-function arc(a: Origin, b: Origin): number {
-  const h = Math.sin(((b.latitude - a.latitude) * RAD) / 2) ** 2 + Math.cos(a.latitude * RAD) * Math.cos(b.latitude * RAD) * Math.sin(((b.longitude - a.longitude) * RAD) / 2) ** 2;
-  return 2 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-/** How far `p` is off the great circle from `from` to `to`, and how far along it, metres (negative short of `from`). */
-function onLeg(from: Origin, to: Origin, p: Origin): { offM: number; alongM: number; lengthM: number } {
-  const d = arc(from, p);
-  const off = Math.asin(Math.sin(d) * Math.sin(bearing(from, p) - bearing(from, to)));
-  const along = Math.acos(Math.max(-1, Math.min(1, Math.cos(d) / Math.cos(off))));
-  const ahead = Math.cos(bearing(from, p) - bearing(from, to)) >= 0;
-  return { offM: Math.abs(off) * EARTH_RADIUS_M, alongM: (ahead ? along : -along) * EARTH_RADIUS_M, lengthM: arc(from, to) * EARTH_RADIUS_M };
-}
-
 /**
  * Whether `route` fits the aircraft `a`: one arriving at or departing from a built airport (classify's judgement,
  * as the map colours it) must be arriving at the route's destination or departing from its origin; and one
@@ -62,8 +39,9 @@ export function routeFits(route: FlightRoute, a: SkyPoint, airports: readonly Ai
   if (a.onGround) return true;
   // Only a phase its vertical rate settles calls a route wrong: level in the circuit, heading away, may be downwind.
   const phase = skyPhase(a, airports);
-  if (phase.sure && phase.kind === "arriving" && phase.airport && !names(route.destination, phase.airport)) return false;
-  if (phase.sure && phase.kind === "departing" && phase.airport && !names(route.origin, phase.airport)) return false;
+  const settled = phase.judgedBy === "rate";
+  if (settled && phase.kind === "arriving" && phase.airport && !names(route.destination, phase.airport)) return false;
+  if (settled && phase.kind === "departing" && phase.airport && !names(route.origin, phase.airport)) return false;
   const from = placeOf(route.origin);
   const to = placeOf(route.destination);
   if (!from || !to) return true;
@@ -72,9 +50,9 @@ export function routeFits(route: FlightRoute, a: SkyPoint, airports: readonly Ai
   return alongM > -PAST_END_M && alongM < lengthM + PAST_END_M;
 }
 
-/** The route, where it fits the aircraft `a` (routeFits); null when it does not. With no aircraft to judge by, the route as given. */
-export function fittingRoute(route: FlightRoute | null, a: SkyPoint | null, airports: readonly Airport[]): FlightRoute | null {
-  return route && (!a || routeFits(route, a, airports)) ? route : null;
+/** The route, where it fits the aircraft `a` (routeFits); null when it does not, or with no route. */
+export function fittingRoute(route: FlightRoute | null, a: SkyPoint, airports: readonly Airport[]): FlightRoute | null {
+  return route && routeFits(route, a, airports) ? route : null;
 }
 
 /** Within this of the airport it set out from, metres, the page lands on that airport's Diorama to follow a flight picked on the map. */
@@ -89,13 +67,12 @@ const LAND_NEAR_M = 150_000;
  * with no route is departing from, never a stand-in it is arriving at or passing.
  */
 export function mapFollowOrigin(route: FlightRoute | null, a: SkyPoint, airports: readonly Airport[]): { origin: Airport; originKnown: boolean; landHere: boolean } {
-  const near = (x: Airport) => Math.hypot(...toLocal(x, a.latitude, a.longitude)) < LAND_NEAR_M;
-  const named = route ? airports.find((x) => names(route.origin, x)) : undefined;
-  if (named) return { origin: named, originKnown: true, landHere: near(named) };
-  const candidates = route ? airports.filter((x) => !names(route.destination, x)) : airports;
   const distance = (x: Airport) => Math.hypot(...toLocal(x, a.latitude, a.longitude));
+  const named = route ? airports.find((x) => names(route.origin, x)) : undefined;
+  if (named) return { origin: named, originKnown: true, landHere: distance(named) < LAND_NEAR_M };
+  const candidates = route ? airports.filter((x) => !names(route.destination, x)) : airports;
   const nearest = (candidates.length ? candidates : airports).reduce((best, x) => (distance(x) < distance(best) ? x : best));
   const phase = skyPhase(a, airports);
   const departing = !route && phase.kind === "departing" && phase.airport?.code === nearest.code;
-  return { origin: nearest, originKnown: false, landHere: departing && near(nearest) };
+  return { origin: nearest, originKnown: false, landHere: departing && distance(nearest) < LAND_NEAR_M };
 }

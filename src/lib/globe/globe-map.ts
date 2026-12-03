@@ -33,7 +33,7 @@ import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
 import { WayAloftControl } from "./way-aloft";
-import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
+import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skyPoint, skySubject, subjectsInView } from "./map-traffic";
 
 /**
  * The world map under the diorama: MapLibre on OpenFreeMap's tiles, with every built airport and its
@@ -1314,7 +1314,7 @@ export class GlobeMap {
     const a = tracked[found];
     const at = aircraft.features[found].geometry.coordinates;
     // A route that does not fit what the aircraft is doing (its next leg, say) is none (route-fit.ts).
-    const route = fittingRoute(this.routeOf(a.callsign), { latitude: at[1], longitude: at[0], altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS);
+    const route = fittingRoute(this.routeOf(a.callsign), skyPoint({ latitude: at[1], longitude: at[0] }, a), AIRPORTS);
     const path = selectedPath(this.history.track(a.id), at, route);
     this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, labelled ? this.subjectLabel(a, at, "selected") : null);
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);

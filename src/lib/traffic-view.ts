@@ -5,6 +5,7 @@ import { FEET, KNOTS, toGeo } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
 import { aircraftNames } from "./flight-names";
 import { Pavement } from "./pavement";
+import { skyPoint } from "./globe/map-traffic";
 import { names, routeFits } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
@@ -287,7 +288,7 @@ export class TrafficView {
   private fits(route: FlightRoute, a: TrackedAircraft, taxiingIn: boolean): boolean {
     if (taxiingIn && names(route.origin, this.airport) && !names(route.destination, this.airport)) return false;
     const [latitude, longitude] = a.latitude !== undefined && a.longitude !== undefined ? [a.latitude, a.longitude] : toGeo(this.airport, a.x, a.y);
-    return routeFits(route, { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS);
+    return routeFits(route, skyPoint({ latitude, longitude }, a), AIRPORTS);
   }
 
   /**

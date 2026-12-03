@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AirportMap } from "./airport-map";
 import { AIRPORTS, DEFAULT_AIRPORT } from "./airports";
 import { KNOTS, toGeo } from "./geo";
+import { skyPoint } from "./globe/map-traffic";
 import { routeFits } from "./route-fit";
 import { GROUND_DEAD_RECKON_MAX, Tracker } from "./tracker";
 import { parseTraffic } from "./traffic";
@@ -270,7 +271,7 @@ describe("TrafficView keeps only a route that fits what the aircraft is doing he
     view.addRoutes(legs);
     for (const e of view.frame([air("DAL10", "in"), air("DAL20", "out")]).entries) {
       const [latitude, longitude] = toGeo(DEFAULT_AIRPORT, e.aircraft.x, e.aircraft.y);
-      const a = { latitude, longitude, altitudeFt: e.aircraft.altitudeFt, onGround: e.aircraft.onGround, verticalRateFpm: e.aircraft.verticalRateFpm, headingDeg: e.aircraft.headingDeg };
+      const a = skyPoint({ latitude, longitude }, e.aircraft);
       expect(e.card.route, e.aircraft.callsign!).toBe(routeFits(legs[e.aircraft.callsign as keyof typeof legs], a, AIRPORTS) ? legs[e.aircraft.callsign as keyof typeof legs] : null);
     }
   });

@@ -42,3 +42,24 @@ export const KNOTS = 1852 / 3600;
 export const wrap360 = (degrees: number) => ((degrees % 360) + 360) % 360;
 /** The signed turn from one heading to another, the short way round, degrees in [-180, 180). */
 export const turn = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+
+/** The initial great-circle bearing from a to b, radians (not degrees, unlike the headings above), clockwise from north. */
+export function bearingRad(a: Origin, b: Origin): number {
+  const [p1, p2, dl] = [a.latitude * RAD, b.latitude * RAD, (b.longitude - a.longitude) * RAD];
+  return Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
+}
+
+/** The great-circle distance from a to b, radians of arc (times EARTH_RADIUS_M for metres). */
+export function arcRad(a: Origin, b: Origin): number {
+  const h = Math.sin(((b.latitude - a.latitude) * RAD) / 2) ** 2 + Math.cos(a.latitude * RAD) * Math.cos(b.latitude * RAD) * Math.sin(((b.longitude - a.longitude) * RAD) / 2) ** 2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** How far `p` is off the great circle from `from` to `to`, how far along it (negative short of `from`), and the leg's length, metres. */
+export function onLeg(from: Origin, to: Origin, p: Origin): { offM: number; alongM: number; lengthM: number } {
+  const d = arcRad(from, p);
+  const off = Math.asin(Math.sin(d) * Math.sin(bearingRad(from, p) - bearingRad(from, to)));
+  const along = Math.acos(Math.max(-1, Math.min(1, Math.cos(d) / Math.cos(off))));
+  const ahead = Math.cos(bearingRad(from, p) - bearingRad(from, to)) >= 0;
+  return { offM: Math.abs(off) * R, alongM: (ahead ? along : -along) * R, lengthM: arcRad(from, to) * R };
+}

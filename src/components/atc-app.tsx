@@ -66,6 +66,7 @@ import { arrivedCard, selectedOf } from "@/lib/journey-card";
 import { flightPhase, journeyView } from "@/lib/journey-view";
 import { type FlightIdentity, lostNote, type MapFlight, mapFlightCard, soughtStep } from "@/lib/globe/map-flight";
 import { mapFollowOrigin } from "@/lib/route-fit";
+import { skyPoint } from "@/lib/globe/map-traffic";
 // weather
 import type { Metar } from "@/lib/metar";
 import { atmosphere, backdropOver } from "@/lib/scene/atmosphere";
@@ -1045,7 +1046,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const at = globe?.selectedAt;
     if (!globe || !flight || !hex || !at || flight.lostAt !== null) return;
     // The card's route already fits what the aircraft is doing (route-fit.ts); its origin, or a stand-in that is never its destination.
-    const { origin, originKnown, landHere } = mapFollowOrigin(flight.route, { ...at, altitudeFt: flight.altitudeFt, onGround: flight.onGround, verticalRateFpm: flight.verticalRateFpm, headingDeg: flight.headingDeg ?? 0 }, AIRPORTS);
+    const { origin, originKnown, landHere } = mapFollowOrigin(flight.route, skyPoint(at, flight), AIRPORTS);
     const near = origin.code !== airport.code && landHere;
     world.startJourney({ hex, callsign: flight.callsign ?? hex.toUpperCase(), origin, route: flight.route, originKnown }, () => {
       // The page's diorama is the origin's while the flight is still near it, as it is when a flight climbs out of its own: the map's camera and the diorama's metres then agree.
