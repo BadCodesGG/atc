@@ -6,7 +6,7 @@ import { expect, test } from "../support/test";
  * fixture in the address, and with no recorded traffic says so in one line (325-342); a gate from the search
  * is named where the camera stops, `?airport=dfw&flight=` opens DFW with the flight selected, and on the map a
  * gate at the airport already chosen lands on the Diorama (344-377). (A flight found elsewhere is
- * smoke-remote-flight.mjs's.) Each smoke check keeps its name, as the message of an expect.soft.
+ * e2e/follow/remote-flight.spec.ts's.) Each smoke check keeps its name, as the message of an expect.soft.
  */
 
 test.describe("the airport picker", () => {

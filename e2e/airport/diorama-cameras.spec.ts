@@ -143,7 +143,7 @@ test.describe("the Diorama's cameras @gpu", () => {
     const approach = await cameraButton(app, "Approach").isEnabled();
     testInfo.annotations.push({ type: "arrival camera", description: `${opened}; Approach offered: ${approach}` });
     // Approach is offered only while the flight is still arriving: by the Handover it may have landed, so Orbit is right too
-    // (as scripts/smoke-en-route-journey.mjs judged it).
+    // (as e2e/follow/en-route-journey.spec.ts, ported from smoke-en-route-journey.mjs, judges it).
     expect.soft(["approach", "orbit"], `the destination opens in Approach or Orbit (opened ${opened}, Approach offered ${approach})`).toContain(opened);
     for (const camera of CAMERAS) {
       // Charlotte's map has no tower; Approach only while the flight still arrives. Only what is offered is judged.

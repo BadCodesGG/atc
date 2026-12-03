@@ -1,6 +1,6 @@
 /**
  * End-to-end smoke runner: boots the production build and runs the sub-suites (scripts/smoke-*.mjs) in one
- * browser. The page, theme, layout and graphics checks that used to live here are Playwright specs in e2e/airport.
+ * browser. The page, theme, layout and graphics checks that used to live here are Playwright specs in e2e/airport, and the follow suites it ran are in e2e/follow.
  *
  *   npm run build && npm run test:smoke        starts `next start` on SMOKE_PORT (3119) and stops it after
  *   SMOKE_URL=http://localhost:3109 npm run test:smoke    uses a server already running
