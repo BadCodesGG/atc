@@ -726,14 +726,9 @@ export class AirportScene {
     // A restored context comes back with an empty shadow map. The top row's read (topColour) holds a buffer and a fence of the lost context, which the restored one
     // does not own: polling the fence would warn. Dropped on the loss and again on the restore (a read made
     // between the two belongs to neither), they are made again on the next read.
-    const dropTopRead = () => {
-      this.top.buffer = null;
-      this.top.fence = null;
-      this.top.row = new Uint8Array(0);
-    };
-    this.canvas.addEventListener("webglcontextlost", dropTopRead);
+    this.canvas.addEventListener("webglcontextlost", () => this.dropTopRead());
     this.canvas.addEventListener("webglcontextrestored", () => {
-      dropTopRead();
+      this.dropTopRead();
       this.shadows.force();
     });
     this.renderer = renderer;
@@ -1702,6 +1697,13 @@ export class AirportScene {
     top.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     return top.colour;
+  }
+
+  /** Forgets topColour's GPU read (its buffer, fence and row size), so the next read makes them again; the last colour stands. */
+  private dropTopRead(): void {
+    this.top.buffer = null;
+    this.top.fence = null;
+    this.top.row = new Uint8Array(0);
   }
 
   /** Where a map point at a height lands on screen. */

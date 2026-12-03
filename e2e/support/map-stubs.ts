@@ -3,7 +3,7 @@ import { TILE } from "../../scripts/lib/en-route.mjs";
 import { flatTerrainTiles } from "./stubs";
 
 /**
- * The World map's own tiles, glyphs and imagery, made here (ported from scripts/smoke-map-labels.mjs), so the
+ * The World map's own tiles, glyphs and imagery, made here (ported from scripts/smoke-map-labels.mjs, deleted in d686c9d), so the
  * sw lane needs no third-party map host and nothing depends on what the live map holds: a vector tile holds every
  * kind of name the map draws, on a grid round QUIET (and nothing elsewhere), and each glyph is a block. test.ts
  * answers every sw test's map from here (its `offlineMap`); the live lane keeps the real hosts.
@@ -34,7 +34,7 @@ export interface StubName {
 
 /**
  * Every kind of name the map draws: where the tiles hold it, its text, the layer that draws it and the first zoom it
- * shows at, as the ticket's table has them.
+ * shows at, as src/lib/globe/map-labels.ts draws them.
  */
 export const NAMES: StubName[] = [
   { layer: "place", text: "Smallcity", props: { class: "city", rank: 8 }, drawn: "places-city-small", from: 7 },

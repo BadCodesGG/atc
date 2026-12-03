@@ -4,7 +4,7 @@ import { fiberFind, truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
- * Ports scripts/smoke-runway-visible.mjs: a small airport's runway reads in its Diorama by day (#17). At BTP and BFT,
+ * Ports scripts/smoke-runway-visible.mjs (deleted in d686c9d): a small airport's runway reads in its Diorama by day (#17). At BTP and BFT,
  * in Light, the runway as drawn is clearly darker than the taxiway pavement beside it and than the ground around it.
  * It measures the drawn pixels, not the theme's values: the runway's centreline is projected through the scene's own
  * camera, every overlay is hidden, and the page is sampled from a screenshot.

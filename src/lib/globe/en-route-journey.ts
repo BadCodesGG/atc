@@ -123,18 +123,18 @@ export class FrameWatch {
   private lowSince: number | null = null;
 
   /**
-   * A frame drawn at `now` (ms); true when the 3D camera should give way to Map. `patient` while the graphics'
+   * A frame drawn at `now` (ms); true when the 3D camera should give way to Map. `autoMayStepDown` while the graphics'
    * Auto can still step down a tier (GraphicsControl.canStepDown): the slow time is counted only from when it
    * cannot, so a lower tier gets its chance to keep the camera up before the camera is dropped.
    */
-  frame(now: number, patient = false): boolean {
+  frame(now: number, autoMayStepDown = false): boolean {
     this.started ??= now;
     this.frames.push(now);
     while (this.frames[0] <= now - RATE_WINDOW_MS) this.frames.shift();
     // Judged only once a whole window has been watched.
     if (now - this.started < RATE_WINDOW_MS) return false;
     const fps = (this.frames.length * 1000) / RATE_WINDOW_MS;
-    if (fps >= SLOW_FPS || patient) {
+    if (fps >= SLOW_FPS || autoMayStepDown) {
       this.lowSince = null;
       return false;
     }

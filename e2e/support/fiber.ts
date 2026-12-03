@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { STATE } from "../../scripts/lib/en-route.mjs";
 import { fiber, GLOBE, selectOnMap } from "../../scripts/lib/page.mjs";
+import { poll } from "./app";
 
 /**
  * The one place a spec reaches the page's objects through React's fiber: the page exposes no handle on its
@@ -93,11 +94,10 @@ export const DIORAMA = fiber(`c.composer && c.renderer && c.canvas instanceof HT
 export const JOURNEY_EXPR = JOURNEY;
 
 /** Evaluates `expression` in the page until it is truthy (scripts/lib/page.mjs waitForTruthy); true, or false after `timeout` ms. */
-export async function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {
-  const end = Date.now() + timeout;
-  for (;;) {
-    if (await page.evaluate(expression).catch(() => false)) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((r) => setTimeout(r, 200));
-  }
+export function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {
+  // app.ts's poll, answering false where it would throw, so the named check after it reports.
+  return poll(() => page.evaluate(expression), Boolean, { timeout, every: 200, what: expression }).then(
+    () => true,
+    () => false,
+  );
 }

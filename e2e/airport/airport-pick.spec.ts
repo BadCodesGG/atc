@@ -3,7 +3,7 @@ import { GLOBE } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
- * Ports scripts/smoke-airport-pick.mjs: the header's airport picker with motion on. From Atlanta's Diorama, a pick
+ * Ports scripts/smoke-airport-pick.mjs (deleted in d686c9d): the header's airport picker with motion on. From Atlanta's Diorama, a pick
  * flies the map to the airport picked and lands there; sampled every 100 ms, the header never reads ATL again on
  * the way. Atlanta to Butler (BTP) and to Los Angeles (LAX) with the mouse, and Atlanta to BTP with the keyboard.
  *

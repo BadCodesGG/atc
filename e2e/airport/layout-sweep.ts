@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 
 /**
  * The layout sweep the graphics specs share, copied from scripts/smoke-phone.mjs (THEMES, SIZES, sweep, setSize)
- * and scripts/smoke-graphics.mjs (menuSurface, choicesOff), so these specs do not depend on a smoke script that
- * is to be deleted. Each in-page function is handed to page.evaluate as a function (never a string to
+ * and scripts/smoke-graphics.mjs (menuSurface, choicesOff; deleted in d686c9d), so these specs depend on no smoke
+ * script. Each in-page function is handed to page.evaluate as a function (never a string to
  * waitForFunction: the app's CSP has no 'unsafe-eval').
  */
 

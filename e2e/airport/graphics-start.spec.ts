@@ -6,7 +6,7 @@ import { DIORAMA, GLOBE, JOURNEY_EXPR, truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
- * The page before the World map is made (scripts/smoke-graphics.mjs's start part), held there: the two timers that
+ * The page before the World map is made (the start part of scripts/smoke-graphics.mjs, deleted in d686c9d), held there: the two timers that
  * make it due (atc-app.tsx, MAP_DUE_MS and MAP_AFTER_MS) never fire, so what makes the map here is what the reader
  * does, and what does not leaves none. Each smoke check keeps its name, as the message of an expect.soft; every
  * page opens at the smoke's own address, with no `fps=hold`.

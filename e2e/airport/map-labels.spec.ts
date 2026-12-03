@@ -6,7 +6,7 @@ import { expect, test } from "../support/test";
 import { BUSY, LAYERS, NAMES, QUIET, stubMap } from "../support/map-stubs";
 
 /**
- * The World map's labels (ported from scripts/smoke-map-labels.mjs): each kind is drawn from its own zoom and not
+ * The World map's labels (ported from scripts/smoke-map-labels.mjs, deleted in d686c9d): each kind is drawn from its own zoom and not
  * before it, a modelled airport's name is not doubled by an airfield's, aircraft carry their callsigns close in and
  * follow the filters, the selected and the followed flight's labels are always drawn, a tap on a callsign goes
  * through it, and none shows over the Diorama or in the En-route view's 3D cameras. On the frozen fixture's

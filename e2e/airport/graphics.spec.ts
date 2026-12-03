@@ -7,7 +7,7 @@ import { expect, test } from "../support/test";
 import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "./layout-sweep";
 
 /**
- * The graphics tier (src/lib/graphics.ts, components/use-graphics.ts), ported from scripts/smoke-graphics.mjs's
+ * The graphics tier (src/lib/graphics.ts, components/use-graphics.ts), ported from scripts/smoke-graphics.mjs (deleted in d686c9d)'s
  * layout, choice, auto and counts parts (its start part is graphics-start.spec.ts): the selector in every layout,
  * theme and text size; a choice applied live with the camera where it was and remembered; Auto's start and step
  * down; and, by counts, the frame work a still airfield no longer costs. Each smoke check keeps its name, as the
@@ -443,6 +443,9 @@ test.describe("Auto while a 3D camera rides @gpu", () => {
       expect.soft(TIERS.indexOf(tierAtChase), "Auto had not stepped below its start before Chase").toBeGreaterThan(0);
       expect.soft({ steppedAt: stepped?.t, cameraAtStep: stepped?.camera }, "Auto's first step comes while Chase still rides").toMatchObject({ cameraAtStep: "chase" });
       expect.soft({ lowAt: atLow?.t, fellBackAt: fellBack?.t, lowFirst: !!fellBack && !!atLow && atLow.t < fellBack.t }, "Auto reaches Low before the 3D camera gives way").toMatchObject({ lowFirst: true });
+      // The owner's bound (2026-12-03, CONTEXT.md): from High, two steps of Auto's 3 s settling and 2.5 s of slow
+      // frames, then FrameWatch's 3 s, about 14 s; the half-second windows and the sampling add a little.
+      expect.soft(fellBack?.t ?? Infinity, `the slow camera gives way within about 14 s of the slow frames (${fellBack?.t} ms)`).toBeLessThan(17_000);
     }
     expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
   });
