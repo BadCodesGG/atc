@@ -47,6 +47,9 @@ next-env.d.ts
 
 # playwright
 test-results/
+playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # MapLibre worker, copied from node_modules on install (scripts/maplibre-worker.mjs)
 /public/maplibre/

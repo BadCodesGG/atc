@@ -57,6 +57,10 @@ const SELECT_CLICKS = 3;
  * `forgetRoute` (a callsign) the map forgets the route it learned for that flight before each click, so the
  * flight is one first met on the map with no route. Throws, saying what the map had, when the aircraft is
  * never drawn and still, or no click takes it.
+ *
+ * @param {import("playwright").Page} page
+ * @param {string} hex
+ * @param {{ forgetRoute?: string | null }} [options]
  */
 export async function selectOnMap(page, hex, { forgetRoute = null } = {}) {
   const id = JSON.stringify(hex);
