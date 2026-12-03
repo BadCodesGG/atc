@@ -18,6 +18,9 @@ const CALLSIGN = "DAL1947";
 /** Metres between two [latitude, longitude]. */
 const apart = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 111_195, (a[1] - b[1]) * 111_195 * Math.cos((a[0] * Math.PI) / 180));
 
+/** The picture plays this far behind the feed, seconds (the Tracker's PLAYBACK_DELAY): the journey's own reads are drawn this long after its first. */
+const PLAYBACK_S = 12;
+
 /** The frames are read this far apart, ms: a sampling window of 20 frames over about three seconds, not a wait for a state. */
 const FRAME_GAP_MS = 150;
 
@@ -71,13 +74,14 @@ test.describe("one shared tracker for the Diorama, the World map and the Journey
     await expect(card.locator("h2"), "the live page draws the stubbed flight over Atlanta and selects it").toHaveText(CALLSIGN, { timeout: 90_000 });
     await card.getByRole("button", { name: "Follow this flight" }).click();
     await poll(() => journeyHasFix(page), (ok) => ok, { timeout: 30_000, what: "the journey's first fix" });
-    // Once the journey's own reads have reached the shared tracker beside the airport feed's: the flight in all three
-    // views, listed by both feeds, merged from more than three samples.
-    await poll(() => sharedFrame(page, HEX), (f) => !!(f.diorama && f.map && f.journey) && ["airport:atl", `hex:${HEX}`].every((k) => f.feeds.includes(k)) && f.samples > 3, {
-      timeout: 60_000,
-      every: 500,
-      what: "the flight in all three views, listed by the airport feed and the journey's",
-    });
+    const first = await poll(() => sharedFrame(page, HEX), (f) => typeof f.dioramaAt === "number", { timeout: 30_000, what: "the three views read in one frame" });
+    // Once the picture has played past the journey's first reads (they are drawn PLAYBACK_S after they come), with the
+    // flight in all three views, listed by the airport feed and the journey's, merged from more than three samples.
+    await poll(
+      () => sharedFrame(page, HEX),
+      (f) => f.dioramaAt - first.dioramaAt >= PLAYBACK_S && !!(f.diorama && f.map && f.journey) && ["airport:atl", `hex:${HEX}`].every((k) => f.feeds.includes(k)) && f.samples > 3,
+      { timeout: 60_000, every: 500, what: "the journey's own reads drawn in all three views, listed by the airport feed and the journey's" },
+    );
     const frames: SharedFrame[] = [];
     for (let i = 0; i < 20; i++) {
       frames.push(await sharedFrame(page, HEX));

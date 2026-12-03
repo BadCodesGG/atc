@@ -69,7 +69,7 @@ export async function stubFlightLookup(page: Page, callsign: string, body: Recor
 export async function stubEnRouteFlight(page: Page, { altitudeFt = 11_000, trackDeg = 270 }: { altitudeFt?: number; trackDeg?: number } = {}): Promise<() => StubAircraft> {
   await flatTerrainTiles(page);
   const at = await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: 33.7, longitude: -85.4, altitudeFt, groundSpeedKt: 420, trackDeg, verticalRateFpm: altitudeFt > 30_000 ? 0 : 800 });
-  // The lookup a Resume makes: where the flight is now, with no route (scripts/smoke-resume-follow.mjs answerFlight).
+  // The lookup a Resume makes: where the flight is now, with no route (resume-follow.spec.ts).
   await stubFlightLookup(page, CALLSIGN, () => {
     const a = at();
     return { hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", latitude: a.latitude, longitude: a.longitude, altitudeFt: a.altitudeFt, groundSpeedKt: a.groundSpeedKt, route: null };

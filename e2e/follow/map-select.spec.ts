@@ -47,25 +47,32 @@ const aircraftAt = (page: Page) => poll(() => where(page), (at) => at !== null, 
 /** Within this, pixels, between two reads half a second apart, the aircraft and the Sheet are still. */
 const STILL_PX = 1;
 
+type Point = { x: number; y: number };
+
 /**
- * Where the aircraft is drawn and where the Sheet stands, once both hold still between two reads: the map has eased
- * to keep the selected flight clear of the card, and the Sheet has settled at its height.
+ * Where the aircraft is drawn and where the Sheet stands, once `clear` holds of them and both hold still between two
+ * reads: the map has eased to keep the selected flight clear of the card, and the Sheet has settled at its height.
+ * When that never comes, the last read, for the assertion to say what it was.
  */
-async function settled(page: Page): Promise<{ at: { x: number; y: number }; box: Box }> {
+async function settled(page: Page, clear: (at: Point, box: Box) => boolean): Promise<{ at: Point | null; box: Box | null }> {
   const sheet = page.locator("[data-sheet]");
-  let last: { at: { x: number; y: number }; box: Box } | null = null;
-  const still = await poll(
+  let last: { at: Point; box: Box } | null = null;
+  let latest: { at: Point | null; box: Box | null } = { at: null, box: null };
+  return poll(
     async () => {
       const [at, box] = [await where(page), await sheet.boundingBox()];
+      latest = { at, box };
       const now = at && box ? { at, box } : null;
-      const held = !!now && !!last && Math.hypot(now.at.x - last.at.x, now.at.y - last.at.y) < STILL_PX && Math.abs(now.box.x - last.box.x) < STILL_PX && Math.abs(now.box.y - last.box.y) < STILL_PX && Math.abs(now.box.height - last.box.height) < STILL_PX;
+      const held = !!now && !!last && Math.hypot(now.at.x - last.at.x, now.at.y - last.at.y) < STILL_PX && Math.abs(now.box.x - last.box.x) < STILL_PX && Math.abs(now.box.y - last.box.y) < STILL_PX && Math.abs(now.box.height - last.box.height) < STILL_PX && clear(now.at, now.box);
       last = now;
       return held ? now : null;
     },
     (v) => v !== null,
-    { timeout: 15_000, every: 500, what: `${CALLSIGN} and the Sheet still after the map's ease` },
+    { timeout: 15_000, every: 500, what: `${CALLSIGN} clear of the Sheet and both still after the map's ease` },
+  ).then(
+    (v): { at: Point | null; box: Box | null } => v!,
+    () => latest,
   );
-  return still!;
 }
 
 /** The photo route and its picture stubbed, then the page opened on the map. */
@@ -91,8 +98,9 @@ test.describe("selecting a flight on the World map", () => {
     await expect(card.locator("figcaption"), "credited").toContainText("Test Photographer");
 
     // Clear of the card: where it ends up after the map has eased.
-    const { at: now, box } = await settled(page);
-    expect(box && now && !(now.x > box.x - 20 && now.x < box.x + box.width + 20 && now.y > box.y - 20 && now.y < box.y + box.height + 20), `the aircraft stands clear of the card: ${JSON.stringify({ now, box })}`).toBe(true);
+    const clearOfCard = (now: Point, box: Box) => !(now.x > box.x - 20 && now.x < box.x + box.width + 20 && now.y > box.y - 20 && now.y < box.y + box.height + 20);
+    const { at: now, box } = await settled(page, clearOfCard);
+    expect(box && now && clearOfCard(now, box), `the aircraft stands clear of the card: ${JSON.stringify({ now, box })}`).toBe(true);
 
     await page.keyboard.press("Escape");
     await expect(card, "Escape clears the selection").toHaveCount(0, { timeout: 5_000 });
@@ -150,7 +158,8 @@ test.describe("selecting a flight on the World map", () => {
         const card = app.selectedCard;
         await expect(card.locator("h2"), "a link with ?flight= reopens with that flight selected").toHaveText(CALLSIGN, { timeout: 60_000 });
         await expect.poll(() => page.url().includes("flight="), { message: "the flight is taken out of the address once it is selected", timeout: 10_000 }).toBe(false);
-        const { at, box: cb } = await settled(page);
+        const inViewNotUnder = (at: Point, cb: Box) => at.x > 0 && at.x < width && at.y > 0 && at.y < height && !(at.x > cb.x && at.x < cb.x + cb.width && at.y > cb.y && at.y < cb.y + cb.height);
+        const { at, box: cb } = await settled(page, inViewNotUnder);
         expect(cb, "the Sheet is on screen").not.toBeNull();
         const clashes: string[] = [];
         for (const [name, sel] of Object.entries(CHROME)) {
@@ -160,7 +169,7 @@ test.describe("selecting a flight on the World map", () => {
           if (b && overlaps(cb!, b)) clashes.push(name);
         }
         expect(clashes, "the card clears the map's chrome").toEqual([]);
-        expect(at && at.x > 0 && at.x < width && at.y > 0 && at.y < height && !(at.x > cb!.x && at.x < cb!.x + cb!.width && at.y > cb!.y && at.y < cb!.y + cb!.height), `the aircraft is in view and not under the card: ${JSON.stringify({ at, cb })}`).toBe(true);
+        expect(!!at && inViewNotUnder(at, cb!), `the aircraft is in view and not under the card: ${JSON.stringify({ at, cb })}`).toBe(true);
       });
     }
   }

@@ -158,7 +158,7 @@ export const touchDrag = (page: Page, from: { x: number; y: number }, dx: number
 
 // ---- reads for the en-route-journey port (below this line) ----
 
-/** The Diorama's camera rig (Orbit, Tower, Drone, Approach), found from the model's own element (smoke-en-route-journey.mjs RIG). */
+/** The Diorama's camera rig (Orbit, Tower, Drone, Approach), found from the model's own element (read by en-route-journey.spec.ts and the camera specs). */
 const JOURNEY_PORT_RIG = fiber(`typeof c.mode === "string" && typeof c.lookBy === "function"`, { from: "[role='application']" });
 
 /** scripts/lib/en-route.mjs STATE as it reads, untouched: `terrain` is the map's terrain specification, or null with none. */
@@ -288,7 +288,7 @@ const DIORAMA_FOLLOW = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']"
 /** The same, as the ref that holds it, so a spec can clear it. */
 const DIORAMA_FOLLOW_REF = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']", ref: true });
 
-/** What the page shows of a followed flight (scripts/smoke-journey-live.mjs SHOWN). */
+/** What the page shows of a followed flight (journey-live.spec.ts). */
 export interface JourneyShown {
   /** Whether the World map shows (main's data-on-map). */
   onMap: boolean;
@@ -328,7 +328,7 @@ export interface ScreenPoint {
   y: number;
 }
 
-/** What the map shows of the followed flight now (scripts/smoke-journey-procedures.mjs SAMPLE). */
+/** What the map shows of the followed flight now (journey-procedures.spec.ts). */
 export interface JourneySample {
   onMap: boolean;
   /** Everything the page shows of the flight, which changes as the recording plays: what a stall watch reads. */
@@ -399,7 +399,7 @@ const PATH_ALOFT = "journey-aloft";
 const PATH_GROUND_LINES = ["journey-left", "journey-procedure", "journey-procedure-casing"];
 const PATH_FOLLOWED = "section[aria-label^='Followed flight']";
 
-/** The Journey card's Landing line and the way drawn in the air at one moment (scripts/smoke-path-card.mjs SAMPLE). */
+/** The Journey card's Landing line and the way drawn in the air at one moment (path-card.spec.ts). */
 export interface PathSample {
   /** The card's Landing line, or null with none. */
   landing: string | null;
@@ -464,7 +464,7 @@ export const pathSample = (page: Page): Promise<PathSample> => page.evaluate(PAT
 export const mapPose = (page: Page): Promise<[number, number, number]> => page.evaluate(`(() => { const m = ${GLOBE}.map; return [m.getPitch(), m.getBearing(), m.getZoom()]; })()`);
 
 /**
- * Whether the En-route camera `camera` has settled with the way in the air (smoke-path-card.mjs's settle): on Map, the
+ * Whether the En-route camera `camera` has settled with the way in the air (path-card.spec.ts): on Map, the
  * 3D view gone (no terrain, no way-aloft layer); in a 3D camera, its share whole, every tile in, the aircraft's layer
  * there and the way drawn more than `drawnBefore` + 3 frames.
  */
@@ -484,7 +484,7 @@ export interface WayOnScreen {
 }
 
 /**
- * Whether the map draws the way left where the way-aloft layer says it is (smoke-path-card.mjs lineOnScreen): three
+ * Whether the map draws the way left where the way-aloft layer says it is (path-card.spec.ts): three
  * frames in a row, the layer shown, hidden and shown again, each read off the map's canvas in its render event with the
  * points the layer reports for that frame (those on the page and not under the Sheet or the bars). A point is seen where
  * the frame with the layer differs there from the one without by more than `drawnDiff` (the most of R, G and B) within

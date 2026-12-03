@@ -7,7 +7,7 @@ import { expect, test } from "../support/test";
  * aircraft the Diorama draws moves on each frame without stepping back along its track and without a jump of
  * more than about a second of its own speed, while the feed is read. It plays `?fixture=journey` (Atlanta, read
  * every 5 s through the same code as the live feed) and records what the page's frames ask of the airport's
- * tracker (reached through React's fiber, as support/fiber.ts does for the map).
+ * tracker (hookTrackerMotion, support/fiber.ts).
  */
 
 /**
