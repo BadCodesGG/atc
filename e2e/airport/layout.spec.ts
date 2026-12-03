@@ -136,6 +136,8 @@ for (const [width, height, theme] of LAYOUTS) {
       }
       // Expanded to every moving aircraft, the list grows inside the Sheet's body, which scrolls; Show fewer folds it back.
       const moreRows = page.getByRole("button", { name: /more moving/ });
+      // The fixture always has more moving aircraft than the folded list shows, so the checks below always run.
+      expect.soft(await moreRows.count(), `${size}: the list offers more moving aircraft`).toBeGreaterThan(0);
       if (await moreRows.count()) {
         const before = await boxOf(page, "#movements-rows");
         await moreRows.click();
