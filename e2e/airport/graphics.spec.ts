@@ -417,7 +417,7 @@ test.describe("Auto while a 3D camera rides @gpu", () => {
   // A live page, as Auto's start: the failed loads are the stubs' own, so only uncaught errors count.
   test.use({ cleanConsole: false });
 
-  test("frames that stay under 20 fps under Chase: Auto steps down to Low, then Chase gives way to Map, the flight followed throughout", async ({ app, baseURL, consoleProblems }, testInfo) => {
+  test("frames that stay under 20 fps under Chase: Auto steps down to Low, then Chase gives way to Map, the flight followed throughout", async ({ app, baseURL, consoleProblems, lane }, testInfo) => {
     test.setTimeout(360_000);
     const { page } = app;
     const { tierAtChase, samples, last } = await rideChaseAt(app, baseURL!, 15, (s) => s.camera === "map" && s.tier === "low", "Chase back on Map and Auto at Low");
@@ -436,6 +436,11 @@ test.describe("Auto while a 3D camera rides @gpu", () => {
     if (tierAtChase === "low") {
       // On software GL the map alone is slow enough for Auto to reach Low before Chase is pressed: nothing to order.
       testInfo.annotations.push({ type: "note", description: "Auto was already at Low when Chase started: the order of the fallback and the step-down was not observed in this lane." });
+    } else if (lane !== "gpu") {
+      // SwiftShader draws Chase under 15 fps by itself and stalls the page for tens of seconds as a tier rebuilds
+      // (a 38 s gap between two reads was seen), so neither the order of Low and the fallback nor their timing can
+      // be read here: the gpu lane, whose frames the throttle sets, asserts both.
+      testInfo.annotations.push({ type: "note", description: `Auto started Chase at ${tierAtChase}; the order and the ~14 s bound are the gpu lane's to assert.` });
     } else {
       // Auto gets its chance first (graphics.ts canStepDown; en-route-journey.ts FrameWatch counts its 3 s under
       // 20 fps only once Auto is at Low): Auto steps down to Low while Chase rides, then Chase gives way.
