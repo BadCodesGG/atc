@@ -66,13 +66,16 @@ async function arrivalOfferingApproach(app: AppPage): Promise<string | null> {
   const rows = page.locator("#movements-list li button");
   const n = Math.min(await rows.count(), 20);
   for (let i = 0; i < n; i++) {
-    const row = rows.nth(i);
-    const callsign = ((await row.locator("span.truncate").first().innerText()).split(" ")[0] ?? "").trim();
-    await row.click();
-    await expect(app.selectedCard.locator("h2")).toHaveText(callsign, { timeout: 5_000 });
+    const callsign = ((await rows.nth(i).locator("span.truncate").first().innerText()).split(" ")[0] ?? "").trim();
+    const row = rows.filter({ hasText: callsign }).first();
+    // The list re-sorts as the card opens and closes: clicked again until its card shows.
+    await expect(async () => {
+      if (!(await app.selectedCard.count())) await row.click();
+      await expect(app.selectedCard.locator("h2")).toHaveText(callsign, { timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
     if (await cameraButton(app, "Approach").isEnabled()) return callsign;
     await page.keyboard.press("Escape");
-    await app.selectedCard.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+    await expect(app.selectedCard).toHaveCount(0, { timeout: 5_000 });
   }
   return null;
 }
@@ -88,23 +91,38 @@ test.describe("the Diorama's cameras @gpu", () => {
     for (const camera of CAMERAS) await judgeCamera(app, camera, ATL, `ATL, ${callsign}`);
   });
 
-  test("Drone gives way to Orbit when the selection clears", async ({ app, page }) => {
-    test.setTimeout(240_000);
-    await app.open("fixture=1");
-    await app.waitForDiorama();
-    const rows = page.locator("#movements-list li button");
-    await rows.first().click();
-    await expect(app.selectedCard).toBeVisible({ timeout: 5_000 });
-    await cameraButton(app, "Drone").click();
-    await expect(cameraButton(app, "Drone")).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
-    await poll(() => rigMode(page), (m) => m === "drone", { timeout: 15_000, what: "the rig in Drone" });
-    // The card's Close lets go of the pick (atc-app.tsx letGoOfPick): nothing is selected, so Drone has nothing to fly round.
-    await app.selectedCard.getByRole("button", { name: "Close" }).click();
-    await expect(app.selectedCard, "the selection is cleared").toHaveCount(0, { timeout: 5_000 });
-    await poll(() => rigMode(page), (m) => m === "orbit", { timeout: 15_000, what: "the rig back in Orbit" }).catch(() => {});
-    expect.soft(await rigMode(page), "the rig goes back to Orbit").toBe("orbit");
-    await expect.soft(cameraButton(app, "Orbit"), "the switch says Orbit").toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
-    await expect.soft(cameraButton(app, "Drone"), "Drone is not offered with nothing selected").toBeDisabled();
+  // Closing the card does not clear what Drone flies round: with nothing picked the Diorama features a flight
+  // (journey-card.ts selectedOf), which diorama.spec.ts's walk keeps Drone on. The selection clears for real when
+  // the flight leaves the feed: a live page whose only aircraft stops being reported.
+  test.describe("with the flight gone from the feed", () => {
+    test.use({ cleanConsole: false });
+
+    test("Drone gives way to Orbit when the selection clears", async ({ app, page, baseURL, consoleProblems }) => {
+      test.setTimeout(240_000);
+      const origin = new URL(baseURL!).origin;
+      let reported = true;
+      const aircraft = { id: "a1b2c3", callsign: "TST123", typeCode: "A320", military: false, latitude: 33.6405, longitude: -84.4277, altitudeFt: 0, onGround: true, groundSpeedKt: 12, trackDeg: 90, verticalRateFpm: 0, positionAgeS: 0 };
+      await page.context().route((url) => url.origin !== origin, (route) => route.abort());
+      await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
+      await page.route(
+        (url) => url.pathname === "/api/traffic/atl",
+        (route) => route.fulfill({ json: { time: Date.now() / 1000, aircraft: reported ? [{ ...aircraft, longitude: aircraft.longitude + ((Date.now() / 1000) % 600) * 1e-6 }] : [], routes: {} } }),
+      );
+      await page.goto("/");
+      const row = page.locator("#movements-list li button", { hasText: "TST123" });
+      await expect(row, "the one aircraft is listed").toBeVisible({ timeout: 90_000 });
+      await row.click();
+      await expect(app.selectedCard.locator("h2")).toHaveText("TST123", { timeout: 10_000 });
+      await cameraButton(app, "Drone").click();
+      await expect(cameraButton(app, "Drone")).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
+      await poll(() => rigMode(page), (m) => m === "drone", { timeout: 15_000, what: "the rig in Drone" });
+
+      reported = false;
+      await poll(() => rigMode(page), (m) => m === "orbit", { timeout: 90_000, every: 1_000, what: "the rig back in Orbit once the flight has left the feed" }).catch(() => {});
+      expect.soft(await rigMode(page), "the rig goes back to Orbit").toBe("orbit");
+      await expect.soft(cameraButton(app, "Orbit"), "the switch says Orbit").toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
+      expect(consoleProblems.filter((p) => !/Failed to load resource: the server responded with a status of 503/.test(p)), "no console problem but the stubs' own").toEqual([]);
+    });
   });
 
   test("after a followed flight arrives, each camera in the destination's Diorama draws it, the map kept over it", async ({ app, page }, testInfo) => {
