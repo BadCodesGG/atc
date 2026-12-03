@@ -66,6 +66,8 @@ for (const [size, viewport] of [["390x844", { width: 390, height: 844 }], ["1440
         await openMenu(page);
         await page.locator("section[aria-label='Menu'] button[aria-label^='Filters']").click();
         await check(page, "the menu and its filters");
+        // A new load: the same address with only a #map= added would move the map under the Diorama, not show it.
+        await page.goto("about:blank");
         await app.open(`fixture=1${theme === "light" ? "" : `&theme=${theme}`}`, { hash: "#map=7/33.6/-84.4", hold: false });
         await app.waitForMap();
         await check(page, "the World map");

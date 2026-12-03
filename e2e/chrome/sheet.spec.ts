@@ -542,6 +542,8 @@ async function airportsChecks(page: Page, baseURL: string, name: string, phone: 
         return { code: b.firstChild!.textContent, n: n ? Number(n[1].replace(",", "")) : -1 };
       }),
     }));
+  // The rows' counts come with the map's next read of the traffic in view.
+  await expect.poll(async () => (await read()).rows.some((r) => r.n > 0), { message: `${name}: the rows count their aircraft`, timeout: 20_000 }).toBe(true);
   const wide = await read();
   expect.soft(wide.title === `${wide.rows.length} airports` && /aircraft/.test(wide.sub!), `${name}: the map's title row counts the airports and the aircraft in view: ${JSON.stringify({ title: wide.title, sub: wide.sub })}`).toBe(true);
   expect.soft(wide.rows.length > 10 && wide.rows.some((r) => r.n > 0) && wide.rows.every((r, i) => !i || wide.rows[i - 1].n >= r.n), `${name}: its list is every airport in view, the busiest first: ${JSON.stringify(wide.rows.slice(0, 6))}`).toBe(true);

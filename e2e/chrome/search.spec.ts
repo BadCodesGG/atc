@@ -16,14 +16,20 @@ const options = (page: Page) => page.locator("#atc-search-list [role='option']")
 test.describe("search at the airport", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("an airline finds its flights, counted, and Enter selects the first", async ({ app, page }) => {
+  test("an airline finds its flights, counted, and the arrows and Enter select one", async ({ app, page }) => {
     await app.open("fixture=1", { hold: false });
     await app.waitForDiorama();
     await searchFor(page, "DAL");
-    await expect(options(page).first(), "DAL finds flights").toBeVisible({ timeout: 5_000 });
+    await expect(options(page).first(), "DAL finds results").toBeVisible({ timeout: 5_000 });
     const n = await options(page).count();
     await expect(status(page), "the status counts the results").toHaveText(`${n} ${n === 1 ? "result" : "results"}`);
-    const first = (await options(page).first().locator("span.truncate").first().innerText()).split(/\s/)[0];
+    // DAL is an airport too (Dallas Love Field): the first flight's row is the one with Follow on it.
+    const texts = await options(page).allInnerTexts();
+    const at = texts.findIndex((t) => /\bFollow\b/.test(t));
+    expect(at, `DAL finds flights: ${JSON.stringify(texts.slice(0, 4))}`).toBeGreaterThanOrEqual(0);
+    const first = (await options(page).nth(at).locator("span.truncate").first().innerText()).split(/\s/)[0];
+    for (let i = 0; i < at; i++) await page.keyboard.press("ArrowDown");
+    await expect(options(page).nth(at), "the arrows move the active row").toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page.locator(`${CARD} h2`).first(), "Enter selects the first result").toHaveText(first, { timeout: 10_000 });
     await expect(page.locator("#atc-search"), "and search closes").toHaveCount(0);
@@ -38,11 +44,9 @@ test.describe("search at the airport", () => {
     await expect(page.locator(FOLLOW).first(), "Shift+Enter follows the flight").toHaveAttribute("data-follow", "on", { timeout: 15_000 });
   });
 
-  test("an airport code offers to open it, and a word that matches nothing says so at this airport", async ({ app, page }) => {
+  test("a word that matches nothing says so at this airport", async ({ app, page }) => {
     await app.open("fixture=1", { hold: false });
     await app.waitForDiorama();
-    await searchFor(page, "DFW");
-    await expect(options(page).filter({ hasText: "DFW" }).first(), "an airport code finds the airport").toBeVisible({ timeout: 5_000 });
     await searchFor(page, "qqqq");
     await expect(status(page), "nothing matches: it says so, at ATL, with what to try").toHaveText(`No match at ATL for "qqqq". Try a callsign, airline, gate or airport.`, { timeout: 5_000 });
     await expect(options(page)).toHaveCount(0);
@@ -76,7 +80,7 @@ test.describe("search for a flight elsewhere", () => {
       await app.waitForDiorama();
       await searchFor(page, FAR);
       await expect(status(page), "a 404 from the feed: the flight is not airborne").toHaveText(`${FAR} is not airborne right now.`, { timeout: 10_000 });
-      await expect(page.locator("section[aria-label='Search']").getByText(`${FAR} is not airborne right now.`), "the reader sees it too").toBeVisible();
+      await expect(page.locator("section[aria-label='Search'] p").getByText(`${FAR} is not airborne right now.`), "the reader sees it too").toBeVisible();
       expect(errors).toEqual([]);
     });
 

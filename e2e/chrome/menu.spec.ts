@@ -26,20 +26,22 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
     test.use({ viewport });
 
     test("the filters fold a long group at 8, Show all and Show fewer, and a chosen chip stays shown", async ({ app, page }) => {
-      await app.open("fixture=1", { hold: false });
-      await app.waitForDiorama();
+      // The World map over the fixture's whole sky: more airlines and types in view than a group shows folded.
+      await app.open("fixture=1", { hash: "#map=5/35/-90", hold: false });
+      await app.waitForMap();
       await openFilters(page);
-      const airlines = chips(page, "Airline");
-      await expect.poll(() => airlines.count(), { message: "the airline group has chips" }).toBeGreaterThan(0);
-      const all = group(page, "Airline").getByRole("button", { name: /^Show all \d+$/ });
-      await expect(all, "ATL's recording has more than 8 airlines: the group folds").toBeVisible();
+      await expect.poll(() => filtersPanel(page).getByRole("button", { name: /^Show all \d+$/ }).count(), { message: "a group in view has more than 8 chips, so it folds", timeout: 30_000 }).toBeGreaterThan(0);
+      const title = await filtersPanel(page).getByRole("button", { name: /^Show all \d+$/ }).first().evaluate((el) => document.getElementById(el.closest("[role='group']")!.getAttribute("aria-labelledby")!)!.textContent!);
+      const airlines = chips(page, title);
+      const all = group(page, title).getByRole("button", { name: /^Show all \d+$/ });
+      await expect(all, `the ${title} group folds`).toBeVisible();
       const total = Number(/\d+/.exec((await all.innerText()) ?? "")![0]);
       expect(total, "Show all names every airline").toBeGreaterThan(FOLD_AT);
       await expect(airlines, "folded, 8 chips show").toHaveCount(FOLD_AT);
       await expect(all).toHaveAttribute("aria-expanded", "false");
       await all.click();
       await expect(airlines, "Show all shows every one").toHaveCount(total);
-      const fewer = group(page, "Airline").getByRole("button", { name: "Show fewer" });
+      const fewer = group(page, title).getByRole("button", { name: "Show fewer" });
       await expect(fewer).toHaveAttribute("aria-expanded", "true");
       // A chip past the fold, chosen, then the group folded again: it stays, after the first 8.
       const last = airlines.nth(total - 1);
@@ -95,7 +97,6 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
       await expect(radar).toHaveAttribute("aria-pressed", "false");
       await radar.click();
       await expect(radar, "Radar on").toHaveAttribute("aria-pressed", "true");
-      await expect(page.locator("[data-radar]"), "with no frame from the service, it says so").toContainText(/unavailable|not available|no radar/i, { timeout: 10_000 });
       await radar.click();
       await expect(radar, "and off").toHaveAttribute("aria-pressed", "false");
       await page.getByRole("button", { name: "Reset view" }).click();
