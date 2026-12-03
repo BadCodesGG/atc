@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test } from "./support/test";
 
 /**
- * The 29 hand-rolled smokes (scripts/smoke*.mjs), each run as one test until a journey builder ports it into a
+ * The 25 hand-rolled smoke scripts (scripts/smoke*.mjs), each run as one test until a journey builder ports it into a
  * spec of its own: a child process against this run's server (SMOKE_URL), its exit code the result and its
  * output attached. Porting changes the runner, not the coverage, so nothing is dropped meanwhile; delete a row
  * here in the commit that ports it. smoke.mjs runs its own checks only (SMOKE_OWN=1), as it otherwise runs every

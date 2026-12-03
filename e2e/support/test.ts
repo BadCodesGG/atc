@@ -41,6 +41,7 @@ export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: str
     { auto: true },
   ],
   app: async ({ page, lane, consoleProblems }, provide) => {
+    // Asked for only so the console is watched from before the page opens, for every test that drives the app.
     void consoleProblems;
     await provide(new AppPage(page, lane));
   },

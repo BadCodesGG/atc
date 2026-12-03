@@ -52,17 +52,18 @@ test.describe("a 3D camera on a flight arriving into a built airport @gpu", () =
     await poll(read, (s) => !!s && inBand(s), { timeout: 8 * 60_000, every: 1_000, what: "the Journey's shot inside Charlotte's Handover band (stage map, Charlotte's Diorama on show)" });
 
     for (const camera of CAMERAS) {
-      await app.enRouteCameras.getByRole("button", { name: camera.label, exact: true }).click();
+      const button = app.enRouteCameras.getByRole("button", { name: camera.label, exact: true });
+      await button.click();
       const s = await poll(read, (s) => !!s && s.camera === camera.id && s.source === "raster-dem" && s.terrain && (!camera.tilted || s.pitch > 60), {
         timeout: 30_000,
         what: `${camera.label} to switch the view: on, with terrain${camera.tilted ? " and the map tilted past 60 degrees" : ""}`,
       });
       expect(s && inBand(s), `still inside the band (${Math.round(near * 1.2)} to ${Math.round(bandFar(near) * 0.95)} m) as ${camera.label} is judged: ${JSON.stringify(s)}`).toBe(true);
-      await expect(app.enRouteCameras.getByRole("button", { name: camera.label, exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(button).toHaveAttribute("aria-pressed", "true");
     }
 
-    // The address carries the camera, which a reload opens on (the next test).
-    await expect.poll(() => new URL(page.url()).searchParams.get("follow"), { timeout: 10_000 }).toBe("top");
+    // The address carries the last camera pressed, which a reload opens on (the next test).
+    await expect.poll(() => new URL(page.url()).searchParams.get("follow"), { timeout: 10_000 }).toBe(CAMERAS.at(-1)!.id);
     expect(new URL(page.url()).searchParams.get("flight")).toBe(CALLSIGN);
   });
 

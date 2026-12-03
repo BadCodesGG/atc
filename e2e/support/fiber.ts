@@ -1,19 +1,17 @@
 import type { Page } from "@playwright/test";
 import { STATE } from "../../scripts/lib/en-route.mjs";
-import { fiber, GLOBE, selectOnMap as selectOnMapByClick } from "../../scripts/lib/page.mjs";
+import { fiber, GLOBE, selectOnMap } from "../../scripts/lib/page.mjs";
 
 /**
  * The one place a spec reaches the page's objects through React's fiber: the page exposes no handle on its
  * map, journey or Diorama camera. Everything else in e2e/ asserts on the DOM, roles, aria and the URL. These
  * wrap scripts/lib/page.mjs's fiber() and GLOBE, so the smokes and the specs read the page the same way.
  * Each read is an expression for page.evaluate (the app's CSP has no 'unsafe-eval', so never
- * page.waitForFunction with a string: poll with evaluate, as `poll` here does).
+ * page.waitForFunction with a string: poll with evaluate, as app.ts's `poll` does).
  */
 
 /** The journey, or null with none. */
 const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`);
-/** The Diorama's camera rig (Orbit, Tower, Drone, Approach), found from the model's own element. */
-const RIG = fiber(`typeof c.mode === "string" && typeof c.lookBy === "function"`, { from: "[role='application']" });
 /** The Diorama's scene (AirportScene), found from the model's own element. */
 const SCENE = fiber(`c.bounds && typeof c.bounds.maxDistance === "number" && c.homeView`, { from: "[role='application']" });
 
@@ -74,15 +72,8 @@ const MAP_STATE = `(() => {
 /** The map's state, or null before the map is made. */
 export const mapState = (page: Page): Promise<MapState | null> => page.evaluate(MAP_STATE);
 
-/** The Diorama's camera mode ("orbit", "tower", "drone", "approach"), or null with no Diorama drawn. */
-export const dioramaMode = (page: Page): Promise<string | null> => page.evaluate(`(() => { const r = ${RIG}; return r ? r.mode : null; })()`);
-
 /** The Diorama's Handover band as the page reckons it (atc-app.tsx bandOf): near is its farthest view, metres. */
 export const dioramaNear = (page: Page): Promise<number | null> => page.evaluate(`(() => { const s = ${SCENE}; return s ? s.bounds.maxDistance : null; })()`);
 
 /** Selects the aircraft `hex` on the World map with a click where it is drawn, as a reader would (scripts/lib/page.mjs). */
-export const selectOnMap = (page: Page, hex: string, options: { forgetRoute?: string | null } = {}): Promise<{ x: number; y: number }> => selectOnMapByClick(page, hex, options);
-
-/** Where the map draws the aircraft `hex`, [lon, lat], or null when it does not. */
-export const drawnAt = (page: Page, hex: string): Promise<[number, number] | null> =>
-  page.evaluate(`(() => { const g = ${GLOBE}; const f = g && g.drawn.find((x) => x.properties.id === ${JSON.stringify(hex)}); return f ? f.geometry.coordinates : null; })()`);
+export { selectOnMap };

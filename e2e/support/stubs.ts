@@ -62,11 +62,6 @@ export async function stubFlightLookup(page: Page, callsign: string, body: Recor
   await stubApi(page, `/api/flight/${callsign}`, (r) => (body ? r.fulfill({ json: typeof body === "function" ? body() : body }) : r.fulfill({ status: 404, json: { error: "not airborne" } })));
 }
 
-/** Answers an API path with a status and no body, as an upstream failure would come through (a 502, a 503). */
-export async function stubFailure(page: Page, path: string, status: number): Promise<void> {
-  await stubApi(page, path, (r) => r.fulfill({ status, json: { error: `stubbed ${status}` } }));
-}
-
 /**
  * The en-route flight of the smokes (JBU1897) cruising west at 11,000 ft from 51 NM west of Atlanta, with no
  * route (the journey stays on the map), and the terrain answered flat. Returns where it is now.

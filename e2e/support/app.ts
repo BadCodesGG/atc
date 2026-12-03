@@ -35,10 +35,18 @@ export function metresBetween(a: { lat: number; lon: number }, b: { lat: number;
 export async function poll<T>(read: () => Promise<T>, ok: (value: T) => boolean, { timeout = 30_000, every = 250, what = "the page" }: { timeout?: number; every?: number; what?: string } = {}): Promise<T> {
   const end = Date.now() + timeout;
   let last: T | undefined;
+  // A read that throws (the page mid-navigation, or a bad expression) is tried again; the last error is reported.
+  let failed: unknown = null;
   for (;;) {
-    last = await read().catch(() => undefined as T);
+    try {
+      last = await read();
+      failed = null;
+    } catch (error) {
+      last = undefined;
+      failed = error;
+    }
     if (last !== undefined && ok(last)) return last;
-    if (Date.now() >= end) throw new Error(`timed out after ${timeout} ms waiting for ${what}; last read: ${JSON.stringify(last)}`);
+    if (Date.now() >= end) throw new Error(`timed out after ${timeout} ms waiting for ${what}; last read: ${failed ? `threw ${String(failed)}` : JSON.stringify(last)}`);
     await new Promise((r) => setTimeout(r, every));
   }
 }
