@@ -69,6 +69,11 @@ async function followOnMap(app: AppPage, route: typeof ROUTE | null = null): Pro
   const page = app.page;
   let at = { latitude: 33.7, longitude: -85.4 };
   await answerFlight(page, () => at, route);
+  // The route's ends ask for their weather: answered here, so a METAR feed with nothing to give (a 502) never reaches the console.
+  await page.route(
+    (url) => url.pathname.startsWith("/api/weather/"),
+    (r) => r.fulfill({ json: { station: `K${new URL(r.request().url()).pathname.split("/").pop()?.toUpperCase()}`, raw: "", wind: { directionDeg: 270, speedKt: 8, gustKt: null, variable: false, range: null } } }),
+  );
   await app.open("fixture=1", { hash: "#map=7/33.6/-84.4" });
   await app.waitForMap();
   await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });

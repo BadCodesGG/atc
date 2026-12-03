@@ -417,12 +417,13 @@ test.describe("the En-route view joining the Journey @gpu", () => {
           requestAnimationFrame(f);
         }),
     );
-    // Chase began at the first frame with any share of the 3D view; it gave way at the first frame after that whose
-    // share fell (the fallback turns the target to 0, so the next step eases down, or the return timer drops it).
+    // Chase began at the first frame with any share of the 3D view (the frame watch starts on it). The watch gives
+    // way on a frame that still draws the 3D view; the next frame's share falls (the ease turned toward 0, or the
+    // return timer dropped the view: a fresh ease, whose clock is then null), so the stay ends at the frame before.
     const frames = await shareFrames(page);
     const roseAt = frames.findIndex((f) => f.share > 0);
     const fellAt = roseAt < 0 ? -1 : frames.findIndex((f, k) => k > roseAt && f.share < frames[k - 1].share);
-    const chaseMs = roseAt >= 0 && fellAt > 0 ? frames[fellAt].at - frames[roseAt].at : null;
+    const chaseMs = roseAt >= 0 && fellAt > 0 ? frames[fellAt - 1].at - frames[roseAt].at : null;
     expect.soft(
       { on: !!on, back: !!back, flat, afterLongEnough: chaseMs !== null && chaseMs >= 2_500, secondsInChase: chaseMs === null ? null : chaseMs / 1000, framesRecorded: frames.length, fpsOnMap: fps },
       "en-route fallback: a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's notice",
