@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { closeMenu, MENU, openMenu, searchFor } from "./lib/sheet.mjs";
 import { launchChrome } from "./lib/chrome.mjs";
 import { fiber, GLOBE, sleep, waitForTruthy } from "./lib/page.mjs";
-import { setSize, SIZES, sweep, THEMES } from "./smoke-phone.mjs";
+import { setSize, SIZES, sweep, THEMES } from "./lib/sizes.mjs";
 
 const SCENE = fiber("c.composer && c.renderer", { from: "[role='application']" });
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };

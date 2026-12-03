@@ -1,72 +1,24 @@
 /**
- * Smoke checks for phones: every control inside the screen from 280 px up and with the root font size enlarged, the text
- * inputs at the 16 px an iPhone browser asks for before it stops zooming the page in on them, the World map at rest
- * while the Diorama covers it, and the map's canvas capped at 2x. scripts/smoke.mjs runs it with the rest; on its own,
- * against a server already running, all of it or one part (layout, inputs, draws or ratio):
- *
- *   SMOKE_URL=http://localhost:3131 node scripts/smoke-phone.mjs [part]
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-phone.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
  */
-
-import { launchChrome } from "./lib/chrome.mjs";
-import { CALLSIGN, HEX } from "./lib/en-route.mjs";
-import { GLOBE, selectOnMap, sleep, waitForTruthy } from "./lib/page.mjs";
-import { CARD, closeMenu, HANDLE, heightIs, openMenu, press, pressInMenu, ROWS, searchFor, sheetTo } from "./lib/sheet.mjs";
-
-export const THEMES = ["light", "dark", "satellite"];
-const WIDTHS = [280, 320, 344, 360, 390, 412, 440];
-const HEIGHT = 844;
-/** Every width at the normal root font size, and from 320 up with it enlarged (a stand-in for a reader's larger text). */
-export const SIZES = WIDTHS.flatMap((width) => (width < 320 ? [100] : [100, 130, 150]).map((percent) => ({ width, percent })));
-const PHONE = { isMobile: true, hasTouch: true };
 
 /**
- * In the page: what of the chrome is off the screen, and which controls are under 44 px. Bounding boxes, not
- * scrollWidth, which cannot grow here (body and main clip). Inside a list that scrolls only the sides are held, and
- * text cut with an ellipsis is judged by the element that cuts it. Not judged: the model and its labels, the map's
- * canvas, and (for the 44 px) the map's own credit button.
+ * Smoke checks for phones: every control inside the screen from 280 px up and with the root font size enlarged, the text
+ * inputs at the 16 px an iPhone browser asks for before it stops zooming the page in on them, the World map at rest
+ * while the Diorama covers it, and the map's canvas capped at 2x. scripts/smoke.mjs runs it with the rest.
  */
-export const sweep = (closed) => {
-  const out = new Set();
-  const name = (el) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.id || el.textContent || "").trim().slice(0, 28)}"`;
-  for (const el of document.querySelectorAll("main *")) {
-    if (el.closest(".scene-label, .maplibregl-canvas-container, [role='application'], svg, .sr-only") || el.matches("option")) continue;
-    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width <= 2 || r.height <= 2) continue;
-    let scrolls = false;
-    let cut = false;
-    for (let p = el.parentElement; p && p.tagName !== "MAIN"; p = p.parentElement) {
-      const style = getComputedStyle(p);
-      if (/auto|scroll/.test(style.overflowY)) scrolls = true;
-      if (style.textOverflow === "ellipsis") cut = true;
-    }
-    if (cut) continue;
-    if (r.left < -0.5 || r.right > innerWidth + 0.5) out.add(`${name(el)} across ${Math.round(r.left)}..${Math.round(r.right)} of ${innerWidth}`);
-    else if (!scrolls && (r.top < -0.5 || r.bottom > innerHeight + 0.5)) out.add(`${name(el)} down ${Math.round(r.top)}..${Math.round(r.bottom)} of ${innerHeight}`);
-    if (el.matches("button, select, input:not([type='range']), [role='option']") && !el.closest(".maplibregl-map") && (r.width < 43.5 || r.height < 43.5)) out.add(`${name(el)} only ${Math.round(r.width)}x${Math.round(r.height)}`);
-    // A control's words stay on it: its text runs past its box with nothing to cut it.
-    if (el.matches("button") && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === "visible") out.add(`${name(el)} holds ${el.scrollWidth} in ${el.clientWidth}`);
-    // With nothing open over the page, each control is what a tap at its middle finds: on screen, and not under another.
-    if (closed && el.matches("button, select, input") && !scrolls && !el.disabled) {
-      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-      if (!hit || !el.contains(hit)) out.add(`${name(el)} is under ${hit ? name(hit) : "nothing"}`);
-    }
-  }
-  return [...out];
-};
+
+import { CALLSIGN, HEX } from "../en-route.mjs";
+import { HEIGHT, setSize, SIZES, sweep, THEMES } from "../sizes.mjs";
+import { GLOBE, selectOnMap, sleep, waitForTruthy } from "../page.mjs";
+import { CARD, closeMenu, HANDLE, heightIs, openMenu, press, pressInMenu, ROWS, searchFor, sheetTo } from "../sheet.mjs";
+
+const PHONE = { isMobile: true, hasTouch: true };
 
 const AIRPORTS = "button[aria-label$='change airport']";
 const SHARE = "button[aria-label='Share this view']";
 const TABS = ["pulse", "board", "movements"].map((tab) => `#column-tab-${tab}`);
-
-/** The page at `size`: its width and root font size, once the chrome has been laid out for them. */
-export async function setSize(page, { width, percent }, height = HEIGHT) {
-  await page.setViewportSize({ width, height });
-  await page.evaluate((p) => document.documentElement.style.setProperty("font-size", `${p}%`), percent);
-  await sleep(200);
-  // Measured again in a frame of the page's, which software GL can be slow to draw.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-}
 
 /** Everything off the screen at this size: at each height of the Sheet, with each of its tabs, the picker, share, the menu and search open, and (in the Diorama) with a flight's card. */
 async function sweepOpen(page, surface) {
@@ -418,23 +370,3 @@ export async function phoneChecks(args, parts = Object.keys(PARTS)) {
   for (const part of parts) await PARTS[part](args);
 }
 
-// On its own: against a server already running.
-if (process.argv[1] && process.argv[1].endsWith("smoke-phone.mjs")) {
-  let failures = 0;
-  let total = 0;
-  const check = (name, ok, detail = "") => {
-    total++;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await phoneChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3131", check }, process.argv[2] ? [process.argv[2]] : undefined);
-  } catch (error) {
-    check("phone run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${total - failures}/${total} checks passed`);
-  process.exit(failures ? 1 : 0);
-}

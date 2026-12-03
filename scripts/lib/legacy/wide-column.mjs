@@ -1,17 +1,18 @@
 /**
+ * What scripts/smoke.mjs still runs of the ported scripts/smoke-wide-column.mjs, kept here (not run on its own) until
+ * smoke.mjs is ported too. Its checks are e2e/chrome's specs now.
+ */
+
+/**
  * Smoke check for the docked Sheet (ticket #18, moved there from the wide right-hand column): with a followed
  * flight's card over the airport's Movements / Pulse / Board panel, the two keep their own heights and the Sheet's
  * body scrolls as one, so the wheel over it reaches the last row of each tab, and the panel is no shorter with the
- * card than in the airport's own pane. Run at 1440x880, the window the squeeze was seen in. scripts/smoke.mjs runs it with the rest; on its own, against a server
- * already running:
- *
- *   SMOKE_URL=http://localhost:3182 node scripts/smoke-wide-column.mjs
+ * card than in the airport's own pane. Run at 1440x880, the window the squeeze was seen in. scripts/smoke.mjs runs it with the rest.
  *
  * At Atlanta: `?fixture=1` holds no traffic at most airports (BTP, where the squeeze was seen, among them), and
  * Atlanta's recording opens with a flight selected, its card the full one this window has room for.
  */
 
-import { launchChrome } from "./lib/chrome.mjs";
 
 const SCROLLER = "[data-sheet='docked'] [data-sheet-body]";
 const CARD = "section[aria-label^='Followed flight'], section[aria-label^='Selected flight']";
@@ -152,23 +153,3 @@ export async function wideColumnChecks({ browser, base, check }) {
   await page.close();
 }
 
-// On its own: against a server already running.
-if (process.argv[1] && process.argv[1].endsWith("smoke-wide-column.mjs")) {
-  let failures = 0;
-  let total = 0;
-  const check = (name, ok, detail = "") => {
-    total++;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
-    if (!ok) failures++;
-  };
-  const browser = await launchChrome({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  try {
-    await wideColumnChecks({ browser, base: process.env.SMOKE_URL ?? "http://localhost:3128", check });
-  } catch (error) {
-    check("wide column run completed", false, String(error));
-  } finally {
-    await browser.close();
-  }
-  console.log(`\n${total - failures}/${total} checks passed`);
-  process.exit(failures ? 1 : 0);
-}
