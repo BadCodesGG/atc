@@ -85,6 +85,7 @@ test.describe("one shared tracker for the Diorama, the World map and the Journey
     const frames: SharedFrame[] = [];
     for (let i = 0; i < 20; i++) {
       frames.push(await sharedFrame(page, HEX));
+      // Measures time: twenty frames sampled FRAME_GAP_MS apart.
       await page.waitForTimeout(FRAME_GAP_MS);
     }
     const drawn = frames.filter((f) => f.diorama && f.map && f.journey);

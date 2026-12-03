@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { freeStripOf } from "../../scripts/lib/sheet.mjs";
 import { judgeFrames, SHARE_EASE_S, TILT_STEP_DEG, tiltStep } from "../../scripts/lib/tilt-step.mjs";
-import { type AppPage, poll, textNow } from "../support/app";
+import { type AppPage, poll, settled, steady, textNow } from "../support/app";
 import {
   aircraftDrawnAt,
   aircraftDrawnAtFrames,
@@ -43,7 +43,6 @@ import { type Camera, expectFramed } from "./en-route-camera-framing";
  * 3D camera on the small screens and at cruise is also held to the shared framing check (en-route-camera-framing.ts).
  */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** How long the page may show nothing new before the gate-to-gate run gives up on it, and the most it may take in all. */
 const STALL_MS = 120_000;
@@ -122,7 +121,7 @@ async function followOnMap(
   await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click();
   const group = page.getByRole("group", { name: "En-route camera" });
   await group.waitFor({ timeout: 30_000 });
-  await sleep(1_500);
+  await settled(page);
   return group;
 }
 
@@ -197,16 +196,23 @@ const switchRows = (page: Page): Promise<{ rows: number; fits: boolean } | null>
  */
 async function settledAt(page: Page): Promise<{ at: { x: number; y: number } | null; settled: boolean }> {
   let last: { x: number; y: number; frames: number } | null = null;
-  const until = Date.now() + SETTLE_CAP_MS;
-  while (Date.now() < until) {
-    await sleep(SETTLE_MS);
-    const now = await aircraftDrawnAtFrames(page);
-    if (!now) continue;
-    if (last && now.frames >= last.frames && now.frames - last.frames < SETTLE_FRAMES) continue;
-    if (last && now.frames >= last.frames && Math.hypot(now.x - last.x, now.y - last.y) < SETTLE_PX) return { at: { x: now.x, y: now.y }, settled: true };
-    last = now;
-  }
-  return { at: await aircraftDrawnAt(page), settled: false };
+  let still: { x: number; y: number } | null = null;
+  await poll(
+    async () => {
+      const now = await aircraftDrawnAtFrames(page);
+      if (!now) return false;
+      if (last && now.frames >= last.frames && now.frames - last.frames < SETTLE_FRAMES) return false;
+      if (last && now.frames >= last.frames && Math.hypot(now.x - last.x, now.y - last.y) < SETTLE_PX) {
+        still = { x: now.x, y: now.y };
+        return true;
+      }
+      last = now;
+      return false;
+    },
+    (done) => done,
+    { timeout: SETTLE_CAP_MS, every: SETTLE_MS, what: "the drawn aircraft to hold still" },
+  ).catch(() => false);
+  return still ? { at: still, settled: true } : { at: await aircraftDrawnAt(page), settled: false };
 }
 
 /** The aircraft once settled against the strip of map the Sheet leaves (under the top bar and above the Sheet, or beside the docked panel): whether its origin and its whole model are in it. */
@@ -482,8 +488,11 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     expect.soft({ offered, stage: offeredIn }, "en-route journey: the flight card offers the En-route cameras while the journey is in the origin's Diorama").toEqual({ offered: true, stage: "origin" });
     if (!offered) return;
     await group.getByRole("button", { name: "Chase", exact: true }).click();
-    await sleep(2_000);
-    const held = await rideSample(page);
+    await expect.soft(group.getByRole("button", { name: "Chase", exact: true }), "en-route journey: Chase is pressed in the origin's Diorama").toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
+    const held = await steady(async () => {
+      const s = await rideSample(page);
+      return { stage: s.stage, pressed: s.pressed, camera: s.camera, terrain: s.terrain, layer: s.layer };
+    }, "the held Chase to hold");
     expect.soft(
       { stage: held.stage, pressed: held.pressed, camera: held.camera, terrain: held.terrain, layer: held.layer },
       "en-route journey: Chase picked in the origin's Diorama is pressed there, but held: the map under the Diorama stays flat, with no terrain or model",
@@ -496,25 +505,23 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     let moved = Date.now();
     let seen = "";
     let stuck: string | null = null;
-    for (;;) {
-      const s = await rideSample(page);
-      samples.push(s);
-      if (s.stage === "destination" || s.stage === "arrived") break;
-      const sig = `${s.card}|${s.stage}`;
-      if (sig !== seen) {
-        seen = sig;
-        moved = Date.now();
-      }
-      if (Date.now() - moved > STALL_MS) {
-        stuck = `nothing new for ${STALL_MS / 1000} s at ${JSON.stringify(s)}`;
-        break;
-      }
-      if (Date.now() - begun > CAP_MS) {
-        stuck = `still going after ${CAP_MS / 60_000} minutes at ${JSON.stringify(s)}`;
-        break;
-      }
-      await sleep(300);
-    }
+    await poll(
+      async () => {
+        const s = await rideSample(page);
+        samples.push(s);
+        if (s.stage === "destination" || s.stage === "arrived") return true;
+        const sig = `${s.card}|${s.stage}`;
+        if (sig !== seen) {
+          seen = sig;
+          moved = Date.now();
+        }
+        if (Date.now() - moved > STALL_MS) stuck = `nothing new for ${STALL_MS / 1000} s at ${JSON.stringify(s)}`;
+        else if (Date.now() - begun > CAP_MS) stuck = `still going after ${CAP_MS / 60_000} minutes at ${JSON.stringify(s)}`;
+        return stuck !== null;
+      },
+      (done) => done,
+      { timeout: CAP_MS + 60_000, every: 300, what: "the ride to reach Charlotte or stall" },
+    );
     const onMap = samples.filter((s) => s.stage === "map");
     expect.soft(
       { stuck, samplesOnMap: onMap.length > 0, endedOffMap: samples.at(-1)?.stage !== "map", count: onMap.length },

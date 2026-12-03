@@ -70,6 +70,7 @@ test.describe("the Tracker's motion in the running page", () => {
     await poll(() => hookTrackerMotion(page), (hooked) => hooked, { timeout: 60_000, what: "the airport's tracker to be found and hooked" });
     await poll(() => motionDrawn(page), (drawn) => drawn, { timeout: 60_000, what: "the first reads drawn" });
     await clearMotionFrames(page);
+    // Measures time: the frames drawn over WATCH_MS are what the test judges.
     await page.waitForTimeout(WATCH_MS);
     const frames = await motionFrames(page);
     const span = frames.length > 1 ? frames.at(-1)!.time - frames[0].time : 0;
