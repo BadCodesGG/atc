@@ -70,7 +70,8 @@ test.describe("a #map= pitch the map cannot show", () => {
       await page.locator("main[data-on-map], #movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
       const onMap = await app.onMap();
       if (pitch >= 86) {
-        // 86 to 110 is past what the address may carry at all (share-link.ts): the view is dropped and the Diorama shows, drawn.
+        // Past the map's 78 the page drops the address's view as it opens (camera.ts mapHashCamera, withoutBadMapHash; share-link.ts's
+        // own limit of 85 is never reached on a load): from 86 on no map is made from it, and the Diorama shows, drawn.
         expect.soft(onMap, `pitch ${pitch}: the address's view is dropped, the page opens on the Diorama`).toBe(false);
         await app.waitForDiorama();
         const detail = await app.drawn(page.getByRole("application").locator("canvas").first());
