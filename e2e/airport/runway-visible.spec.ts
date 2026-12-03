@@ -107,7 +107,7 @@ test.describe("a small airport's runway by day", () => {
             const c = document.createElement("canvas");
             c.width = img.width;
             c.height = img.height;
-            const g = c.getContext("2d")!;
+            const g = c.getContext("2d", { willReadFrequently: true })!;
             g.drawImage(img, 0, 0);
             const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
             return points.map(({ x, y }) => {

@@ -3,7 +3,7 @@ import { expect, test } from "../support/test";
 
 /**
  * J20, the page when its own API fails or is slow (feed-health.ts): with no fixture, every `/api/*` answered by
- * a stub and nothing off the page's origin reached.
+ * a stub (the base map's tiles still load, so only the API fails).
  *
  * - a slow first `/api/traffic` answer: "Reading traffic…" until it comes, never Offline meanwhile;
  * - a 502 (the server has nothing to serve): Offline at once, the lists saying the data can't be reached;
@@ -21,10 +21,8 @@ test.use({ cleanConsole: false });
 /** Only the failed loads the stubs themselves cause. */
 const unexpected = (problems: string[]) => problems.filter((p) => !/Failed to load resource: the server responded with a status of 5\d\d/.test(p));
 
-/** No network off the page's origin; every `/api/*` a `status`, except what `routes` answers. */
-async function stubAll(page: Page, baseURL: string, status: number, routes: Record<string, (route: Route) => Promise<void> | void> = {}): Promise<void> {
-  const origin = new URL(baseURL).origin;
-  await page.context().route((url) => url.origin !== origin, (route) => route.abort());
+/** Every `/api/*` a `status` (the base map's own tiles still load), except what `routes` answers. */
+async function stubAll(page: Page, status: number, routes: Record<string, (route: Route) => Promise<void> | void> = {}): Promise<void> {
   await page.context().route("**/api/**", (route) => route.fulfill({ status, json: { error: "stubbed" } }));
   for (const [path, handler] of Object.entries(routes)) await page.route((url) => url.pathname === path, handler);
 }
@@ -33,10 +31,10 @@ const empty = () => ({ time: Date.now() / 1000, aircraft: [], routes: {} });
 const liveDot = (page: Page) => page.locator("[data-live]").filter({ visible: true }).first();
 
 test.describe("the feed failing or slow", () => {
-  test("a slow first /api/traffic answer reads as loading, never Offline, until it comes", async ({ page, baseURL, consoleProblems }) => {
+  test("a slow first /api/traffic answer reads as loading, never Offline, until it comes", async ({ page, consoleProblems }) => {
     test.setTimeout(120_000);
     let answered = 0;
-    await stubAll(page, baseURL!, 503, {
+    await stubAll(page, 503, {
       "/api/traffic/atl": async (route) => {
         await new Promise((r) => setTimeout(r, 10_000));
         answered = Date.now();
@@ -53,9 +51,9 @@ test.describe("the feed failing or slow", () => {
     expect(unexpected(consoleProblems), "no console problem but the stubs' own failed loads").toEqual([]);
   });
 
-  test("a 502 from /api/traffic is Offline at once, the lists saying the data can't be reached", async ({ page, baseURL, consoleProblems }) => {
+  test("a 502 from /api/traffic is Offline at once, the lists saying the data can't be reached", async ({ page, consoleProblems }) => {
     test.setTimeout(120_000);
-    await stubAll(page, baseURL!, 503, { "/api/traffic/atl": (route) => route.fulfill({ status: 502, json: { error: "upstream" } }) });
+    await stubAll(page, 503, { "/api/traffic/atl": (route) => route.fulfill({ status: 502, json: { error: "upstream" } }) });
     const t0 = Date.now();
     await page.goto("/");
     await expect(liveDot(page), "the LIVE dot goes Offline").toHaveAttribute("data-live", "offline", { timeout: 20_000 });
@@ -64,9 +62,9 @@ test.describe("the feed failing or slow", () => {
     expect(unexpected(consoleProblems), "no console problem but the stubs' own failed loads").toEqual([]);
   });
 
-  test("a 503 from /api/traffic is not Offline at once, only once no first answer has come for 25 s", async ({ page, baseURL, consoleProblems }) => {
+  test("a 503 from /api/traffic is not Offline at once, only once no first answer has come for 25 s", async ({ page, consoleProblems }) => {
     test.setTimeout(120_000);
-    await stubAll(page, baseURL!, 503);
+    await stubAll(page, 503);
     await page.goto("/");
     await expect(page.getByText(READING).first(), "the list says traffic is being read").toBeVisible({ timeout: 30_000 });
     expect.soft(await liveDot(page).getAttribute("data-live"), "a 503 is not Offline at once").not.toBe("offline");
@@ -79,9 +77,9 @@ test.describe("the feed failing or slow", () => {
     { name: "the Diorama", path: "/" },
     { name: "the World map", path: "/#map=7/33.6/-84.4" },
   ]) {
-    test(`every /api/* a 500 on ${where.name}: the page draws and can be driven, with no uncaught error`, async ({ app, page, baseURL, consoleProblems }) => {
+    test(`every /api/* a 500 on ${where.name}: the page draws and can be driven, with no uncaught error`, async ({ app, page, consoleProblems }) => {
       test.setTimeout(120_000);
-      await stubAll(page, baseURL!, 500);
+      await stubAll(page, 500);
       await page.goto(where.path);
       await expect(app.pickerButton, "the header's airport picker shows").toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(8_000);

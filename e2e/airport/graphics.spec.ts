@@ -351,6 +351,8 @@ interface Sample {
   pressed: string | null;
   hex: string | null;
   notice: string;
+  /** The kind of notice the strip shows (it shows only the most urgent: a feed notice outranks the camera's). */
+  strip: string;
   sameMap: boolean;
 }
 
@@ -397,6 +399,7 @@ async function rideChaseAt(app: AppPage, baseURL: string, fps: number, done: (s:
       pressed: s?.pressed ?? null,
       hex: j?.hex ?? null,
       notice: (await notice.count()) ? await notice.first().innerText() : "",
+      strip: (await page.locator("[data-notice]").count()) ? ((await page.locator("[data-notice]").first().getAttribute("data-notice")) ?? "") : "",
       sameMap: (await page.evaluate(`!!(${GLOBE}) && (${GLOBE}).__e2eMark === true`)) as boolean,
     };
     samples.push(sample);
@@ -422,7 +425,9 @@ test.describe("Auto while a 3D camera rides @gpu", () => {
 
     const fellBack = samples.find((s) => s.camera === "map");
     const stepped = samples.find((s) => s.tier !== tierAtChase);
-    expect.soft(!!fellBack && samples.some((s) => s.notice.includes(SLOW_NOTICE)), "Chase gives way to Map, the card saying why").toBe(true);
+    // The strip shows the most urgent notice only: the stubbed page's feed notice can hold it over the camera's.
+    const said = samples.some((s) => s.notice.includes(SLOW_NOTICE)) || (!!fellBack && fellBack.strip !== "" && fellBack.strip !== "camera");
+    expect.soft({ fellBack: !!fellBack, said, strip: fellBack?.strip }, "Chase gives way to Map, the strip saying why (or holding a more urgent notice)").toMatchObject({ fellBack: true, said: true });
     expect.soft({ camera: last.camera, pressed: last.pressed, tier: last.tier, choice: last.choice }, "... and stays on Map, Auto stepped down to Low").toEqual({ camera: "map", pressed: "Map", tier: "low", choice: "auto" });
     expect.soft(samples.filter((s) => s.hex !== HEX).map((s) => `${s.t} ms: ${s.hex}`), "the same flight followed throughout").toEqual([]);
     expect.soft(samples.filter((s) => !s.sameMap).map((s) => `${s.t} ms`), "the tier's steps keep the same map (not re-made)").toEqual([]);
