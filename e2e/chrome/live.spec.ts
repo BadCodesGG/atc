@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { sweep } from "../../scripts/lib/sizes.mjs";
+import { poll } from "../support/app";
 import { expect, test } from "../support/test";
 import { GLOBE, openMenu, pageErrors, searchFor, waitForTraffic } from "./chrome";
 
@@ -9,10 +10,17 @@ import { GLOBE, openMenu, pageErrors, searchFor, waitForTraffic } from "./chrome
  * desktop's; and the console stays clean (the fixture's rule) wherever no lookup can 404.
  */
 
-/** A callsign the World map is drawing now, read from the map's own features. */
+/**
+ * A callsign the World map is drawing now, in view: read from what the filters read of the aircraft in view, since
+ * the drawn features carry no callsign (only a label, at label zoom).
+ */
 async function airborneCallsign(page: Page): Promise<string> {
   await waitForTraffic(page, 90_000);
-  const callsign = (await page.evaluate(`(() => { const g = ${GLOBE}; const f = g.drawn.find((x) => /^[A-Z]{3}\\d{1,4}[A-Z]?$/.test(String(x.properties.callsign || "").trim())); return f ? String(f.properties.callsign).trim() : null; })()`)) as string | null;
+  const callsign = (await poll(
+    () => page.evaluate(`(() => { const g = ${GLOBE}; const s = g.subjectsInView.find((x) => /^[A-Z]{3}\\d{1,4}[A-Z]?$/.test(String(x.callsign || "").trim())); return s ? String(s.callsign).trim() : ""; })()`) as Promise<string>,
+    (c) => c !== "",
+    { timeout: 30_000, what: "an airliner with a callsign in view" },
+  ).catch(() => null)) as string | null;
   expect(callsign, "the map draws an airliner with a callsign").not.toBeNull();
   return callsign!;
 }
@@ -53,6 +61,8 @@ test.describe("the chrome on the live feed @live", () => {
         await app.open("");
         await app.waitForDiorama(90_000);
         expect.soft(await page.evaluate(sweep, true), "the airport").toEqual([]);
+        // A #map= added to the same address is a hash change, which loads nothing: the World map is opened afresh.
+        await page.goto("about:blank");
         await app.open("", { hash: "#map=7/33.6/-84.4" });
         await app.waitForMap(90_000);
         expect.soft(await page.evaluate(sweep, true), "the World map").toEqual([]);
