@@ -17,7 +17,7 @@ const OFF_LEG_SHARE = 0.25;
 const PAST_END_M = 150_000;
 
 /** Whether `end` names `airport`: by its code, its ICAO code, or the codes it had before a rename. */
-function names(end: RouteEnd, airport: Airport): boolean {
+export function names(end: RouteEnd, airport: Airport): boolean {
   const code = end.code.toLowerCase();
   const icao = end.code.toUpperCase();
   return code === airport.code || icao === airport.icao || (!!airport.formerly && (code === airport.formerly.code || icao === airport.formerly.icao));

@@ -5,7 +5,7 @@ import { FEET, KNOTS, toGeo } from "./geo";
 import { classify, MODEL_LENGTH } from "./aircraft-class";
 import { aircraftNames } from "./flight-names";
 import { Pavement } from "./pavement";
-import { routeFits } from "./route-fit";
+import { names, routeFits } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import type { SceneAircraft } from "./scene/airport-scene";
 import { FADE_IN, PLAYBACK_DELAY, type TrackedAircraft } from "./tracker";
@@ -94,9 +94,9 @@ interface LastRead {
   aircraft: TrackedAircraft;
   before: FlightState | undefined;
   situation: Situation;
-  card: { route: FlightRoute | null; place: LastPlace | undefined; built: FlightCard } | null;
+  card: { route: FlightRoute | null; place: LastPlace | undefined; taxiingIn: boolean; built: FlightCard } | null;
   /** The route sent for its callsign as last judged against this read (routeFits), and whether it fit. */
-  fit: { sent: FlightRoute; fits: boolean } | null;
+  fit: { sent: FlightRoute; taxiingIn: boolean; fits: boolean } | null;
 }
 
 /**
@@ -113,10 +113,10 @@ function climbOf(a: TrackedAircraft, vehicle: boolean | undefined): FlightCard["
   return a.verticalRateFpm > 0 ? { shown: `↑ ${rate}`, said: `Climbing ${rate}` } : { shown: `↓ ${rate}`, said: `Descending ${rate}` };
 }
 
-function card(a: TrackedAircraft, s: Situation, route: FlightRoute | null, here: string, last: LastPlace | undefined): FlightCard {
+function card(a: TrackedAircraft, s: Situation, route: FlightRoute | null, here: string, last: LastPlace | undefined, taxiingIn: boolean): FlightCard {
   const speedKt = a.groundSpeedKt === null ? null : Math.round(a.groundSpeedKt);
   const speed = speedKt === null ? "—" : `${speedKt} kt`;
-  const direction = directionOf(route, s.state, here);
+  const direction = directionOf(route, s.state, here, taxiingIn);
   return {
     id: a.id,
     callsign: a.callsign ?? a.id.toUpperCase(),
@@ -144,8 +144,10 @@ function leftFrom(last: LastPlace, direction: FlightCard["direction"]): boolean 
   return direction === "outbound" || (direction === null && last.firstSeenThere);
 }
 
-function directionOf(route: FlightRoute | null, state: FlightState, here: string): FlightCard["direction"] {
+/** Which way a flight is going: by its route, else inbound for an arrival still taxiing in (`taxiingIn`), else by its state. */
+function directionOf(route: FlightRoute | null, state: FlightState, here: string, taxiingIn: boolean): FlightCard["direction"] {
   if (route) return route.origin.code.toLowerCase() === here ? "outbound" : "inbound";
+  if (taxiingIn) return "inbound";
   if (state === "departing") return "outbound";
   if (state === "arriving") return "inbound";
   return null;
@@ -166,6 +168,11 @@ export class TrafficView {
   private readonly reads = new Map<string, LastRead>();
   /** The gate or stand each aircraft was last seen parked at. */
   private readonly places = new Map<string, LastPlace>();
+  /**
+   * The aircraft last seen arriving here in the air, by id, kept once on the ground until they park at a gate or
+   * stand (or are read in the air doing anything else): an arrival taxiing in, whose route out of here is its next leg.
+   */
+  private readonly arrived = new Set<string>();
   /** Routes by callsign, as the feed has sent them; kept when a later answer leaves one out. */
   private readonly routes = new Map<string, FlightRoute>();
   private readonly here: string;
@@ -197,6 +204,7 @@ export class TrafficView {
     this.offsets.clear();
     this.reads.clear();
     this.places.clear();
+    this.arrived.clear();
   }
 
   frame(list: TrackedAircraft[]): TrafficFrame {
@@ -221,11 +229,16 @@ export class TrafficView {
         const firstSeenThere = before === undefined || (!!there && at.firstSeenThere);
         if (!there || at.firstSeenThere !== firstSeenThere) this.places.set(a.id, { place: situation.place, firstSeenThere });
       }
+      if (!a.onGround) {
+        if (situation.state === "arriving") this.arrived.add(a.id);
+        else this.arrived.delete(a.id);
+      } else if (situation.state === "parked") this.arrived.delete(a.id);
+      const taxiingIn = a.onGround && this.arrived.has(a.id);
       const speedMps = (a.groundSpeedKt ?? 0) * KNOTS;
       // Routes are kept as sent and judged at each new read, as the World map judges them (route-fit.ts): a route
       // that does not fit what the aircraft is doing (a callsign's next leg out of here as it lands) is no route.
       const sent = (a.callsign && this.routes.get(a.callsign)) || null;
-      if (sent && read.fit?.sent !== sent) read.fit = { sent, fits: this.fits(sent, a) };
+      if (sent && (read.fit?.sent !== sent || read.fit.taxiingIn !== taxiingIn)) read.fit = { sent, taxiingIn, fits: this.fits(sent, a, taxiingIn) };
       const route = sent && read.fit?.fits ? sent : null;
       const lastPlace = this.places.get(a.id);
       const here = this.here;
@@ -233,11 +246,11 @@ export class TrafficView {
         aircraft: a,
         situation,
         get ends() {
-          return { route, direction: directionOf(route, situation.state, here) };
+          return { route, direction: directionOf(route, situation.state, here, taxiingIn) };
         },
         // Written when read, and once: the page reads a few cards four times a second, not every card every frame.
         get card() {
-          if (read.card?.route !== route || read.card.place !== lastPlace) read.card = { route, place: lastPlace, built: card(a, situation, route, here, lastPlace) };
+          if (read.card?.route !== route || read.card.place !== lastPlace || read.card.taxiingIn !== taxiingIn) read.card = { route, place: lastPlace, taxiingIn, built: card(a, situation, route, here, lastPlace, taxiingIn) };
           return read.card.built;
         },
         scene: {
@@ -261,12 +274,18 @@ export class TrafficView {
     for (const id of this.places.keys()) if (!seen.has(id)) this.places.delete(id);
     for (const id of this.offsets.keys()) if (!seen.has(id)) this.offsets.delete(id);
     for (const id of this.reads.keys()) if (!seen.has(id)) this.reads.delete(id);
+    for (const id of this.arrived) if (!seen.has(id)) this.arrived.delete(id);
     const featured = pickFeatured(entries.map((e) => ({ x: e.aircraft.x, y: e.aircraft.y, situation: e.situation, entry: e })))?.entry ?? null;
     return { entries, counts: countTraffic(entries.map((e) => ({ onGround: e.aircraft.onGround, situation: e.situation }))), featured };
   }
 
-  /** Whether `route` fits the aircraft `a` as the World map judges it (routeFits), from where the aircraft is. */
-  private fits(route: FlightRoute, a: TrackedAircraft): boolean {
+  /**
+   * Whether `route` fits the aircraft `a` as the World map judges it (routeFits), from where the aircraft is. An
+   * arrival taxiing in (`taxiingIn`) is judged here too, where routeFits leaves the ground alone: a route out of
+   * this airport to another is its next leg, not the one it flew in on. Parked, it is not judged.
+   */
+  private fits(route: FlightRoute, a: TrackedAircraft, taxiingIn: boolean): boolean {
+    if (taxiingIn && names(route.origin, this.airport) && !names(route.destination, this.airport)) return false;
     const [latitude, longitude] = a.latitude !== undefined && a.longitude !== undefined ? [a.latitude, a.longitude] : toGeo(this.airport, a.x, a.y);
     return routeFits(route, { latitude, longitude, altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS);
   }

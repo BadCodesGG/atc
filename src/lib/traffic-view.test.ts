@@ -215,6 +215,7 @@ describe("TrafficView keeps only a route that fits what the aircraft is doing he
   const air = (callsign: string, kind: "in" | "out") =>
     ({ id: callsign.toLowerCase(), x: -8000, y: 0, altitudeFt: 3500, headingDeg: kind === "in" ? 90 : 270, headingKnown: true, groundSpeedKt: 170, onGround: false, verticalRateFpm: kind === "in" ? -800 : 1800, callsign, typeCode: "A321", military: false, category: null, fade: 1 }) as const;
   const end = (code: string) => ({ code, city: code, country: "US" });
+  const e15 = map.gates.find((g) => g.ref === "E15")!;
 
   it("reads the aircraft it judges as arriving and departing", () => {
     const view = new TrafficView(map, DEFAULT_AIRPORT);
@@ -278,9 +279,35 @@ describe("TrafficView keeps only a route that fits what the aircraft is doing he
     const view = new TrafficView(map, DEFAULT_AIRPORT);
     view.addRoutes({ DAL10: { origin: end("ATL"), destination: end("LAX") } });
     expect(view.frame([air("DAL10", "in")]).entries[0].card.route).toBeNull();
-    // On the ground the page cannot tell its legs apart by what it does: the route is not judged there.
-    const parked = { ...air("DAL10", "in"), altitudeFt: 0, onGround: true, groundSpeedKt: 0, verticalRateFpm: null };
+    // Parked at a gate the page cannot tell its legs apart by what it does: the route is not judged there.
+    const parked = { ...air("DAL10", "in"), x: e15.x, y: e15.y, altitudeFt: 0, onGround: true, groundSpeedKt: 0, verticalRateFpm: null };
     expect(view.frame([parked]).entries[0].card.route?.destination.code).toBe("LAX");
+  });
+
+  it("drops a just-landed arrival's next leg out of here while it taxis in, and says it is inbound; parked at a gate, the leg shows", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("ATL"), destination: end("LAX") } });
+    expect(view.frame([air("DAL10", "in")]).entries[0].situation.state).toBe("arriving");
+    const taxiing = { ...air("DAL10", "in"), x: e15.x + 400, y: e15.y, altitudeFt: 0, onGround: true, groundSpeedKt: 12, verticalRateFpm: null };
+    const rolling = view.frame([taxiing]).entries[0];
+    expect(rolling.situation.state).toBe("taxiing");
+    expect(rolling.card.route).toBeNull();
+    expect(rolling.card.direction).toBe("inbound");
+    expect(rolling.ends).toEqual({ route: null, direction: "inbound" });
+    const parked = view.frame([{ ...taxiing, x: e15.x, y: e15.y, groundSpeedKt: 0 }]).entries[0];
+    expect(parked.situation.state).toBe("parked");
+    expect(parked.card.route?.destination.code).toBe("LAX");
+    expect(parked.card.direction).toBe("outbound");
+  });
+
+  it("keeps a landed arrival's leg into here while it taxis in", () => {
+    const view = new TrafficView(map, DEFAULT_AIRPORT);
+    view.addRoutes({ DAL10: { origin: end("LAX"), destination: end("ATL") } });
+    view.frame([air("DAL10", "in")]);
+    const taxiing = { ...air("DAL10", "in"), x: e15.x + 400, y: e15.y, altitudeFt: 0, onGround: true, groundSpeedKt: 12, verticalRateFpm: null };
+    const e = view.frame([taxiing]).entries[0];
+    expect(e.card.route?.origin.code).toBe("LAX");
+    expect(e.card.direction).toBe("inbound");
   });
 });
 
