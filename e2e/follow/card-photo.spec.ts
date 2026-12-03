@@ -4,6 +4,7 @@ import type { AppPage } from "../support/app";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN as EN_ROUTE_CALLSIGN, flatTerrainTiles, HEX as EN_ROUTE_HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
+import { stubWeather } from "./weather";
 
 /**
  * Ported from scripts/smoke-card-photo.mjs (ticket criterion m): what the card says the aircraft is, on the frozen
@@ -183,11 +184,7 @@ for (const [width, height] of SIZES) {
         const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A321", military: false, latitude: 32.88 - ((now - t0) * 85) / 111000, longitude: -97.06, altitudeFt: 4000 + (now - t0) * 30, onGround: false, groundSpeedKt: 165, trackDeg: 180, verticalRateFpm: 1800 };
         return route.fulfill({ json: { hex: HEX, time: now, aircraft } });
       });
-      // The route's ends ask for their weather: answered here, so a METAR feed with nothing to give (a 502) never reaches the console.
-      await page.route(
-        (url) => url.pathname.startsWith("/api/weather/"),
-        (r) => r.fulfill({ json: { station: `K${new URL(r.request().url()).pathname.split("/").pop()?.toUpperCase()}`, raw: "", wind: { directionDeg: 180, speedKt: 8, gustKt: null, variable: false, range: null } } }),
-      );
+      await stubWeather(page, 180);
       const asked = await opened(app, `fixture=1&photos=1&flight=${CALLSIGN}`, { hash: VIEW, delay: LATE_MS });
       const card = page.locator(SELECTED).filter({ visible: true });
       await expect(card, `${at} followed: the link opens the flight's card`).toHaveCount(1, { timeout: 60_000 });

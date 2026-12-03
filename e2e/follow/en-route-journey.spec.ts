@@ -11,6 +11,7 @@ import {
   mapAir,
   mapFramingPoint,
   recordShareFrames,
+  type ShareFrame,
   type RideSample,
   rideSample,
   selectOnMap,
@@ -49,6 +50,16 @@ const STALL_MS = 120_000;
 const CAP_MS = 30 * 60_000;
 /** What the first 3D frame of the ease in may hold above the ease's pace for the time since the last flat frame: a small tolerance over the exact bound. */
 const FIRST_SHARE_SLACK = 0.05;
+
+/** The index of the first recorded frame with any share of the 3D view, or -1. */
+const firstRise = (frames: ShareFrame[]): number => frames.findIndex((f) => f.share > 0);
+
+/** The ease in's first 3D frame (after its last flat one): its share, the time since the flat frame, and the most share the ease allows for it. */
+function firstOfEase(easeIn: ShareFrame[]): { share: number; gapMs: number; allowed: number } | null {
+  if (easeIn.length < 2) return null;
+  const gapMs = easeIn[1].at - easeIn[0].at;
+  return { share: easeIn[1].share, gapMs: Math.round(gapMs), allowed: Math.min(1, gapMs / 1000 / SHARE_EASE_S + FIRST_SHARE_SLACK) };
+}
 
 /** How the drawn aircraft is judged still (settledAt): moved under SETTLE_PX between two reads at least SETTLE_MS and SETTLE_FRAMES drawn frames apart, waited for up to SETTLE_CAP_MS. */
 const SETTLE_PX = 0.5;
@@ -421,7 +432,7 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     // way on a frame that still draws the 3D view; the next frame's share falls (the ease turned toward 0, or the
     // return timer dropped the view: a fresh ease, whose clock is then null), so the stay ends at the frame before.
     const frames = await shareFrames(page);
-    const roseAt = frames.findIndex((f) => f.share > 0);
+    const roseAt = firstRise(frames);
     const fellAt = roseAt < 0 ? -1 : frames.findIndex((f, k) => k > roseAt && f.share < frames[k - 1].share);
     const chaseMs = roseAt >= 0 && fellAt > 0 ? frames[fellAt - 1].at - frames[roseAt].at : null;
     expect.soft(
@@ -524,22 +535,19 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     // more of it than the ease allows for the time since the last flat frame (on a GPU a sliver, on software GL's one
     // slow frame maybe past half), so it never snaps in, at any frame rate.
     const recorded = await shareFrames(page);
-    const riseAt = recorded.findIndex((f) => f.share > 0);
+    const riseAt = firstRise(recorded);
     const flatAt = riseAt - 1;
     const fullAt = riseAt < 0 ? -1 : recorded.findIndex((f, k) => k >= riseAt && f.share >= 1);
     const easeIn = flatAt >= 0 ? recorded.slice(flatAt, fullAt < 0 ? undefined : fullAt + 1) : [];
     const steps = easeIn.slice(1).map((f, k) => ({ ...tiltStep(easeIn[k], f), rises: f.share >= easeIn[k].share, at: f.at }));
     const unpaced = steps.find((s) => !s.paced || !s.rises) ?? null;
     const halfAt = easeIn.findIndex((f) => f.share >= 0.5);
-    const firstGapMs = easeIn.length > 1 ? easeIn[1].at - easeIn[0].at : null;
-    const firstAllowed = firstGapMs === null ? null : Math.min(1, firstGapMs / 1000 / SHARE_EASE_S + FIRST_SHARE_SLACK);
+    const first3D = firstOfEase(easeIn);
     expect.soft(
       {
         flatFirst: flatAt >= 0 && recorded[flatAt].share === 0,
-        firstWithinEase: firstAllowed !== null && easeIn[1].share <= firstAllowed,
-        firstShare: easeIn.length > 1 ? easeIn[1].share : null,
-        firstAllowed,
-        firstGapMs: firstGapMs === null ? null : Math.round(firstGapMs),
+        firstWithinEase: first3D !== null && first3D.share <= first3D.allowed,
+        first3D,
         reachesHalf: halfAt > 0,
         everyStepPaced: steps.length > 0 && unpaced === null,
         halfTookMs: halfAt > 0 ? Math.round(easeIn[halfAt].at - easeIn[0].at) : null,
