@@ -122,7 +122,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
     <div
       onKeyDown={onKeyDown}
       style={{ "--pop-left": `${anchor.left}px`, "--pop-top": `${anchor.top}px` } as CSSProperties}
-      className="popover-panel fixed inset-x-0 top-0 z-50 sm:mx-auto sm:max-w-xl flex max-h-[85dvh] flex-col gap-2 rounded-b-2xl bg-surface p-3 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:inset-x-auto xl:left-(--pop-left) xl:top-(--pop-top) xl:max-h-[min(560px,calc(100dvh-var(--pop-top)-16px))] xl:w-[380px] xl:rounded-2xl xl:p-2 xl:pt-2"
+      className="popover-panel fixed inset-x-0 top-0 z-50 sm:mx-auto sm:max-w-xl flex max-h-[85dvh] flex-col gap-2 rounded-b-lg bg-surface p-4 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-[0_8px_24px_rgba(20,20,20,0.08),0_0_0_1px_var(--color-hairline)] xl:inset-x-auto xl:left-(--pop-left) xl:top-(--pop-top) xl:max-h-[min(560px,calc(100dvh-var(--pop-top)-16px))] xl:w-[380px] xl:rounded-lg xl:p-4 xl:pt-4"
     >
       <label htmlFor={`${id}-input`} className="sr-only">
         Search airports by code, city, state or name
@@ -146,7 +146,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
           setQuery(e.target.value);
           setActive(0);
         }}
-        className={`h-11 w-full shrink-0 rounded-xl bg-well px-[18px] text-base text-ink outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
+        className={`h-11 w-full shrink-0 rounded-md bg-well px-[18px] text-base text-ink outline-none placeholder:text-muted focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
       />
       <p role="status" className={flat.length ? "sr-only" : "px-3 py-6 text-center text-[15px] text-muted [overflow-wrap:anywhere]"}>
         {flat.length ? `${flat.length} ${flat.length === 1 ? "airport" : "airports"}` : `No airport matches “${shown}”`}
@@ -173,7 +173,7 @@ function AirportSearch({ current, anchor, onClose, onPick }: { current: Airport;
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseMove={() => setActive(i)}
                       onClick={() => onPick(airport)}
-                      className={`flex min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 ${i === active ? "bg-selected shadow-[inset_0_0_0_1px_var(--color-selected-ring)]" : ""}`}
+                      className={`flex min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 ${i === active ? "bg-selected shadow-[inset_0_0_0_1px_var(--color-selected-ring)]" : ""}`}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex items-baseline gap-3 text-[15px] text-ink">

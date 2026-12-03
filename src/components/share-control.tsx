@@ -69,7 +69,7 @@ export function ShareControl({ getLink, replaying, getNote }: ShareControlProps)
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={press}
-        className="ml-auto flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[10px] text-ink-2 outline-none hover:bg-well focus-visible:shadow-[0_0_0_2px_var(--color-ink)]"
+        className="ml-auto flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full text-ink-2 outline-none hover:bg-well focus-visible:shadow-[0_0_0_2px_var(--color-ink)]"
       >
         {ICON}
       </button>
@@ -93,7 +93,7 @@ export function ShareControl({ getLink, replaying, getNote }: ShareControlProps)
               readOnly
               value={link}
               onFocus={(e) => e.currentTarget.select()}
-              className={`h-11 w-0 min-w-0 flex-1 rounded-xl bg-well px-3 text-base text-ink outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
+              className={`h-11 w-0 min-w-0 flex-1 rounded-md bg-well px-3 text-base text-ink outline-none focus-visible:shadow-[0_0_0_2px_var(--color-ink)] ${RING}`}
             />
             <button type="button" onClick={() => void copyLink(link)} className="min-h-[44px] shrink-0 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">
               Copy

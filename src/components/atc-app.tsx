@@ -2765,7 +2765,7 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
           ref={tagRef}
           aria-hidden
           style={{ visibility: "hidden" }}
-          className="pointer-events-none absolute left-0 top-0 flex flex-col rounded-md bg-surface px-2 py-1 shadow-[0_0_0_1px_var(--color-hairline)] will-change-transform"
+          className="pointer-events-none absolute left-0 top-0 flex flex-col rounded-sm bg-surface px-2 py-1 shadow-[0_0_0_1px_var(--color-hairline)] will-change-transform"
         >
           <span className="text-[11px] font-bold leading-tight text-ink" />
           <span className="text-[9.5px] leading-tight text-label" />
@@ -2773,12 +2773,12 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       </div>
 
       {!hasWebGL2 && (
-        <p className="absolute inset-x-6 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-2xl bg-surface p-6 text-center text-[15px] leading-relaxed text-ink-2 shadow-[0_0_0_1px_var(--color-hairline)]">
+        <p className="absolute inset-x-6 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-lg bg-surface p-6 text-center text-[15px] leading-relaxed text-ink-2 shadow-[0_0_0_1px_var(--color-hairline)]">
           The 3D airport needs WebGL 2, which this browser does not offer. Try a current version of Chrome, Edge, Firefox or Safari.
         </p>
       )}
       {status === "failed" && (
-        <p className="absolute inset-x-6 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-2xl bg-surface p-6 text-center text-[15px] leading-relaxed text-ink-2 shadow-[0_0_0_1px_var(--color-hairline)]">
+        <p className="absolute inset-x-6 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-lg bg-surface p-6 text-center text-[15px] leading-relaxed text-ink-2 shadow-[0_0_0_1px_var(--color-hairline)]">
           The 3D airport could not start. Reload the page to try again.
         </p>
       )}

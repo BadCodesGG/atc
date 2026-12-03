@@ -99,7 +99,7 @@ export function Movements({ movements, expanded, onExpand, onSelect, filtered = 
   if (rows.length === 0 && more === 0 && atGates === 0) {
     return (
       <section aria-label="Active movements" className="movements flex min-h-0 flex-col">
-        <p id="movements-list" className={`rounded-xl bg-surface px-3 py-2.5 text-[13px] text-ink-2 ${RING}`}>
+        <p id="movements-list" className={`rounded-md bg-surface px-3 py-2.5 text-[13px] text-ink-2 ${RING}`}>
           {readoutNote(readout) ?? (filtered ? "No aircraft match the filters." : "No aircraft moving or at the gates.")}
         </p>
       </section>
@@ -117,7 +117,7 @@ export function Movements({ movements, expanded, onExpand, onSelect, filtered = 
                 data-row={r.id}
                 aria-pressed={r.selected}
                 onClick={() => onSelect(r.id)}
-                className={`grid min-h-11 w-full grid-cols-[4px_minmax(0,1fr)] overflow-hidden rounded-lg text-left ${
+                className={`grid min-h-11 w-full grid-cols-[4px_minmax(0,1fr)] overflow-hidden rounded-md text-left ${
                   r.selected ? "bg-selected shadow-[0_0_0_1px_var(--color-selected-ring)]" : `bg-surface ${RING}`
                 }`}
               >
@@ -147,12 +147,12 @@ export function Movements({ movements, expanded, onExpand, onSelect, filtered = 
                 aria-expanded={expanded}
                 aria-controls="movements-rows"
                 onClick={() => onExpand(!expanded)}
-                className={`min-h-[44px] rounded-md bg-surface px-2.5 font-semibold text-ink-2 hover:text-ink ${RING}`}
+                className={`min-h-[44px] rounded-full bg-surface px-2.5 font-semibold text-ink-2 hover:text-ink ${RING}`}
               >
                 {foot.toggle}
               </button>
             )}
-            {foot.atGates && <span className={`rounded-md bg-surface px-2.5 py-1 ${RING}`}>{foot.atGates}</span>}
+            {foot.atGates && <span className={`rounded-full bg-surface px-2.5 py-1 ${RING}`}>{foot.atGates}</span>}
           </p>
         )}
       </div>
@@ -259,7 +259,7 @@ function PulseNow({ ops }: { ops: OpsView }) {
     ["Taxi in", ops.taxiIn ?? "—", "Median, landing to gate"],
   ];
   return (
-    <div data-pulse className={`flex flex-col gap-2.5 rounded-xl p-3 ${RING}`}>
+    <div data-pulse className={`flex flex-col gap-2.5 rounded-md p-3 ${RING}`}>
       <p className="flex justify-between text-[11px] text-muted">
         <span>Runways in use</span>
         <span>
@@ -270,7 +270,7 @@ function PulseNow({ ops }: { ops: OpsView }) {
         {ops.runways.length === 0 && <li className="text-[13px] text-muted">No runway seen in use yet.</li>}
         {ops.runways.map((r) => (
           <li key={r.runway} className="grid grid-cols-[4px_2.4rem_minmax(0,1fr)_auto] items-center gap-2 text-[13px] leading-5">
-            <span aria-hidden className={`h-4 rounded-sm ${/Arrivals/.test(r.role) ? "bg-arriving" : "bg-departing"}`} />
+            <span aria-hidden className={`h-4 rounded-xs ${/Arrivals/.test(r.role) ? "bg-arriving" : "bg-departing"}`} />
             <strong className="font-bold text-ink tabular-nums">{r.runway}</strong>
             <span className="truncate text-muted">{r.role}</span>
             <span className="text-right text-xs text-ink-2 tabular-nums">
@@ -296,7 +296,7 @@ function Board({ ops, filtered, readout }: { ops: OpsView; filtered: boolean; re
   const empty = readoutNote(readout) ?? (filtered ? "No flight on the board matches the filters." : null);
   if (empty && ops.board.length === 0) {
     return (
-      <p data-board className={`rounded-xl bg-surface px-3 py-2.5 text-[13px] text-ink-2 ${RING}`}>
+      <p data-board className={`rounded-md bg-surface px-3 py-2.5 text-[13px] text-ink-2 ${RING}`}>
         {empty}
       </p>
     );
@@ -304,7 +304,7 @@ function Board({ ops, filtered, readout }: { ops: OpsView; filtered: boolean; re
   return (
     <ol data-board aria-label="Observed board" className="flex flex-col gap-1.5">
       {ops.board.map((f) => (
-        <li key={f.id} className={`flex flex-col gap-0.5 rounded-lg bg-surface px-3 py-2 ${RING}`}>
+        <li key={f.id} className={`flex flex-col gap-0.5 rounded-md bg-surface px-3 py-2 ${RING}`}>
           <span className="text-sm font-semibold text-ink">{f.callsign}</span>
           {f.events.map((e, i) => (
             <span key={i} className="flex gap-2 text-xs">
@@ -324,7 +324,7 @@ export function Legend() {
     <ul data-legend aria-label="Color key" className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-ink-2">
       {(Object.keys(STATE_LABEL) as FlightState[]).map((state) => (
         <li key={state} className="flex items-center gap-1.5">
-          <span aria-hidden className={`h-[7px] w-[18px] rounded ${STATE_SWATCH[state]}`} />
+          <span aria-hidden className={`h-[7px] w-[18px] rounded-xs ${STATE_SWATCH[state]}`} />
           {STATE_LABEL[state]}
         </li>
       ))}
@@ -344,7 +344,7 @@ export function DataCredit() {
   // The text is 10 px, so each link's hit area is a pseudo-element grown past it, to 24 px or more each way (WCAG 2.5.8): it changes nothing that is drawn.
   const link = "relative hover:underline focus-visible:underline after:absolute after:-inset-x-1 after:-top-1 after:-bottom-2 after:content-['']";
   return (
-    <p className="w-fit whitespace-nowrap rounded bg-surface px-1.5 text-[10px] leading-3 text-label">
+    <p className="w-fit whitespace-nowrap rounded-xs bg-surface px-1.5 text-[10px] leading-3 text-label">
       <span className="hidden sm:inline">Flight data: </span>
       <a href="https://adsb.lol" target="_blank" rel="noreferrer" className={link}>
         adsb.lol
@@ -462,7 +462,7 @@ export function TimeBar({
   const live = replay?.live ?? true;
   // Nothing to scrub yet: the page has just opened, or shows a frozen moment.
   const idle = !replay || replay.span < 1;
-  const chip = `min-h-11 min-w-11 rounded-[10px] px-2.5 text-sm @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:min-w-[44px] @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-1`;
+  const chip = `min-h-11 min-w-11 rounded-full px-2.5 text-sm @max-[26rem]/page:px-2 ${NARROW_TYPE} @max-[23rem]/page:min-w-[44px] @max-[23rem]/page:px-[5px] @max-[19rem]/page:px-1`;
   return (
     <div data-time-bar className="flex flex-wrap items-center gap-1 @max-[23rem]/page:gap-[3px] @max-[19rem]/page:gap-[2px]">
       {/* On the map the dot is the map's region reads; in the diorama, the airport's feed. */}
@@ -534,7 +534,7 @@ const THEME_OPTIONS: { key: ThemeKey; label: string }[] = [
 /** A heading in the menu. */
 export const MENU_HEADING = "text-[13px] font-semibold text-muted";
 /** One of a few to choose from, in the menu. */
-export const menuOption = (on: boolean) => `flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-2 text-center text-[15px] font-semibold ${on ? "bg-accent text-on-accent" : "bg-well text-ink-2"}`;
+export const menuOption = (on: boolean) => `flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-full px-2 text-center text-[15px] font-semibold ${on ? "bg-accent text-on-accent" : "bg-well text-ink-2"}`;
 /** They stand as many to a row as fit. */
 const MENU_GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(4.5rem,100%),1fr))] gap-1.5";
 
