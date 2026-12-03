@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { pressInMenu } from "../../scripts/lib/sheet.mjs";
-import { poll } from "../support/app";
+import { poll, textNow } from "../support/app";
 import { clearDioramaFollow, journeyAndFollow, type JourneyShown, journeyShown, selectOnMap } from "../support/fiber";
 import { stubApi, stubFlightLookup } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -20,7 +20,7 @@ const SELECTED = "section[aria-label^='Selected flight']";
 
 /** Once the Selected flight card's title says `callsign` (the first card in the page, as the script reads it). */
 async function cardShows(page: Page, callsign: string, timeout: number): Promise<void> {
-  await poll(() => page.evaluate((s) => document.querySelector(`${s} h2`)?.textContent ?? null, SELECTED), (t) => t === callsign, { timeout, what: `the card to show ${callsign}` });
+  await poll(() => textNow(page.locator(`${SELECTED} h2`)), (t) => t === callsign, { timeout, what: `the card to show ${callsign}` });
 }
 
 /**

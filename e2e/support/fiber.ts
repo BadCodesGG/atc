@@ -773,3 +773,112 @@ export const drawnAircraft = (page: Page): Promise<DrawnAircraft[]> =>
       return { id: f.properties.id, kind: f.properties.kind, altitude: f.properties.altitude, muted: !!f.properties.muted, at: f.geometry.coordinates, x: box.left + p.x, y: box.top + p.y };
     });
   })()`);
+
+// ---- reads for the map-select, shared-tracker and tracker-motion ports ----
+
+/** Takes the aircraft `hex` out of the World map's own tracker (the fixture's sky), as a flight that leaves the feed. */
+export const dropFromMapSky = (page: Page, hex: string): Promise<void> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; g.ownTracker.tracks.delete(${JSON.stringify(hex)}); })()`);
+
+/** The journey, looked for in each hook's state as well as its refs. */
+const JOURNEY_HELD = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`, { state: true });
+/** The Diorama's traffic (its tracker, its view and its clock), found from the model's own element. */
+const DIORAMA_TRAFFIC = fiber(`c.tracker && typeof c.tracker.at === "function" && c.view && typeof c.clock === "function"`, { from: "[role='application']", state: true });
+
+/** Whether the journey has a fix for its flight yet. */
+export const journeyHasFix = (page: Page): Promise<boolean> => page.evaluate(`(() => { const j = ${JOURNEY_HELD}; return !!(j && j.fix() !== null); })()`);
+
+/** A pose as one view has the flight: [latitude, longitude, altitude ft, heading degrees]. */
+export type SharedPose = [number, number, number, number];
+
+/** Where each view has the flight `hex` inside one animation frame, and the moment each read. */
+export interface SharedFrame {
+  /** Which of the three could not be found, when one could not. */
+  missing?: string[];
+  /** Whether the World map's shared tracker is the journey's. */
+  sameTracker: boolean;
+  dioramaAt: number;
+  mapAt: number;
+  journeyAt: number;
+  diorama: SharedPose | null;
+  map: SharedPose | null;
+  journey: SharedPose | null;
+  /** The shared tracker's samples of the flight. */
+  samples: number;
+  /** The feeds that have listed the flight in the shared tracker, sorted. */
+  feeds: string[];
+}
+
+/** Inside one animation frame: where the Diorama, the World map and the Journey have the flight `hex`, and the moment each read. */
+export const sharedFrame = (page: Page, hex: string): Promise<SharedFrame> =>
+  page.evaluate(`new Promise((resolve) => requestAnimationFrame(() => {
+  const g = ${GLOBE};
+  const j = ${JOURNEY_HELD};
+  const traffic = ${DIORAMA_TRAFFIC};
+  if (!g || !j || !traffic) return resolve({ missing: [!g && "map", !j && "journey", !traffic && "traffic"].filter(Boolean) });
+  const hex = ${JSON.stringify(hex)};
+  const dioramaAt = traffic.clock();
+  const d = traffic.tracker.at(dioramaAt).find((a) => a.id === hex);
+  const tracker = g.sharedSky && g.sharedSky.tracker;
+  const mapAt = g.trafficTime();
+  const m = tracker ? tracker.one(hex, mapAt, { frame: { latitude: 39, longitude: -96 } }) : null;
+  const f = j.fix();
+  resolve({
+    sameTracker: !!tracker && g.sharedSky === j.sky,
+    dioramaAt, mapAt, journeyAt: j.sky.time(),
+    diorama: d ? [d.latitude, d.longitude, d.altitudeFt, d.headingDeg] : null,
+    map: m ? [m.latitude, m.longitude, m.altitudeFt, m.headingDeg] : null,
+    journey: f ? [f.latitude, f.longitude, f.altitudeFt, f.headingDeg] : null,
+    samples: tracker?.tracks.get(hex)?.samples.length ?? 0,
+    feeds: [...(tracker?.tracks.get(hex)?.listed.keys() ?? [])].sort(),
+  });
+}))`);
+
+/** One frame the airport's tracker was asked for: its moment, and each aircraft as [id, x, y, ground speed kt, on ground, heading known, heading degrees]. */
+export interface MotionFrame {
+  time: number;
+  aircraft: [string, number, number, number | null, boolean, boolean, number][];
+}
+
+/** Finds the airport's tracker in the Viewer's state and records every frame it is asked for, plus a 60 Hz read on the page's own clock. */
+const HOOK_MOTION = `(async () => {
+  const el = document.querySelector("[role='application']");
+  const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+  if (!key) return false;
+  const isTraffic = (c) => c && typeof c === "object" && c.tracker && typeof c.tracker.at === "function" && typeof c.tracker.add === "function" && c.view && typeof c.clock === "function";
+  for (let f = el[key]; f; f = f.return) {
+    for (let h = f.memoizedState; h; h = h.next) {
+      const c = isTraffic(h.memoizedState) ? h.memoizedState : isTraffic(h.memoizedState?.current) ? h.memoizedState.current : null;
+      if (!c) continue;
+      if (window.__motion) return true;
+      const tracker = c.tracker;
+      const at = tracker.at.bind(tracker);
+      const frames = [];
+      window.__motion = frames;
+      tracker.at = (time) => {
+        const out = at(time);
+        if (frames.length === 0 || frames.at(-1).time !== time) frames.push({ time, aircraft: out.map((a) => [a.id, a.x, a.y, a.groundSpeedKt, a.onGround, a.headingKnown, a.headingDeg]) });
+        return out;
+      };
+      let world = null;
+      for (let g = el[key]; g && !world; g = g.return) if (g.memoizedProps && g.memoizedProps.world && typeof g.memoizedProps.world.sky === "function") world = g.memoizedProps.world;
+      const sky = world ? await world.sky() : null;
+      const fresh = sky && typeof sky.clock === "function" ? () => sky.clock() : c.clock;
+      window.setInterval(() => tracker.at(fresh()), 1000 / 60);
+      return true;
+    }
+  }
+  return false;
+})()`;
+
+/** Hooks the airport's tracker so every frame it is asked for is recorded (motionFrames); false until the tracker is found. */
+export const hookTrackerMotion = (page: Page): Promise<boolean> => page.evaluate(HOOK_MOTION);
+
+/** Whether a recorded frame has drawn any aircraft yet. */
+export const motionDrawn = (page: Page): Promise<boolean> => page.evaluate(`(window.__motion || []).some((f) => f.aircraft.length > 0)`);
+
+/** Forgets the frames recorded so far, so the record starts now. */
+export const clearMotionFrames = (page: Page): Promise<void> => page.evaluate(`void (window.__motion.length = 0)`);
+
+/** The frames hookTrackerMotion has recorded. */
+export const motionFrames = (page: Page): Promise<MotionFrame[]> => page.evaluate(`window.__motion`);

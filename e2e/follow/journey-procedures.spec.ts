@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { type AppPage, poll } from "../support/app";
+import { type AppPage, poll, textNow } from "../support/app";
 import { journeyApproachEnd, type JourneySample, journeySample, mapHasRoute, selectOnMap, setMapRoute } from "../support/fiber";
 import { stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -76,7 +76,7 @@ async function fly(app: AppPage, page: Page, query: string, done: (s: JourneySam
     await app.open(query);
     const card = page.locator("section[aria-label^='Selected flight']");
     // Never on another flight's card: Follow there starts no journey, and the run would wait for a map that is not coming.
-    const shown = () => page.evaluate(() => document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent ?? null);
+    const shown = () => textNow(card.locator("h2"));
     await poll(shown, (t) => t === "DAL1947", { timeout: cardMs }).catch(() => {});
     const first = await shown();
     if (first !== "DAL1947") return { samples, stuck: `the card never showed DAL1947 in ${cardMs / 1000} s (it shows ${first ?? "no flight"})` };
@@ -245,7 +245,7 @@ async function pickOnMap(app: AppPage, page: Page, flight: { hex: string; callsi
 async function followAndRead(app: AppPage, page: Page, { learned, to, staging }: { learned: string | null; to: string; staging: string }): Promise<{ panel: string; landing: string }> {
   await app.follow();
   await page.locator("[data-journey]").first().waitFor({ timeout: 60_000 }).catch(() => {});
-  if (learned) await poll(() => page.evaluate(() => document.querySelector("[data-journey]")?.textContent ?? ""), (t) => t.startsWith(learned), { timeout: 30_000 }).catch(() => {});
+  if (learned) await poll(async () => (await textNow(page.locator("[data-journey]"))) ?? "", (t) => t.startsWith(learned), { timeout: 30_000 }).catch(() => {});
   await expect(panelTo(page), staging).toHaveText(to, { timeout: 10_000 });
   // The flight may be on the Journey card on the map or on the flight card in a Diorama, which has no Landing line.
   // With a Landing line the distance to go is on it, not in the panel; with none, the panel says it.

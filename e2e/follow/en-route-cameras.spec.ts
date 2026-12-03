@@ -79,7 +79,7 @@ test.describe("the En-route view's cameras @gpu", () => {
     }
 
     // With the keys, focus on the page, not a field.
-    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    await app.blurFocus();
     for (const camera of [...CAMERAS.slice(1), "map" as const]) {
       await page.keyboard.press(KEY[camera]);
       await expectFramed(page, camera, `key ${KEY[camera]}`);
@@ -101,7 +101,7 @@ test.describe("the En-route view's cameras @gpu", () => {
     await sleep(300);
     const after = await read(page);
     expect.soft({ typed: typed.camera, after: after.camera, pressed: after.pressed }, "a 3 typed in the search box leaves the camera in Side").toEqual({ typed: "side", after: "side", pressed: "Side" });
-    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    await app.blurFocus();
 
     // The camera holds across feed reads.
     const readsFrom = reads;

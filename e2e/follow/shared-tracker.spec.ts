@@ -1,5 +1,6 @@
-import { fiber, GLOBE } from "../../scripts/lib/page.mjs";
+import { toGeo } from "../../src/lib/geo";
 import { poll } from "../support/app";
+import { journeyHasFix, type SharedFrame, sharedFrame } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
@@ -13,51 +14,12 @@ import { expect, test } from "../support/test";
 const ATL = { latitude: 33.6367, longitude: -84.4281 };
 const HEX = "a4c2e7";
 const CALLSIGN = "DAL1947";
-const R = 6371008.8;
-const RAD = Math.PI / 180;
-
-/** The same azimuthal equidistant metres as src/lib/geo.ts's toGeo. */
-function toGeo(origin: { latitude: number; longitude: number }, x: number, y: number): [number, number] {
-  const rho = Math.hypot(x, y);
-  if (rho < 1e-9) return [origin.latitude, origin.longitude];
-  const c = rho / R;
-  const p0 = origin.latitude * RAD;
-  const lat = Math.asin(Math.cos(c) * Math.sin(p0) + (y * Math.sin(c) * Math.cos(p0)) / rho);
-  const lon = origin.longitude * RAD + Math.atan2(x * Math.sin(c), rho * Math.cos(p0) * Math.cos(c) - y * Math.sin(p0) * Math.sin(c));
-  return [lat / RAD, lon / RAD];
-}
-
-const JOURNEY = fiber(`typeof c.stage === "string" && typeof c.hex === "string" && c.origin`, { state: true });
-const TRAFFIC = fiber(`c.tracker && typeof c.tracker.at === "function" && c.view && typeof c.clock === "function"`, { from: "[role='application']", state: true });
-
-/** Inside one animation frame: where each view has the flight, and the moment each read. */
-const ONE_FRAME = `new Promise((resolve) => requestAnimationFrame(() => {
-  const g = ${GLOBE};
-  const j = ${JOURNEY};
-  const traffic = ${TRAFFIC};
-  if (!g || !j || !traffic) return resolve({ missing: [!g && "map", !j && "journey", !traffic && "traffic"].filter(Boolean) });
-  const dioramaAt = traffic.clock();
-  const d = traffic.tracker.at(dioramaAt).find((a) => a.id === "${HEX}");
-  const tracker = g.sharedSky && g.sharedSky.tracker;
-  const mapAt = g.trafficTime();
-  const m = tracker ? tracker.one("${HEX}", mapAt, { frame: { latitude: 39, longitude: -96 } }) : null;
-  const f = j.fix();
-  resolve({
-    sameTracker: !!tracker && g.sharedSky === j.sky,
-    dioramaAt, mapAt, journeyAt: j.sky.time(),
-    diorama: d ? [d.latitude, d.longitude, d.altitudeFt, d.headingDeg] : null,
-    map: m ? [m.latitude, m.longitude, m.altitudeFt, m.headingDeg] : null,
-    journey: f ? [f.latitude, f.longitude, f.altitudeFt, f.headingDeg] : null,
-    samples: tracker?.tracks.get("${HEX}")?.samples.length ?? 0,
-    feeds: [...(tracker?.tracks.get("${HEX}")?.listed.keys() ?? [])].sort(),
-  });
-}))`;
-
-type Pose = [number, number, number, number];
-type OneFrame = { sameTracker: boolean; dioramaAt: number; mapAt: number; journeyAt: number; diorama: Pose | null; map: Pose | null; journey: Pose | null; samples: number; feeds: string[] };
 
 /** Metres between two [latitude, longitude]. */
-const apart = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 111_195, (a[1] - b[1]) * 111_195 * Math.cos(a[0] * RAD));
+const apart = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 111_195, (a[1] - b[1]) * 111_195 * Math.cos((a[0] * Math.PI) / 180));
+
+/** The frames are read this far apart, ms: a sampling window of 20 frames over about three seconds, not a wait for a state. */
+const FRAME_GAP_MS = 150;
 
 test.describe("one shared tracker for the Diorama, the World map and the Journey", () => {
   // /api/status is answered 404 (no status for the flight), which Chrome logs as a failed resource: the smoke counted page errors only.
@@ -108,13 +70,18 @@ test.describe("one shared tracker for the Diorama, the World map and the Journey
     const card = page.locator("section[aria-label^='Selected flight']").filter({ visible: true });
     await expect(card.locator("h2"), "the live page draws the stubbed flight over Atlanta and selects it").toHaveText(CALLSIGN, { timeout: 90_000 });
     await card.getByRole("button", { name: "Follow this flight" }).click();
-    await poll(() => page.evaluate(`(() => { const j = ${JOURNEY}; return !!(j && j.fix() !== null); })()`) as Promise<boolean>, (ok) => ok, { timeout: 30_000, what: "the journey's first fix" });
-    // A few seconds of the journey's own reads and the map's region reads.
-    await page.waitForTimeout(12_000);
-    const frames: OneFrame[] = [];
+    await poll(() => journeyHasFix(page), (ok) => ok, { timeout: 30_000, what: "the journey's first fix" });
+    // Once the journey's own reads have reached the shared tracker beside the airport feed's: the flight in all three
+    // views, listed by both feeds, merged from more than three samples.
+    await poll(() => sharedFrame(page, HEX), (f) => !!(f.diorama && f.map && f.journey) && ["airport:atl", `hex:${HEX}`].every((k) => f.feeds.includes(k)) && f.samples > 3, {
+      timeout: 60_000,
+      every: 500,
+      what: "the flight in all three views, listed by the airport feed and the journey's",
+    });
+    const frames: SharedFrame[] = [];
     for (let i = 0; i < 20; i++) {
-      frames.push((await page.evaluate(ONE_FRAME)) as OneFrame);
-      await page.waitForTimeout(150);
+      frames.push(await sharedFrame(page, HEX));
+      await page.waitForTimeout(FRAME_GAP_MS);
     }
     const drawn = frames.filter((f) => f.diorama && f.map && f.journey);
     expect(drawn.length, `frames with the flight in all three views: ${JSON.stringify(frames[0])}`).toBeGreaterThan(10);

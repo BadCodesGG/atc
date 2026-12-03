@@ -1,4 +1,5 @@
 import { poll } from "../support/app";
+import { clearMotionFrames, hookTrackerMotion, motionDrawn, type MotionFrame, motionFrames } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
@@ -19,45 +20,13 @@ const SNAP_M = 1500;
 const STEP_FLOOR_M = 5;
 /** Frames further apart on the picture's clock than this are not one motion (the recording's warp). */
 const MAX_FRAME_GAP = 1;
+/** How long the frames are recorded, ms: a sampling window, not a wait for a state. */
 const WATCH_MS = 25_000;
 /** A move held exactly square to its way can read a fraction of a millimetre back once in the airport's metres. */
 const SLACK_M = 1e-3;
 
-/** Finds the airport's tracker in the Viewer's state and records every frame it is asked for, plus a 60 Hz read on the page's own clock. */
-const HOOK = `(async () => {
-  const el = document.querySelector("[role='application']");
-  const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
-  if (!key) return false;
-  const isTraffic = (c) => c && typeof c === "object" && c.tracker && typeof c.tracker.at === "function" && typeof c.tracker.add === "function" && c.view && typeof c.clock === "function";
-  for (let f = el[key]; f; f = f.return) {
-    for (let h = f.memoizedState; h; h = h.next) {
-      const c = isTraffic(h.memoizedState) ? h.memoizedState : isTraffic(h.memoizedState?.current) ? h.memoizedState.current : null;
-      if (!c) continue;
-      if (window.__motion) return true;
-      const tracker = c.tracker;
-      const at = tracker.at.bind(tracker);
-      const frames = [];
-      window.__motion = frames;
-      tracker.at = (time) => {
-        const out = at(time);
-        if (frames.length === 0 || frames.at(-1).time !== time) frames.push({ time, aircraft: out.map((a) => [a.id, a.x, a.y, a.groundSpeedKt, a.onGround, a.headingKnown, a.headingDeg]) });
-        return out;
-      };
-      let world = null;
-      for (let g = el[key]; g && !world; g = g.return) if (g.memoizedProps && g.memoizedProps.world && typeof g.memoizedProps.world.sky === "function") world = g.memoizedProps.world;
-      const sky = world ? await world.sky() : null;
-      const fresh = sky && typeof sky.clock === "function" ? () => sky.clock() : c.clock;
-      window.setInterval(() => tracker.at(fresh()), 1000 / 60);
-      return true;
-    }
-  }
-  return false;
-})()`;
-
-type Frame = { time: number; aircraft: [string, number, number, number | null, boolean, boolean, number][] };
-
 /** The same rules as the Tracker's replay test (src/lib/tracker.test.ts), over the frames the page drew. */
-function violations(frames: Frame[]): { out: string[]; moves: number } {
+function violations(frames: MotionFrame[]): { out: string[]; moves: number } {
   const out: string[] = [];
   const last = new Map<string, [number, number]>();
   let moves = 0;
@@ -98,11 +67,11 @@ test.describe("the Tracker's motion in the running page", () => {
     test.setTimeout(5 * 60_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     await app.open("fixture=journey&airport=atl");
-    await poll(() => page.evaluate(HOOK) as Promise<boolean>, (hooked) => hooked, { timeout: 60_000, what: "the airport's tracker to be found and hooked" });
-    await poll(() => page.evaluate(`(window.__motion || []).some((f) => f.aircraft.length > 0)`) as Promise<boolean>, (drawn) => drawn, { timeout: 60_000, what: "the first reads drawn" });
-    await page.evaluate("window.__motion.length = 0");
+    await poll(() => hookTrackerMotion(page), (hooked) => hooked, { timeout: 60_000, what: "the airport's tracker to be found and hooked" });
+    await poll(() => motionDrawn(page), (drawn) => drawn, { timeout: 60_000, what: "the first reads drawn" });
+    await clearMotionFrames(page);
     await page.waitForTimeout(WATCH_MS);
-    const frames = (await page.evaluate("window.__motion")) as Frame[];
+    const frames = await motionFrames(page);
     const span = frames.length > 1 ? frames.at(-1)!.time - frames[0].time : 0;
     const { out, moves } = violations(frames);
     expect.soft(frames.length, `frames drawn over ${span.toFixed(1)} s of feed time (${moves} aircraft moves)`).toBeGreaterThan(200);

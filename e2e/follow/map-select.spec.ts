@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { GLOBE } from "../../scripts/lib/page.mjs";
 import { type AppPage, poll } from "../support/app";
+import { drawnAircraft, dropFromMapSky } from "../support/fiber";
 import { stubApi } from "../support/stubs";
 import { expect, test } from "../support/test";
 
@@ -37,10 +37,36 @@ const CHROME = {
 type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** Where the aircraft is drawn, in the map's pixels, or null before the map has drawn it. */
-const where = (page: Page) =>
-  page.evaluate(`(() => { const g = ${GLOBE}; const f = g && g.drawn.find((x) => x.properties.id === "${HEX}"); if (!f) return null; const p = g.map.project(f.geometry.coordinates); return { x: p.x, y: p.y }; })()`) as Promise<{ x: number; y: number } | null>;
+/** Where the aircraft is drawn, in the page's pixels (where a click lands), or null before the map has drawn it. */
+const where = async (page: Page): Promise<{ x: number; y: number } | null> => {
+  const a = (await drawnAircraft(page)).find((x) => x.id === HEX);
+  return a ? { x: a.x, y: a.y } : null;
+};
 const aircraftAt = (page: Page) => poll(() => where(page), (at) => at !== null, { timeout: 60_000, every: 500, what: `${CALLSIGN} drawn on the map` }) as Promise<{ x: number; y: number }>;
+
+/** Within this, pixels, between two reads half a second apart, the aircraft and the Sheet are still. */
+const STILL_PX = 1;
+
+/**
+ * Where the aircraft is drawn and where the Sheet stands, once both hold still between two reads: the map has eased
+ * to keep the selected flight clear of the card, and the Sheet has settled at its height.
+ */
+async function settled(page: Page): Promise<{ at: { x: number; y: number }; box: Box }> {
+  const sheet = page.locator("[data-sheet]");
+  let last: { at: { x: number; y: number }; box: Box } | null = null;
+  const still = await poll(
+    async () => {
+      const [at, box] = [await where(page), await sheet.boundingBox()];
+      const now = at && box ? { at, box } : null;
+      const held = !!now && !!last && Math.hypot(now.at.x - last.at.x, now.at.y - last.at.y) < STILL_PX && Math.abs(now.box.x - last.box.x) < STILL_PX && Math.abs(now.box.y - last.box.y) < STILL_PX && Math.abs(now.box.height - last.box.height) < STILL_PX;
+      last = now;
+      return held ? now : null;
+    },
+    (v) => v !== null,
+    { timeout: 15_000, every: 500, what: `${CALLSIGN} and the Sheet still after the map's ease` },
+  );
+  return still!;
+}
 
 /** The photo route and its picture stubbed, then the page opened on the map. */
 async function opened(app: AppPage, query: string): Promise<void> {
@@ -65,9 +91,7 @@ test.describe("selecting a flight on the World map", () => {
     await expect(card.locator("figcaption"), "credited").toContainText("Test Photographer");
 
     // Clear of the card: where it ends up after the map has eased.
-    await page.waitForTimeout(2_500);
-    const box = await page.locator("[data-sheet]").boundingBox();
-    const now = await where(page);
+    const { at: now, box } = await settled(page);
     expect(box && now && !(now.x > box.x - 20 && now.x < box.x + box.width + 20 && now.y > box.y - 20 && now.y < box.y + box.height + 20), `the aircraft stands clear of the card: ${JSON.stringify({ now, box })}`).toBe(true);
 
     await page.keyboard.press("Escape");
@@ -84,7 +108,7 @@ test.describe("selecting a flight on the World map", () => {
     await expect(card).toHaveCount(1, { timeout: 15_000 });
     // Its text as toHaveText reads it (textContent): innerText would put line breaks between the terms that toHaveText does not see.
     const speed = (await card.locator("dl").textContent()) ?? "";
-    await page.evaluate(`(() => { const g = ${GLOBE}; g.ownTracker.tracks.delete("${HEX}"); })()`);
+    await dropFromMapSky(page, HEX);
     await expect(card.locator("[data-note]"), "a flight that leaves the feed is said to be lost, with when it was last seen").toHaveText(/^Not in the feed now\. Last seen \d\d:\d\d\.$/, { timeout: 10_000 });
     expect(speed, "the figures had a speed").toContain("kt");
     await expect(card.locator("dl"), "the lost card keeps its last figures").toHaveText(speed);
@@ -126,8 +150,7 @@ test.describe("selecting a flight on the World map", () => {
         const card = app.selectedCard;
         await expect(card.locator("h2"), "a link with ?flight= reopens with that flight selected").toHaveText(CALLSIGN, { timeout: 60_000 });
         await expect.poll(() => page.url().includes("flight="), { message: "the flight is taken out of the address once it is selected", timeout: 10_000 }).toBe(false);
-        await page.waitForTimeout(2_500);
-        const cb = await page.locator("[data-sheet]").boundingBox();
+        const { at, box: cb } = await settled(page);
         expect(cb, "the Sheet is on screen").not.toBeNull();
         const clashes: string[] = [];
         for (const [name, sel] of Object.entries(CHROME)) {
@@ -137,7 +160,6 @@ test.describe("selecting a flight on the World map", () => {
           if (b && overlaps(cb!, b)) clashes.push(name);
         }
         expect(clashes, "the card clears the map's chrome").toEqual([]);
-        const at = await where(page);
         expect(at && at.x > 0 && at.x < width && at.y > 0 && at.y < height && !(at.x > cb!.x && at.x < cb!.x + cb!.width && at.y > cb!.y && at.y < cb!.y + cb!.height), `the aircraft is in view and not under the card: ${JSON.stringify({ at, cb })}`).toBe(true);
       });
     }

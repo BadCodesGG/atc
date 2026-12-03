@@ -45,9 +45,6 @@ const PITCH_TOL = 3;
 /** The 3D camera each camera is entered from by its button en route: transitions en-route-cameras.spec.ts does not take. */
 const FROM: Record<Camera, Exclude<Camera, "map">> = { map: "cockpit", chase: "top", cockpit: "top", side: "chase", top: "cockpit" };
 
-/** Takes the focus off any field, so a digit is the page's shortcut. */
-const blur = (page: Page) => page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-
 /** The camera's button on `group`. */
 const button = (group: Locator, camera: Camera) => group.getByRole("button", { name: LABEL[camera], exact: true });
 
@@ -98,10 +95,10 @@ async function expectHeld(page: Page, group: Locator, camera: Camera, how: strin
 }
 
 /** Picks `camera` by its key (the focus off any field) or by its button. */
-async function pick(page: Page, group: Locator, camera: Camera, entry: "key" | "button"): Promise<void> {
+async function pick(app: AppPage, group: Locator, camera: Camera, entry: "key" | "button"): Promise<void> {
   if (entry === "key") {
-    await blur(page);
-    await page.keyboard.press(KEY[camera]);
+    await app.blurFocus();
+    await app.page.keyboard.press(KEY[camera]);
   } else {
     await button(group, camera).click();
   }
@@ -162,17 +159,17 @@ test.describe("the camera matrix, origin and takeover: picked in Atlanta's Diora
 
       // By key: Map is entered from Chase, every other camera from Map.
       if (camera === "map") {
-        await pick(page, group, "chase", "key");
+        await pick(app, group, "chase", "key");
         await expectHeld(page, group, "chase", `key ${KEY.chase}, before Map`);
       }
-      await pick(page, group, camera, "key");
+      await pick(app, group, camera, "key");
       await expectHeld(page, group, camera, `key ${KEY[camera]}`);
 
       // By button: from another camera's button, so the press is one that changes the pick.
       const other: Camera = camera === "map" ? "chase" : "map";
-      await pick(page, group, other, "button");
+      await pick(app, group, other, "button");
       await expectHeld(page, group, other, `button ${LABEL[other]}, before ${LABEL[camera]}`);
-      await pick(page, group, camera, "button");
+      await pick(app, group, camera, "button");
       await expectHeld(page, group, camera, `button ${LABEL[camera]}`);
 
       // Takeover: once out of the Diorama the map has the flight, in the camera picked there.
@@ -198,17 +195,17 @@ test.describe("the camera matrix, en route: by key straight from Map and by butt
 
       // By key: a 3D camera straight from Map; Map from Chase.
       if (camera === "map") {
-        await pick(page, group, "chase", "key");
+        await pick(app, group, "chase", "key");
         await app.waitForMapState((s) => s.camera === "chase" && s.terrain, { timeout: 60_000, what: "Chase on before key 1" });
       }
-      await pick(page, group, camera, "key");
+      await pick(app, group, camera, "key");
       await expectFramed(page, camera, `key ${KEY[camera]} from ${camera === "map" ? "Chase" : "Map"}`);
       expect.soft((await app.map())?.stage, `en route (key ${KEY[camera]}): the journey stays on the map`).toBe("map");
 
       // By button, from another 3D camera.
-      await pick(page, group, from, "button");
+      await pick(app, group, from, "button");
       await app.waitForMapState((s) => s.camera === from && s.terrain, { timeout: 60_000, what: `${LABEL[from]} on before ${LABEL[camera]}'s button` });
-      await pick(page, group, camera, "button");
+      await pick(app, group, camera, "button");
       await expectFramed(page, camera, `button from ${LABEL[from]}`);
       const s = await app.map();
       expect.soft({ stage: s?.stage, pressed: s?.pressed }, `en route (button from ${LABEL[from]}): the journey stays on the map, ${LABEL[camera]} pressed`).toEqual({ stage: "map", pressed: LABEL[camera] });
@@ -243,18 +240,18 @@ test.describe("the camera matrix, arrival: picked inside Charlotte's Handover ba
 
       // By key (Map from Chase).
       if (camera === "map") {
-        await pick(page, group, "chase", "key");
+        await pick(app, group, "chase", "key");
         await rideUntil(page, (s) => isOn(s, "chase"), 90_000, "Chase on before key 1");
       }
-      await pick(page, group, camera, "key");
+      await pick(app, group, camera, "key");
       await expectOnFixture(page, group, camera, `arrival, key ${KEY[camera]}`);
       expect.soft(outsideInner(await read()), "arrival (key): still outside the band's inner edge as the key's camera is judged").toBe(true);
 
       // By button, from another camera's.
       const other: Camera = camera === "map" ? "chase" : "map";
-      await pick(page, group, other, "button");
+      await pick(app, group, other, "button");
       await rideUntil(page, (s) => isOn(s, other), 90_000, `${LABEL[other]} on before ${LABEL[camera]}'s button`);
-      await pick(page, group, camera, "button");
+      await pick(app, group, camera, "button");
       await expectOnFixture(page, group, camera, `arrival, button ${LABEL[camera]}`);
       expect.soft(outsideInner(await read()), "arrival (button): still outside the band's inner edge as the button's camera is judged").toBe(true);
 

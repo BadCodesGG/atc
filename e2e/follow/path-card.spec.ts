@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { sheetTo } from "../../scripts/lib/sheet.mjs";
-import { type AppPage, poll } from "../support/app";
+import { type AppPage, poll, textNow } from "../support/app";
 import { flownLineWidth, mapPose, pathCameraSettled, pathSample, wayAloftOnScreen } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -66,7 +66,7 @@ async function cruising(app: AppPage, query: string): Promise<string | null> {
   if (!started) return "Follow was pressed three times and no journey started";
   // Read by its text, not as drawn: on a phone the Sheet may stand tucked, the card's body out of sight.
   const there = await poll(
-    () => page.evaluate(([followed, landing]) => /Cruising/.test(document.querySelector(followed)?.textContent ?? "") && !!document.querySelector(landing), [FOLLOWED, LANDING] as const),
+    async () => /Cruising/.test((await textNow(page.locator(FOLLOWED))) ?? "") && (await page.locator(LANDING).count()) > 0,
     (ok) => ok,
     { timeout: 900_000, every: 200, what: "cruising with a Landing line" },
   ).then(

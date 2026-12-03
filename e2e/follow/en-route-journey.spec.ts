@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { freeStripOf } from "../../scripts/lib/sheet.mjs";
 import { judgeFrames, TILT_STEP_DEG } from "../../scripts/lib/tilt-step.mjs";
-import { type AppPage, poll } from "../support/app";
+import { type AppPage, poll, textNow } from "../support/app";
 import {
   aircraftDrawnAt,
   aircraftDrawnAtFrames,
@@ -64,11 +64,11 @@ const reached = (page: Page, ok: (s: EnRouteRaw) => boolean, timeout: number, wh
     () => false,
   );
 
-/** The notice the En-route view shows on the card, its text when `pattern` matches it. */
-const noticeSays = (page: Page, pattern: RegExp): Promise<boolean> => page.evaluate((source) => {
-  const n = document.querySelector("[data-en-route-notice]");
-  return !!n && new RegExp(source).test(n.textContent ?? "");
-}, pattern.source);
+/** Whether the En-route view shows a notice on the card now, its text matching `pattern`. */
+const noticeSays = async (page: Page, pattern: RegExp): Promise<boolean> => {
+  const text = await textNow(page.locator("[data-en-route-notice]"));
+  return text !== null && pattern.test(text);
+};
 
 /** A 3D camera tucks a phone's Sheet to its title row: its Cameras button raises it to the switch again, so `camera` can be pressed. */
 async function raiseSwitch(page: Page, group: Locator, camera: string): Promise<void> {
@@ -418,10 +418,7 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     ).toMatchObject({ on: true, back: true, flat: true, afterLongEnough: true });
     // The notice goes after a while: the strip under the top bar takes it away (or shows the next notice in its place).
     const gone = await poll(
-      () => page.evaluate(() => {
-        const n = document.querySelector("[data-en-route-notice]");
-        return !n || !(n.textContent ?? "").trim();
-      }),
+      async () => !((await textNow(page.locator("[data-en-route-notice]"))) ?? "").trim(),
       (v) => v,
       { timeout: 15_000, every: 200, what: "the notice gone" },
     ).then(
@@ -553,7 +550,7 @@ test.describe("the En-route view joining the Journey @gpu", () => {
 
     // Charlotte's Diorama opens in its Approach camera when it has one for the flight, else Orbit.
     const mode = await poll(() => dioramaRigModeNow(page), (m) => !!m, { timeout: 10_000, what: "the Diorama rig's camera" }).catch(() => null);
-    const offeredModes = await page.evaluate(() => [...document.querySelectorAll("[role='group'][aria-label='Camera'] button, [aria-label='Camera'] button")].map((b) => (b.textContent ?? "").trim()));
+    const offeredModes = (await page.locator("[role='group'][aria-label='Camera'] button, [aria-label='Camera'] button").allTextContents()).map((t) => t.trim());
     expect.soft({ approachOrOrbit: mode === "approach" || mode === "orbit", mode, offeredModes }, "en-route journey: Charlotte's Diorama takes the flight in its Approach camera (Orbit when it has none for the flight)").toMatchObject({ approachOrOrbit: true });
     const flat = await enRouteRaw(page);
     expect.soft(flat ? { camera: flat.camera, terrain: flat.terrain, layer: flat.layer } : flat, "en-route journey: the map under the destination's Diorama is flat again, the En-route camera back to Map").toEqual({ camera: "map", terrain: null, layer: null });
