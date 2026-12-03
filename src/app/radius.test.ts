@@ -32,7 +32,7 @@ const SIDE = "(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee)";
 const ROUNDED = new RegExp(`^-?rounded(?:-${SIDE})?(?:-(.+))?$`);
 
 /** What is wrong with one class name, or null: it is not a radius class, or it names a step of the scale. */
-export function badClass(token: string, steps: Set<string>): string | null {
+function badClass(token: string, steps: Set<string>): string | null {
   // Variants (`xl:`, `max-[340px]:`) come before the last colon outside brackets; `!` marks important.
   let depth = 0;
   let cut = 0;
@@ -54,9 +54,9 @@ export function badClass(token: string, steps: Set<string>): string | null {
  * Raw radii in one TS or TSX file: a radius class off the scale in any string (template parts included; comments are
  * not read), a style's borderRadius, a canvas roundRect with a literal radius.
  */
-export function rawRadiiInScript(file: string, steps: Set<string>): string[] {
+function rawRadiiInScript(file: string, steps: Set<string>, text = readFileSync(file, "utf8")): string[] {
   const found: string[] = [];
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   const where = (l: number) => `${path.relative(SRC, file)}:${l}`;
   const literal = (node: ts.Node): boolean => ts.isNumericLiteral(node) || (ts.isParenthesizedExpression(node) && literal(node.expression)) || (ts.isPrefixUnaryExpression(node) && literal(node.operand));
@@ -81,7 +81,7 @@ export function rawRadiiInScript(file: string, steps: Set<string>): string[] {
 }
 
 /** Raw radii in a stylesheet: any border radius that is not made of var(--radius-*) and zeros. */
-export function rawRadiiInCss(file: string, css = readFileSync(file, "utf8")): string[] {
+function rawRadiiInCss(file: string, css = readFileSync(file, "utf8")): string[] {
   const found: string[] = [];
   const body = stripCssComments(css);
   for (const m of body.matchAll(/(border(?:-[a-z]+)*-radius)\s*:\s*([^;}]+)/g)) {
@@ -114,5 +114,14 @@ describe("the radius scale", () => {
     expect(badClass("flex", steps)).toBeNull();
     expect(rawRadiiInCss(CSS_FILE, ".a { border-radius: 24px 24px 0 0; }")).toHaveLength(1);
     expect(rawRadiiInCss(CSS_FILE, ".a { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }")).toHaveLength(0);
+    const tsx = (text: string) => rawRadiiInScript("fixture.tsx", steps, text);
+    expect(tsx('const a = <div className="rounded-md" />;')).toHaveLength(0);
+    expect(tsx('const a = <div className={`flex ${on ? "rounded-xl" : ""}`} />;')).toHaveLength(1);
+    expect(tsx("const a = <div style={{ borderRadius: 6 }} />;")).toHaveLength(1);
+    expect(tsx('const a = <div style={{ borderRadius: "var(--radius-md)" }} />;')).toHaveLength(0);
+    expect(tsx("ctx.roundRect(0, 0, 10, 10, 4);")).toHaveLength(1);
+    expect(tsx("ctx.roundRect(0, 0, 10, 10, corner);")).toHaveLength(0);
+    // Comments are not read.
+    expect(tsx("// a rounded-[3px] corner\nconst x = 1;")).toHaveLength(0);
   });
 });

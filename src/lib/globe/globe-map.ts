@@ -123,13 +123,17 @@ function chipImage(key: ThemeKey): { data: ImageData; radius: number; size: numb
   const p = PALETTES[key];
   const size = 48;
   const radius = 16;
-  // The image is drawn at a pixel ratio of 2, and the ring's path runs 1.5 px in from its edge.
-  const corner = Math.min(radius, 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-sm"))) - 1.5;
+  // Drawn at the pixel ratio the map is given it at, the ring's path `inset` in from the edge. The token is always
+  // there (globals.css sets it static); were it not, the corner would fill the stretch margin rather than vanish.
+  const pixelRatio = 2;
+  const inset = 1.5;
+  const token = pixelRatio * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-sm"));
+  const corner = (Number.isFinite(token) ? Math.min(radius, token) : radius) - inset;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   ctx.beginPath();
-  ctx.roundRect(1.5, 1.5, size - 3, size - 3, corner);
+  ctx.roundRect(inset, inset, size - 2 * inset, size - 2 * inset, corner);
   ctx.fillStyle = p.chip;
   ctx.fill();
   ctx.lineWidth = 2;

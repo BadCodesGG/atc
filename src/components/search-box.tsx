@@ -281,7 +281,7 @@ function Row({ option, onFollow }: { option: Option; onFollow: () => void }) {
     const { hit } = option;
     return (
       <>
-        <span aria-hidden className={`h-7 w-1 shrink-0 rounded-full ${STATE_SWATCH[hit.state]}`} />
+        <span aria-hidden className={`h-7 w-1 shrink-0 rounded-xs ${STATE_SWATCH[hit.state]}`} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold tabular-nums text-ink">
             {hit.callsign}
