@@ -11,6 +11,11 @@ import { fetchMetar, type Metar } from "@/lib/metar";
  * The CDN keys on the whole URL, so a stray `?x=<random>` would be an entry of its own. Only the bare
  * lower-case address is answered (the only spelling `airportByCode` knows; any other is a 404); a query
  * string is a permanent redirect to it, and the page asks for it bare.
+ *
+ * With no report (the upstream down, or a field with no current report, which some always are) the answer is
+ * `{ unavailable: true }`, a 200 held 30 s, as /api/photo answers a missing picture: the weather is decoration (the
+ * wind line, the scene's sky), the page simply shows none, and a 5xx would put a failed load in the reader's
+ * console every poll. The page and the journey read any body without a report as a failed read.
  */
 
 const CACHE = "public, s-maxage=300, stale-while-revalidate=600";
@@ -39,5 +44,5 @@ export async function GET(req: Request, ctx: RouteContext<"/api/weather/[airport
   const metar = await hit.metar;
   return metar
     ? Response.json(metar, { headers: { "Cache-Control": CACHE } })
-    : Response.json({ error: "weather unavailable" }, { status: 502, headers: { "Cache-Control": "public, s-maxage=30" } });
+    : Response.json({ unavailable: true }, { headers: { "Cache-Control": "public, s-maxage=30" } });
 }

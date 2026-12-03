@@ -57,6 +57,14 @@ describe("JourneyEnds arrival", () => {
     expect(ends.plan(at(CLT, 0, -60_000)).cites).toEqual(["Likely approach: ILS RWY 36, from FAA CIFP cycle 2610"]);
   });
 
+  it("reads the weather route's no-report answer (a 200 `{ unavailable: true }`) as no wind report", async () => {
+    const ends = new JourneyEnds(fixtureSource((path) => (path === "/api/weather/clt" ? { unavailable: true } : null), () => 0), ATL, loader({ clt: dataFor(CLT) }));
+    ends.setDestination(CLT, CLT);
+    await wait();
+    await wait();
+    expect(ends.plan(at(CLT, -60_000, 0)).cites).toEqual(["Likely approach: ILS RWY 9, from FAA CIFP cycle 2610"]);
+  });
+
   it("keeps to the runway it picked while the aircraft flies on toward it, only the part of the approach still ahead", async () => {
     const ends = await arriving(null);
     // Abeam the 6 km fix, 30 m off the line: the fix at 15 km is behind, the rest ahead.
