@@ -1,4 +1,4 @@
-import { PORTFOLIO_URL, SITE_NAME, SITE_URL } from "./site";
+import { AUTHOR_NAME, PORTFOLIO_URL, SITE_NAME, SITE_URL } from "./site";
 
 /**
  * The schema.org description of the app that search engines read from the page's one JSON-LD
@@ -11,7 +11,7 @@ export function webApplication({ description }: { description: string }) {
     name: SITE_NAME,
     url: new URL("/", SITE_URL).href,
     description,
-    author: { "@type": "Person", name: "BadCodes", url: PORTFOLIO_URL },
+    author: { "@type": "Person", name: AUTHOR_NAME, url: PORTFOLIO_URL },
     applicationCategory: "TravelApplication",
     operatingSystem: "Any (web browser)",
   };

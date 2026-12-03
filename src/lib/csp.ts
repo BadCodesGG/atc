@@ -23,7 +23,7 @@
 
 import { PORTFOLIO_URL } from "./site";
 
-const OPENFREEMAP ="https://tiles.openfreemap.org";
+const OPENFREEMAP = "https://tiles.openfreemap.org";
 const USGS = "https://basemap.nationalmap.gov";
 const RAINVIEWER = ["https://api.rainviewer.com", "https://*.rainviewer.com"];
 /** AWS Terrain Tiles' Terrarium tiles (map-style.ts `terrainSource`), fetched by MapLibre's workers only while an en-route 3D camera is on. */
