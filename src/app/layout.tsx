@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Albert_Sans, IBM_Plex_Mono, IBM_Plex_Sans_Condensed, Instrument_Sans } from "next/font/google";
 import { SITE_URL } from "@/lib/site";
+import { jsonLdScript, webApplication } from "@/lib/structured-data";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -58,7 +59,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${instrumentSans.variable} ${plexCondensed.variable} ${plexMono.variable} ${albertSans.variable} h-full antialiased`}>
-      <body className="h-full overflow-hidden">{children}</body>
+      <body className="h-full overflow-hidden">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(webApplication({ name: "ATC", description: DESCRIPTION })) }} />
+        {children}
+      </body>
     </html>
   );
 }
