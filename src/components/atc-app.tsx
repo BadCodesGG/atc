@@ -2189,8 +2189,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         // Picked by the link no longer, once another has been.
         if (pickedRef.current !== linkedRef.current) linkedRef.current = null;
         const drawnNow = (owner && entries.find((e) => e.aircraft.id === owner.hex)) ?? null;
-        const held = (heldRef.current = heldDrawn(heldRef.current, { airport: airport.code, journey: owner, drawn: drawnNow }));
-        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: held?.entry ?? null });
+        heldRef.current = heldDrawn(heldRef.current, { airport: airport.code, journey: owner, drawn: drawnNow });
+        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: heldRef.current?.entry ?? null });
         // A flight that went quiet by its stand is shown parked there, whatever its last listing said.
         const arrived = owner?.arrived();
         const selected = found && arrived?.quiet && found.aircraft.id === owner!.hex ? { ...found, card: arrivedCard(found.card, arrived) } : found;

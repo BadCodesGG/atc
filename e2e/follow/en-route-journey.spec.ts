@@ -508,29 +508,31 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     // Diorama's map is already tilted, so the first sample on the map may already count as taken over. The ease in is
     // the frames from the last flat one (share 0) to the first at the full share: each step rises, by no more than the
     // ease's pace allows in the time between the two frames (tiltStep's `paced`), so half the 3D view takes at least
-    // half the ease's time; how many frames that is depends on the frame rate.
+    // half the ease's time; how many frames that is depends on the frame rate. As the script judged its first sample on
+    // the map, the first frame of the 3D view is under half of it.
     const recorded = await shareFrames(page);
-    const up = recorded.findIndex((f) => f.share > 0);
-    const flatAt = up - 1;
-    const fullAt = up < 0 ? -1 : recorded.findIndex((f, k) => k >= up && f.share >= 1);
+    const riseAt = recorded.findIndex((f) => f.share > 0);
+    const flatAt = riseAt - 1;
+    const fullAt = riseAt < 0 ? -1 : recorded.findIndex((f, k) => k >= riseAt && f.share >= 1);
     const easeIn = flatAt >= 0 ? recorded.slice(flatAt, fullAt < 0 ? undefined : fullAt + 1) : [];
     const steps = easeIn.slice(1).map((f, k) => ({ ...tiltStep(easeIn[k], f), rises: f.share >= easeIn[k].share, at: f.at }));
     const unpaced = steps.find((s) => !s.paced || !s.rises) ?? null;
-    const half = easeIn.findIndex((f) => f.share >= 0.5);
+    const halfAt = easeIn.findIndex((f) => f.share >= 0.5);
     expect.soft(
       {
         flatFirst: flatAt >= 0 && recorded[flatAt].share === 0,
-        reachesHalf: half > 0,
+        firstUnderHalf: easeIn.length > 1 && easeIn[1].share < 0.5,
+        reachesHalf: halfAt > 0,
         everyStepPaced: steps.length > 0 && unpaced === null,
-        halfTookMs: half > 0 ? Math.round(easeIn[half].at - easeIn[0].at) : null,
-        framesToHalf: half,
+        halfTookMs: halfAt > 0 ? Math.round(easeIn[halfAt].at - easeIn[0].at) : null,
+        framesToHalf: halfAt,
         framesToFull: easeIn.length - 1,
         largestGapMs: Math.round(Math.max(0, ...steps.map((s) => s.gapMs))),
         unpaced,
         first: easeIn.slice(0, 3),
       },
       "en-route journey: until it has, the flat map hands out of the Diorama as usual (the 3D view eases in from the flat shot, never snapping in)",
-    ).toMatchObject({ flatFirst: true, reachesHalf: true, everyStepPaced: true });
+    ).toMatchObject({ flatFirst: true, firstUnderHalf: true, reachesHalf: true, everyStepPaced: true });
     // Held all the way: the card keeps Chase pressed on the map until the Handover.
     const unheld = onMap.filter((s) => s.pressed !== "Chase");
     expect.soft({ unheld: unheld.length, first: unheld[0] ?? null, samples: onMap.length }, "en-route journey: Chase holds across the way, pressed on the Journey card until the Handover").toMatchObject({ unheld: 0 });
