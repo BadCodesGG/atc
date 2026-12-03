@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN as JBU, HEX as JBU_HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { addressOf, back, CAMERAS, CARD, depthOf, escape, forward, GLOBE, HANDLE, heightOf, PHONE, SCENE, SETTLE, sheetTo, sleep, viewOf, waitForTruthy } from "./chrome";
+import { addressOf, back, CAMERAS, CARD, depthOf, escape, forward, GLOBE, HANDLE, heightOf, PHONE, SCENE, SETTLE, settledView, sheetTo, sleep, viewOf, waitForTruthy } from "./chrome";
 
 /**
  * Back, Forward, Escape and the address (J18), on the frozen fixture at a phone's size: each open layer (search, a
@@ -237,13 +237,15 @@ test.describe("Back, Forward, Escape and the address", () => {
       await open(page, MAP);
       await selectOnMap(page, HEX);
       await sleep(2500);
-      const view = await viewOf(page);
+      const view = await settledView(page);
       const was = await shows(page, CARD);
       expect.soft(was && (await heightOf(page)) === "half" && (await depthOf(page)) === 2, "a flight picked on the map raises the Sheet under its card, an entry each").toBe(true);
       await act(page);
-      expect.soft(was && onSite(page) && !(await shows(page, CARD)) && (await viewOf(page)) === view, `${how} closes a flight's card on the map, and the map stays`).toBe(true);
+      const closed = { url: page.url(), card: await shows(page, CARD), view: await viewOf(page) };
+      expect.soft(was && onSite(page) && !closed.card && closed.view === view, `${how} closes a flight's card on the map, and the map stays: ${JSON.stringify({ ...closed, was: view })}`).toBe(true);
       await act(page);
-      expect.soft(onSite(page) && (await heightOf(page)) === "tucked" && (await viewOf(page)) === view, "... and then tucks the Sheet, and the map stays").toBe(true);
+      const tucked = { url: page.url(), height: await heightOf(page), view: await viewOf(page) };
+      expect.soft(onSite(page) && tucked.height === "tucked" && tucked.view === view, `... and then tucks the Sheet, and the map stays: ${JSON.stringify({ ...tucked, was: view })}`).toBe(true);
       await leaves(page, "with the card closed");
     });
   }

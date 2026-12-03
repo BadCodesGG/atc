@@ -339,8 +339,8 @@ test.describe("the Sheet on a phone, its drags", () => {
     const m = mid as { transform: string; framed: number; sized: number; visible: string } | null;
     expect.soft(!!m && /translateY\(/.test(m.transform) && m.framed === 0 && m.sized <= 2 && m.visible === "visible", `a drag moves it by its transform, what is in it showing, its box laid out once and the model framed not at all: ${JSON.stringify(m)}`).toBe(true);
     await heightIs(page, "half");
-    await sleep(800);
-    expect.soft(await page.evaluate("window.__framed"), "... and the model is framed again once it has settled").toBeGreaterThan(0);
+    // Framed with the scene's next frame after the Sheet settles, which a loaded machine draws late.
+    await expect.soft.poll(() => page.evaluate("window.__framed") as Promise<number>, { message: "... and the model is framed again once it has settled", timeout: 10_000 }).toBeGreaterThan(0);
   });
 });
 

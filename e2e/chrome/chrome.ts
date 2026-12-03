@@ -18,8 +18,8 @@ export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 84
 export const SETTLE = 700;
 
 /**
- * The radar's index answered with nothing current: the layer says it is unavailable (its longest note), as with the
- * service down, but with no failed request in the console. The smokes aborted it, which logs a load failure.
+ * The radar's index answered with nothing current: the notice strip says the radar is unavailable, as with the service
+ * down, but with no failed request in the console. The smokes aborted it, which logs a load failure.
  */
 export async function noRadar(page: Page): Promise<void> {
   await page.route(/rainviewer\.com/, (route) => route.fulfill({ json: {} }));
@@ -59,6 +59,24 @@ export async function escape(page: Page): Promise<void> {
 /** The map's centre, zoom, bearing and pitch, to the last digit; null before the map is made. */
 export const viewOf = (page: Page): Promise<string | null> =>
   page.evaluate(`(() => { const g = ${GLOBE}; if (!g) return null; const m = g.map; return JSON.stringify([m.getCenter().lng, m.getCenter().lat, m.getZoom(), m.getBearing(), m.getPitch()]); })()`).catch(() => null) as Promise<string | null>;
+
+/**
+ * The map's view once it has stopped moving: the same, to the last digit, on two reads half a second apart. A pick
+ * or a Sheet's move eases the map, which a loaded machine draws slowly, so a fixed sleep can read it mid-ease.
+ */
+export async function settledView(page: Page, timeout = 20_000): Promise<string | null> {
+  let last: string | null = null;
+  return poll(
+    async () => {
+      const now = await viewOf(page);
+      const same = now !== null && now === last;
+      last = now;
+      return same ? now : "";
+    },
+    (v) => !!v,
+    { timeout, every: 500, what: "the map's view to settle" },
+  );
+}
 
 /** Once the map is made and has drawn its traffic. */
 export const waitForTraffic = (page: Page, timeout = 60_000): Promise<unknown> => poll(() => page.evaluate(`(() => { const g = ${GLOBE}; return !!g && g.drawn.length > 0; })()`), (v) => v === true, { timeout, what: "the map's traffic" });
