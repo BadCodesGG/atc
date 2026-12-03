@@ -139,7 +139,7 @@ export class Journey {
   readonly origin: Airport;
   stage: JourneyStage = "origin";
   private route: FlightRoute | null;
-  /** The route the lookup learned, kept as learned and judged (judgeRoute) at each report: `route` while it fits, else none. */
+  /** The route the lookup learned, judged (judgeRoute) at each report until it fits, then `route` for good. */
   private learned: FlightRoute | null = null;
   private end: JourneyEnd;
   /** Whether `origin` is where the flight set out; false when it is only the built airport nearest it (a flight picked on the map). */
@@ -653,13 +653,14 @@ export class Journey {
   }
 
   /**
-   * Judges the learned route against what the aircraft is doing at `fix` (route-fit.ts), as the Diorama judges a
-   * route at each read: the journey has it while it fits; a callsign's next leg, or one far off its way, is no route
-   * (the card says the route is unknown). With no fix yet nothing changes until the first. A route the journey was
-   * started with is not judged here.
+   * Judges the learned route against what the aircraft is doing at `fix` (route-fit.ts), at each report until it
+   * fits: a callsign's next leg, or one far off its way, is no route (the card says the route is unknown). Once it
+   * has fitted it is the flight's and is kept: a go-around climbing away from the destination, or a diversion round
+   * weather, is still that leg, and the arrival needs its destination. With no fix yet nothing changes until the
+   * first. A route the journey was started with is not judged here.
    */
   private judgeRoute(fix: JourneyFix | null): void {
-    if (!this.learned || !fix) return;
+    if (!this.learned || !fix || this.route === this.learned) return;
     const route = routeFits(this.learned, fix, AIRPORTS) ? this.learned : null;
     if (route === this.route) return;
     this.route = route;

@@ -226,7 +226,7 @@ describe("how far it has come, for a flight followed from the map", () => {
     expect(k.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
   });
 
-  it("keeps a learned route and judges it at each report: it shows once and while it fits", async () => {
+  it("judges a learned route at each report until it fits, then keeps it (a go-around does not lose the destination)", async () => {
     const { feed, answer } = slowRoute();
     const j = fromMap(feed);
     // At cruise far north of the Atlanta to Charlotte leg: off its great circle, so not on it.
@@ -238,9 +238,11 @@ describe("how far it has come, for a flight followed from the map", () => {
     j.sight(approach, performance.now());
     expect(j.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
     expect(j.destination?.code).toBe("clt");
+    // Once it has fitted, the route is the flight's: an aircraft off it later (a go-around climbing away, a diversion
+    // round weather) is still on that leg, and the arrival needs its destination.
     j.sight(off, performance.now());
-    expect(j.status(0)).toMatchObject({ from: null, to: null });
-    expect(j.destination).toBeNull();
+    expect(j.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
+    expect(j.destination?.code).toBe("clt");
   });
 
   it("is still measured from the airport it is followed out of, when that is where it set out", () => {
