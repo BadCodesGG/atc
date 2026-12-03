@@ -29,6 +29,8 @@ import { type Camera, KEY, LABEL } from "./en-route-camera-framing";
 const LINE = /^Landing CLT, likely runway \w+, about \d+ (min|hr( \d+ min)?), [\d,]+ mi to go$/;
 const FOLLOWED = "section[aria-label^='Followed flight']";
 const LANDING = `${FOLLOWED} [data-landing]`;
+/** How far under the second two of the line's changes may be seen: a slow frame's delay to React's commit, not a shorter hold. */
+const COMMIT_SLACK_MS = 200;
 /** The recording at a quarter of its pace: the Landing line changes every second or so at cruise. */
 const MAP_QUERY = "fixture=journey&flight=DAL1947&fixtureFrom=150&pace=0.25";
 /** At full pace to cruise (recorded second 960), then a hundred times slower: about 15 minutes of wall time en route. */
@@ -120,8 +122,12 @@ for (const { size, viewport, phone } of SIZES) {
       expect.soft(s.landing ?? "none", `path card ${size}: the line says where it lands, the likely runway, about how long and how far`).toMatch(LINE);
       expect.soft({ nm: /NM to go/.test(s.card), mi: /mi to go/.test(s.card) }, `path card ${size}: the card says one distance to go: no straight "NM to go" beside the Landing line (${s.card.slice(0, 240)})`).toEqual({ nm: false, mi: true });
       const changes = await changesOver(page, 8000);
-      // It does change (the flight moves a mile in a few seconds of the recording), and never sooner than the second it is held for.
-      expect.soft(changes.count >= 2 && changes.gap >= 950, `path card ${size}: the line changes, at most once a second (${changes.count} changes in 8 s, the closest ${changes.gap} ms apart)`).toBe(true);
+      // It does change (the flight moves a mile in a few seconds of the recording), and never sooner than the second it is
+      // held for. The page works the line out again at most once a second (Held, read every 250 ms), but the observer sees
+      // it at React's commit, which a slow frame on a loaded machine can put back: so no more changes than 8 s of seconds
+      // allow, and none closer than COMMIT_SLACK_MS under the second, which still fails a line redone at every read.
+      const heldOk = changes.count >= 2 && changes.count <= 9 && changes.gap >= 1000 - COMMIT_SLACK_MS;
+      expect.soft(heldOk, `path card ${size}: the line changes, at most once a second (${changes.count} changes in 8 s, the closest ${changes.gap} ms apart)`).toBe(true);
       await page.locator(LANDING).scrollIntoViewIfNeeded();
       await expect.soft(page.locator(LANDING), `path card ${size}: the line shows on the card`).toBeVisible({ timeout: 1_000 });
       if (phone) {
