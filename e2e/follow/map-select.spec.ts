@@ -82,7 +82,8 @@ test.describe("selecting a flight on the World map", () => {
     const third = await aircraftAt(page);
     await page.mouse.click(third.x, third.y);
     await expect(card).toHaveCount(1, { timeout: 15_000 });
-    const speed = await card.locator("dl").innerText();
+    // Its text as toHaveText reads it (textContent): innerText would put line breaks between the terms that toHaveText does not see.
+    const speed = (await card.locator("dl").textContent()) ?? "";
     await page.evaluate(`(() => { const g = ${GLOBE}; g.ownTracker.tracks.delete("${HEX}"); })()`);
     await expect(card.locator("[data-note]"), "a flight that leaves the feed is said to be lost, with when it was last seen").toHaveText(/^Not in the feed now\. Last seen \d\d:\d\d\.$/, { timeout: 10_000 });
     expect(speed, "the figures had a speed").toContain("kt");

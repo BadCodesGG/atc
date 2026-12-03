@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { type AppPage, parseMapHash, poll } from "../support/app";
-import { drawnLonLat, journeyShown, rideFraming, rideSample, selectOnMap } from "../support/fiber";
+import { drawnLonLat, journeyShown, lookAtDrawn, rideFraming, rideSample, selectOnMap } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { type Camera, expectFramed, LABEL } from "./en-route-camera-framing";
@@ -22,6 +22,12 @@ import { type Camera, expectFramed, LABEL } from "./en-route-camera-framing";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const VIEWPORT = { width: 1440, height: 900 };
+/**
+ * How long a resumed journey may take to show its Journey card: the card needs the journey's first fix, which the
+ * shared tracker draws PLAYBACK_DELAY (12 s, src/lib/tracker.ts) behind the journey's own reads, every few seconds.
+ * In Map the journey is on the map (stage "map") well before that; a 3D camera's own wait for terrain covers it.
+ */
+const JOURNEY_CARD_MS = 60_000;
 const FIXTURE_CALLSIGN = "DAL1947";
 /** Out of Atlanta, played slowly from the pushback, so the journey stays in the origin's Diorama for the whole test (journey-live.spec.ts). */
 const ORIGIN_SLOW_QUERY = `fixture=journey&flight=${FIXTURE_CALLSIGN}&fixtureFrom=76&pace=0.05`;
@@ -121,7 +127,7 @@ test.describe("the Resume of each camera: a reload while riding follows the flig
           () => false,
         );
       expect.soft(resumed, `resume: a reload follows the flight again in ${LABEL[camera]} (${JSON.stringify(await app.map())})`).toBe(true);
-      await expect.soft(app.journeyCard, "resume: the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: 10_000 });
+      await expect.soft(app.journeyCard, "resume: the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: JOURNEY_CARD_MS });
       await expect.soft(button(app.enRouteCameras, camera), `resume: ${LABEL[camera]} is pressed on the Journey card after the reload`).toHaveAttribute("aria-pressed", "true");
       await expectFramed(page, camera, "resume after a reload");
       await expect.soft.poll(() => followParams(page), { message: `resume: the address still names the flight and ${LABEL[camera]} after the reload`, timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: camera });
@@ -147,7 +153,7 @@ test.describe("the Resume of a routed flight @gpu", () => {
       () => false,
     );
     expect.soft(resumed, `routed resume: a reload follows the flight again (${JSON.stringify(await app.map())})`).toBe(true);
-    await expect.soft(app.journeyCard, "routed resume: the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: 10_000 });
+    await expect.soft(app.journeyCard, "routed resume: the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: JOURNEY_CARD_MS });
     await expect.soft(app.journeyCard.locator("[data-journey] p").first(), "routed resume: after the reload the Journey card shows the route again, Atlanta to Dallas-Fort Worth").toHaveText(/ATL[\s\S]*DFW/, { timeout: 60_000 });
   });
 });
@@ -175,8 +181,13 @@ test.describe("Stop, then Follow again, starts in Map @gpu", () => {
       expect.soft(flat, `stop and follow (${LABEL[camera]}): the stopped journey leaves the map flat, in Map (${JSON.stringify(await app.map())})`).toBe(true);
       await expect.soft.poll(() => followParams(page).follow, { message: `stop and follow (${LABEL[camera]}): the address lets go of the follow`, timeout: 10_000 }).toBeNull();
 
-      // Follow again: from the map card, the flight selected again if the stop let it go.
-      if (!(await app.selectedCard.isVisible())) await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+      // Follow again: from the map card, the flight selected again if the stop let it go. The map is left where the
+      // 3D camera's ride ended, zoomed in where the journey's flight was, and the map draws the flight kilometres off
+      // screen: it is brought into view first, as a reader would pan to it.
+      if (!(await app.selectedCard.isVisible())) {
+        expect(await lookAtDrawn(page, HEX, 9), `stop and follow (${LABEL[camera]}): the map draws the flight, to bring it into view`).toBe(true);
+        await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+      }
       await expect(app.selectedCard, `stop and follow (${LABEL[camera]}): the flight's card is up to follow it again`).toBeVisible({ timeout: 15_000 });
       await app.follow();
       await expect(app.journeyCard, `stop and follow (${LABEL[camera]}): Follow starts the journey again`).toBeVisible({ timeout: 30_000 });
@@ -260,7 +271,7 @@ test.describe("a malformed Resume address", () => {
     );
     const s = await app.map();
     expect.soft({ followed, camera: s?.camera, terrain: s?.terrain, layer: s?.layer }, `malformed (follow=bogus): the flight is followed again, in Map, flat (${JSON.stringify(s)})`).toEqual({ followed: true, camera: "map", terrain: false, layer: null });
-    await expect.soft(app.journeyCard, "malformed (follow=bogus): the Journey card is the flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: 10_000 });
+    await expect.soft(app.journeyCard, "malformed (follow=bogus): the Journey card is the flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: JOURNEY_CARD_MS });
     await expect.soft(button(app.enRouteCameras, "map"), "malformed (follow=bogus): Map is pressed").toHaveAttribute("aria-pressed", "true");
     await expect.soft.poll(() => followParams(page), { message: "malformed (follow=bogus): the address names the flight and Map, the bogus camera gone", timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
     expect.soft(consoleProblems, "malformed (follow=bogus): console clean").toEqual([]);

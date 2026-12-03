@@ -187,7 +187,9 @@ for (const [width, height] of SIZES) {
       const card = page.locator(SELECTED).filter({ visible: true });
       await expect(card, `${at} followed: the link opens the flight's card`).toHaveCount(1, { timeout: 60_000 });
       // Precondition: the route shows (it fits what the aircraft is doing), so Follow has an origin's Diorama to land on.
-      await expect(card.locator("[data-route]"), `${at} followed: the card shows the flight's route, DFW to AUS`).toBeVisible({ timeout: 30_000 });
+      // Read as text, not as visible: on a phone the link opens the card Tucked, its body (the route line) out of sight.
+      await expect(card.locator("[data-route]"), `${at} followed: the card shows the flight's route, DFW to AUS`).toContainText("DFW", { timeout: 30_000 });
+      await expect(card.locator("[data-route]"), `${at} followed: the card shows the flight's route, DFW to AUS`).toContainText("AUS");
       await page.locator("[data-follow]").filter({ visible: true }).first().click();
       // Judged by the pressed Follow button, and the journey's panel on the card (it no longer gives way to the route line between slow frames).
       await page

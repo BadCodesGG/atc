@@ -113,6 +113,9 @@ test.describe("the Resume: a followed flight comes back after a reload and from 
 
     // Fresh: a browser context of its own, as a reader the link was sent to; the link opened as given (no fps=hold added).
     expect(link, "resume: the share view gives a link to open fresh").not.toBeNull();
+    // The first reader's page goes first, as the script closed its context: left riding in Chase it keeps the software
+    // GL busy, and the fresh page, slowed past the Resume's wait for the flight to be drawn, says it could not be shown.
+    await page.close();
     const fresh = await browser.newContext({ viewport: VIEWPORT });
     try {
       const reader = await fresh.newPage();

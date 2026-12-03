@@ -509,7 +509,8 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     ).toMatchObject({ takenOver: true });
     const leaving = onMap.slice(0, Math.max(0, takeover));
     expect.soft(
-      { easesIn: leaving.length > 0 && (leaving[0].share ?? 1) < 0.5, first: leaving[0] ?? "taken over on the first sample" },
+      // As the script judged it: a first sample with no share read (null: no World map to read it from) is no 3D view on the map.
+      { easesIn: leaving.length > 0 && (leaving[0].share === null || leaving[0].share < 0.5), first: leaving[0] ?? "taken over on the first sample" },
       "en-route journey: until it has, the flat map hands out of the Diorama as usual (the 3D view eases in from the flat shot, never snapping in)",
     ).toMatchObject({ easesIn: true });
     // Held all the way: the card keeps Chase pressed on the map until the Handover.

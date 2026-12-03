@@ -686,11 +686,11 @@ export const mapStyle3D = (page: Page): Promise<MapStyle3D | null> =>
     };
   })()`);
 
-/** A frame the map drew after a step of the 3D camera's share (recordArrivalFrames). */
+/** A frame the En-route view stepped the 3D camera's share in (recordArrivalFrames). */
 export interface ArrivalFrame {
-  /** The page's Date.now() as the frame rendered, ms. */
+  /** The page's Date.now() at the step, ms. */
   t: number;
-  /** The share's ease's own clock at its step, ms; null right after a drop. */
+  /** The share's ease's own clock at its step, ms. */
   at: number | null;
   share: number;
   /** The distance of the Journey's own Map shot (what the Handover reads), metres. */
@@ -703,8 +703,11 @@ export interface ArrivalFrame {
 }
 
 /**
- * From now on records, in window.__atcArrivalFrames, every frame the map draws after a step of the 3D camera's share:
- * the share with the Journey's shot distance, the airport and the stage of that same frame. False with no journey.
+ * From now on records, in window.__atcArrivalFrames, every frame the En-route view steps the 3D camera's share in (its
+ * steer, once a frame): the share with the Journey's shot distance that frame placed (what the Handover reads next
+ * frame), the airport and the stage. Read as steer returns, not on the map's render: the frame whose share reaches 0
+ * is the one the destination's Diorama covers the map in, and the Handover drops the 3D view in that same frame,
+ * before the map renders it (on software GL a frame can take longer than the whole 1.2 s ease). False with no journey.
  */
 export const recordArrivalFrames = (page: Page): Promise<boolean> =>
   page.evaluate(`(() => {
@@ -712,13 +715,18 @@ export const recordArrivalFrames = (page: Page): Promise<boolean> =>
     const j = ${JOURNEY};
     if (!g || !j) return false;
     const frames = (window.__atcArrivalFrames = []);
+    const e = g.enRoute;
+    const steer = e.steer;
     let last = null;
-    g.map.on("render", () => {
-      const e = g.enRoute;
-      if (e.shareEase.at === last) return;
-      last = e.shareEase.at;
-      frames.push({ t: Date.now(), at: last, share: e.share, distance: g.journeyView.distance, airport: g.airport.code, stage: j.stage, camera: g.enRouteCamera, terrain: !!g.map.getTerrain() });
-    });
+    e.steer = function (...args) {
+      const drawn = steer.apply(this, args);
+      if (e.shareEase.at !== last) {
+        last = e.shareEase.at;
+        const shot = e.shot;
+        frames.push({ t: Date.now(), at: last, share: e.share, distance: shot ? shot.distance : g.journeyView.distance, airport: g.airport.code, stage: j.stage, camera: g.enRouteCamera, terrain: !!g.map.getTerrain() });
+      }
+      return drawn;
+    };
     return true;
   })()`);
 
@@ -735,6 +743,16 @@ export interface DrawnAircraft {
   x: number;
   y: number;
 }
+
+/** Centres the World map on where it draws `hex`, at `zoom`, as a reader pans to it; false when it does not draw it. */
+export const lookAtDrawn = (page: Page, hex: string, zoom: number): Promise<boolean> =>
+  page.evaluate(`(() => {
+    const g = ${GLOBE};
+    const f = g && g.drawn.find((x) => x.properties.id === ${JSON.stringify(hex)});
+    if (!f) return false;
+    g.map.jumpTo({ center: f.geometry.coordinates, zoom: ${zoom}, pitch: 0, bearing: 0 });
+    return true;
+  })()`);
 
 /** Every aircraft the World map draws now (an empty list before the map is made). */
 export const drawnAircraft = (page: Page): Promise<DrawnAircraft[]> =>

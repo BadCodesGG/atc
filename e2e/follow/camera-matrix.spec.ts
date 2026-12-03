@@ -51,8 +51,12 @@ const blur = (page: Page) => page.evaluate(() => (document.activeElement instanc
 /** The camera's button on `group`. */
 const button = (group: Locator, camera: Camera) => group.getByRole("button", { name: LABEL[camera], exact: true });
 
-/** Whether `s` has `camera` on: a 3D camera with terrain, its layer drawing; Map flat. */
-const isOn = (s: RideFraming, camera: Camera) => s.camera === camera && (camera === "map" ? !s.terrain && s.layer === null : s.terrain && s.layer === "custom" && s.drawn > 5);
+/**
+ * Whether `s` has `camera` on: a 3D camera with terrain and its layer, drawing the aircraft's model (Cockpit draws
+ * none: the eye sits in the aircraft, so its layer's model frames stay 0); Map flat.
+ */
+const isOn = (s: RideFraming, camera: Camera) =>
+  s.camera === camera && (camera === "map" ? !s.terrain && s.layer === null : s.terrain && s.layer === "custom" && (camera === "cockpit" || s.drawn > 5));
 
 /** Polls rideFraming until `ok` holds, up to `timeout`: the last read, and whether it held. */
 async function rideUntil(page: Page, ok: (s: RideFraming) => boolean, timeout: number, what: string): Promise<{ held: boolean; s: RideFraming }> {
