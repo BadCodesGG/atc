@@ -77,3 +77,481 @@ export const dioramaNear = (page: Page): Promise<number | null> => page.evaluate
 
 /** Selects the aircraft `hex` on the World map with a click where it is drawn, as a reader would (scripts/lib/page.mjs). */
 export { selectOnMap };
+
+/** The En-route view's camera in detail (the cameras and chase specs): MapState's En-route part and what frames the aircraft. */
+export interface CameraState {
+  camera: string | null;
+  pressed: string | null;
+  source: string | null;
+  terrain: boolean;
+  layer: string | null;
+  /** Frames the aircraft's custom layer has drawn. */
+  drawn: number;
+  /** The map's attribution text (the terrain's credit shows there in a 3D camera). */
+  credit: string;
+  /** The map's bearing, 0 to 360, and pitch. */
+  bearing: number;
+  pitch: number;
+  /** The map's tilt limit: 78 on the flat map, 110 in a 3D camera. */
+  maxPitch: number;
+  centre: [number, number];
+  /** The journey's aircraft mark, [lon, lat], or null. */
+  aircraft: [number, number] | null;
+  /** Whether the layer has a pose to draw the model at (false in Cockpit), null with no layer. */
+  modelPosed: boolean | null;
+  /** The haze shells the layer drew last frame, null with no layer. */
+  haze: number | null;
+  /** The pitch the address's `#map=` carries. */
+  hashPitch: number;
+}
+
+const CAMERA_STATE = `(() => {
+  const s = ${STATE};
+  if (!s) return null;
+  const g = ${GLOBE};
+  const m = g.map;
+  const c = m.getCenter();
+  const mark = g.journeyData.features.find((f) => f.properties.part === "aircraft");
+  const layer = m.getLayer("en-route-aircraft");
+  return {
+    camera: s.camera,
+    pressed: s.pressed,
+    source: s.source,
+    terrain: !!s.terrain,
+    layer: s.layer,
+    drawn: s.drawn,
+    credit: s.credit,
+    bearing: ((m.getBearing() % 360) + 360) % 360,
+    pitch: m.getPitch(),
+    maxPitch: m.getMaxPitch(),
+    centre: [c.lng, c.lat],
+    aircraft: mark ? mark.geometry.coordinates : null,
+    modelPosed: layer ? !!layer.implementation.pose : null,
+    haze: layer ? layer.implementation.hazeDrawn : null,
+    hashPitch: Number((/(?:^#|&)map=([^&]*)/.exec(location.hash)?.[1] ?? "").split("/")[4] ?? 0),
+  };
+})()`;
+
+/** The En-route camera in detail, or null before the map is made. */
+export const cameraState = (page: Page): Promise<CameraState | null> => page.evaluate(CAMERA_STATE);
+
+/** Shows or hides the En-route aircraft's layer (to see what it draws, by the pixels it changes). */
+export const setAircraftLayerVisible = (page: Page, visible: boolean): Promise<void> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; g.map.setLayoutProperty("en-route-aircraft", "visibility", ${visible ? '"visible"' : '"none"'}); })()`);
+
+/** The point the map's camera looks at, in the page's pixels (the centre inside the map's padding). */
+export const mapFocus = (page: Page): Promise<{ x: number; y: number }> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; const p = g.map.getPadding(); const r = g.map.getContainer().getBoundingClientRect(); return { x: r.left + p.left + (r.width - p.left - p.right) / 2, y: r.top + p.top + (r.height - p.top - p.bottom) / 2 }; })()`);
+
+/** The map's container's middle, in the page's pixels. */
+export const mapMiddle = (page: Page): Promise<{ x: number; y: number }> =>
+  page.evaluate(`(() => { const r = ${GLOBE}.map.getContainer().getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+
+/** A touch drag on the map's canvas from `from`, `steps` moves of `dx` pixels each, held (touchUp lets go). */
+export const touchDrag = (page: Page, from: { x: number; y: number }, dx: number, steps: number): Promise<void> =>
+  page.evaluate(`(async () => {
+    const el = ${GLOBE}.map.getCanvasContainer();
+    const at = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, clientX: x, clientY: y, bubbles: true }));
+    at("pointerdown", ${from.x}, ${from.y});
+    for (let i = 1; i <= ${steps}; i++) { at("pointermove", ${from.x} + i * ${dx}, ${from.y}); await new Promise((r) => setTimeout(r, 16)); }
+  })()`);
+
+// ---- reads for the en-route-journey port (below this line) ----
+
+/** The Diorama's camera rig (Orbit, Tower, Drone, Approach), found from the model's own element (smoke-en-route-journey.mjs RIG). */
+const JOURNEY_PORT_RIG = fiber(`typeof c.mode === "string" && typeof c.lookBy === "function"`, { from: "[role='application']" });
+
+/** scripts/lib/en-route.mjs STATE as it reads, untouched: `terrain` is the map's terrain specification, or null with none. */
+export interface EnRouteRaw {
+  camera: string | null;
+  source: string | null;
+  terrain: unknown;
+  layer: string | null;
+  drawn: number;
+  pitch: number;
+  credit: string;
+  pressed: string | null;
+}
+
+/** The En-route state as scripts/lib/en-route.mjs STATE reads it (terrain kept as the map gives it), or null before the map is made. */
+export const enRouteRaw = (page: Page): Promise<EnRouteRaw | null> => page.evaluate(STATE);
+
+/** What the page shows of the journey and the En-route view at one moment (the en-route-journey spec's sample on the way). */
+export interface RideSample {
+  /** When it was read, the page's Date.now(), ms. */
+  t: number;
+  onMap: boolean;
+  stage: string | null;
+  airport: string | null;
+  camera: string | null;
+  pressed: string | null;
+  terrain: boolean;
+  layer: string | null;
+  drawn: number;
+  pitch: number | null;
+  bearing: number | null;
+  zoom: number | null;
+  share: number | null;
+  /** The Diorama rig's camera ("orbit", "approach"), null with no Diorama. */
+  mode: string | null;
+  /** The flight card's text, its white space collapsed, its first 140 characters. */
+  card: string;
+}
+
+const RIDE_SAMPLE = `(() => {
+  const s = ${STATE};
+  const g = ${GLOBE};
+  const j = ${JOURNEY};
+  const rig = ${JOURNEY_PORT_RIG};
+  const card = document.querySelector("section[aria-label^='Followed flight'], section[aria-label^='Selected flight']");
+  return {
+    t: Date.now(),
+    onMap: !!document.querySelector("main")?.dataset.onMap,
+    stage: j ? j.stage : null,
+    airport: g ? g.airport.code : null,
+    camera: s ? s.camera : null,
+    pressed: s ? s.pressed : null,
+    terrain: !!(s && s.terrain),
+    layer: s ? s.layer : null,
+    drawn: s ? s.drawn : 0,
+    pitch: g ? g.map.getPitch() : null,
+    bearing: g ? g.map.getBearing() : null,
+    zoom: g ? g.map.getZoom() : null,
+    share: g ? g.enRoute.share : null,
+    mode: rig ? rig.mode : null,
+    card: card ? card.innerText.replace(/\\s+/g, " ").slice(0, 140) : "",
+  };
+})()`;
+
+/** One sample of the journey and the En-route view now. */
+export const rideSample = (page: Page): Promise<RideSample> => page.evaluate(RIDE_SAMPLE);
+
+/** The Diorama rig's camera now ("orbit", "approach"), or null with no Diorama or none picked yet. */
+export const dioramaRigModeNow = (page: Page): Promise<string | null> => page.evaluate(`(() => { const r = ${JOURNEY_PORT_RIG}; return r && r.mode ? r.mode : null; })()`);
+
+/** A frame the map drew after a step of the share's ease: the page's time, the ease's clock (ms), the share, the map's tilt and the flat shot's (null while flat). */
+export interface ShareFrame {
+  t: number;
+  at: number;
+  share: number;
+  pitch: number;
+  flatPitch: number | null;
+}
+
+/** From now on records every frame the map draws after a step of the share's ease, in `window.__enRouteFrames` (shareFrames reads it). */
+export const recordShareFrames = (page: Page): Promise<boolean> =>
+  page.evaluate(`(() => {
+  const g = ${GLOBE};
+  const frames = (window.__enRouteFrames = []);
+  let last = null;
+  g.map.on("render", () => {
+    const e = g.enRoute;
+    if (e.shareEase.at === last) return;
+    last = e.shareEase.at;
+    frames.push({ t: Date.now(), at: last, share: e.share, pitch: g.map.getPitch(), flatPitch: e.flatShot ? e.flatShot.pitch : null });
+  });
+  return true;
+})()`);
+
+/** The frames recordShareFrames has recorded so far. */
+export const shareFrames = (page: Page): Promise<ShareFrame[]> => page.evaluate(`window.__enRouteFrames ?? []`);
+
+const AIRCRAFT_DRAWN_AT = `(() => {
+  const g = ${GLOBE};
+  const l = g && g.map.getLayer("en-route-aircraft");
+  const d = l && l.implementation.drawnAt;
+  if (!d) return null;
+  const c = g.map.getContainer();
+  return { x: (d.x + 1) / 2 * c.clientWidth, y: (1 - d.y) / 2 * c.clientHeight };
+})()`;
+
+/** Where the en-route layer last drew the aircraft's origin, in the map's CSS pixels; null before it has. */
+export const aircraftDrawnAt = (page: Page): Promise<{ x: number; y: number } | null> => page.evaluate(AIRCRAFT_DRAWN_AT);
+
+/** aircraftDrawnAt with the frames the layer has drawn, read at once; null before it has drawn. */
+export const aircraftDrawnAtFrames = (page: Page): Promise<{ x: number; y: number; frames: number } | null> =>
+  page.evaluate(`(() => { const at = ${AIRCRAFT_DRAWN_AT}; const s = ${STATE}; return at && s ? { ...at, frames: s.drawn } : null; })()`);
+
+/** The 3D view's air on the map now: whether the hillshade layer is in, and the sky's colours; null before the map is made. */
+export const mapAir = (page: Page): Promise<{ hillshade: boolean; sky: unknown; horizon: unknown } | null> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; if (!g) return null; const sky = g.map.getSky() || {}; return { hillshade: !!g.map.getLayer("hillshade"), sky: sky["sky-color"] ?? null, horizon: sky["horizon-color"] ?? null }; })()`);
+
+/** The map's framing point: the middle of its padded view, in the map's CSS pixels, where every 3D camera but Cockpit draws the aircraft. */
+export const mapFramingPoint = (page: Page): Promise<{ x: number; y: number }> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; const p = g.map.getPadding(); const c = g.map.getContainer(); return { x: (p.left + c.clientWidth - p.right) / 2, y: (p.top + c.clientHeight - p.bottom) / 2 }; })()`);
+
+// ---- reads for the journey-live and journey-procedures ports (below this line) ----
+
+/** The Diorama's follow (the aircraft its camera follows), found from the model's own element: it lives in the Viewer, below `main`. */
+const DIORAMA_FOLLOW_TEST = `typeof c === "object" && typeof c.id === "string" && typeof c.distance === "number" && "angle" in c`;
+const DIORAMA_FOLLOW = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']" });
+/** The same, as the ref that holds it, so a spec can clear it. */
+const DIORAMA_FOLLOW_REF = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']", ref: true });
+
+/** What the page shows of a followed flight (scripts/smoke-journey-live.mjs SHOWN). */
+export interface JourneyShown {
+  /** Whether the World map shows (main's data-on-map). */
+  onMap: boolean;
+  /** The journey's stage, or null with none. */
+  stage: string | null;
+  /** How long the journey has had no fix of its flight, ms (on the feed's clock), or null with no journey. */
+  lostMs: number | null;
+  /** The callsign the Selected flight card's title shows. */
+  callsign: string | null;
+  /** The Selected flight card's text, its white space collapsed. */
+  selected: string | null;
+  /** The Followed flight card's text. */
+  followed: string | null;
+  /** The journey panel's text. */
+  panel: string | null;
+}
+
+const JOURNEY_SHOWN = `(() => {
+  const text = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\\s+/g, " ") : null; };
+  const h2 = document.querySelector("section[aria-label^='Selected flight'] h2");
+  const j = ${JOURNEY};
+  return { onMap: !!document.querySelector("main")?.dataset.onMap, stage: j ? j.stage : null, lostMs: j ? j.lostFor() : null, callsign: h2 ? h2.textContent : null, selected: text("section[aria-label^='Selected flight']"), followed: text("section[aria-label^='Followed flight']"), panel: text("[data-journey]") };
+})()`;
+
+/** What the page shows of the followed flight now. */
+export const journeyShown = (page: Page): Promise<JourneyShown> => page.evaluate(JOURNEY_SHOWN);
+
+/** Whether there is a journey, and whether the Diorama's camera follows a flight. */
+export const journeyAndFollow = (page: Page): Promise<{ journey: boolean; follow: boolean }> => page.evaluate(`({ journey: !!(${JOURNEY}), follow: !!(${DIORAMA_FOLLOW}) })`);
+
+/** Clears the Diorama's follow, as a scene rebuilt or a Viewer remounted does (not the reader); 1 when there was one to clear, else 0. */
+export const clearDioramaFollow = (page: Page): Promise<number> => page.evaluate(`(() => { const r = ${DIORAMA_FOLLOW_REF}; if (!r || !r.current) return 0; r.current = null; return 1; })()`);
+
+/** A point on screen, in the map's own pixels. */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** What the map shows of the followed flight now (scripts/smoke-journey-procedures.mjs SAMPLE). */
+export interface JourneySample {
+  onMap: boolean;
+  /** Everything the page shows of the flight, which changes as the recording plays: what a stall watch reads. */
+  sig: string;
+  /** The Followed flight card's text. */
+  card: string;
+  /** The procedure lines the card cites. */
+  lines: string[];
+  /** The journey's lines on the map: the dashed estimate ahead, the climb-out, the approach, and the aircraft's mark. */
+  left: [number, number][] | null;
+  climbOut: [number, number][] | null;
+  approach: [number, number][] | null;
+  aircraft: [number, number] | null;
+  /** With an approach drawn: where the aircraft and the approach's end are on screen, and the strip of map the Sheet leaves. */
+  screen: { aircraft: ScreenPoint; end: ScreenPoint; strip: { left: number; top: number; right: number; bottom: number } } | null;
+}
+
+const JOURNEY_SAMPLE = `(() => {
+  const g = ${GLOBE};
+  const features = g && g.journeyData ? g.journeyData.features : [];
+  const line = (part) => features.find((f) => f.properties.part === part)?.geometry.coordinates ?? null;
+  const card = document.querySelector("section[aria-label^='Followed flight']");
+  return {
+    onMap: !!document.querySelector("main")?.dataset.onMap,
+    sig: [...document.querySelectorAll("section[aria-label^='Selected flight'], section[aria-label^='Followed flight']")].map((e) => e.innerText).join("|").replace(/\\s+/g, " "),
+    card: card ? card.innerText.replace(/\\s+/g, " ") : "",
+    lines: card ? [...card.querySelectorAll("[data-journey-procedure]")].map((e) => e.textContent) : [],
+    left: line("left"),
+    climbOut: line("climb-out"),
+    approach: line("approach"),
+    aircraft: line("aircraft"),
+    screen: g && card && line("approach") ? (() => {
+      const at = (c) => { const p = g.map.project(c); return { x: p.x, y: p.y }; };
+      const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
+      return {
+        aircraft: at(features.find((f) => f.properties.part === "aircraft").geometry.coordinates),
+        end: at(line("approach").at(-1)),
+        strip: (() => {
+          const sheet = document.querySelector("[data-sheet]");
+          const r = rect(sheet);
+          const docked = sheet.dataset.sheet === "docked";
+          return { left: 0, top: rect(document.querySelector("[data-top-chrome]")).bottom, right: docked && r.width ? r.left : innerWidth, bottom: docked ? innerHeight : r.top };
+        })(),
+      };
+    })() : null,
+  };
+})()`;
+
+/** What the map shows of the followed flight now. */
+export const journeySample = (page: Page): Promise<JourneySample> => page.evaluate(JOURNEY_SAMPLE);
+
+/** Whether the map has learned a route for `callsign` (the recorded routes load just after the map). */
+export const mapHasRoute = (page: Page, callsign: string): Promise<boolean> => page.evaluate(`(() => { const g = ${GLOBE}; return !!g && g.routes.has(${JSON.stringify(callsign)}); })()`);
+
+/** Sets the route the map has learned for `callsign`, or forgets it with null (before the flight is picked: the map keeps the first route it learns). */
+export const setMapRoute = (page: Page, callsign: string, route: Record<string, unknown> | null): Promise<void> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; ${route ? `g.routes.set(${JSON.stringify(callsign)}, ${JSON.stringify(route)})` : `g.routes.delete(${JSON.stringify(callsign)})`}; })()`);
+
+/** The last point of the approach the map draws for the journey, [lon, lat], or null with none. */
+export const journeyApproachEnd = (page: Page): Promise<[number, number] | null> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; return g && g.journeyData ? (g.journeyData.features.find((f) => f.properties.part === "approach")?.geometry.coordinates.at(-1) ?? null) : null; })()`);
+
+// ---- reads for the path-card, resume-follow and card-photo ports (below this line) ----
+
+/** The journey's way drawn in the air (way-aloft-layer.ts), the layer's id. */
+const PATH_ALOFT = "journey-aloft";
+/** The map's own lines for the way left, on the ground: hidden while the way is drawn in the air. */
+const PATH_GROUND_LINES = ["journey-left", "journey-procedure", "journey-procedure-casing"];
+const PATH_FOLLOWED = "section[aria-label^='Followed flight']";
+
+/** The Journey card's Landing line and the way drawn in the air at one moment (scripts/smoke-path-card.mjs SAMPLE). */
+export interface PathSample {
+  /** The card's Landing line, or null with none. */
+  landing: string | null;
+  /** The Journey card's text, its white space collapsed. */
+  card: string;
+  /** The stage the card names (Climbing, Cruising, Descending, Landing soon, Departing, Landed), read by its text. */
+  stage: string;
+  camera: string | null;
+  share: number | null;
+  terrain: boolean;
+  /** Whether the way-aloft layer is on the map. */
+  aloft: boolean;
+  /** Frames the way-aloft layer has drawn. */
+  drawn: number;
+  /** How many points each part of the way in the air has, null with no way. */
+  parts: { climbOut: number; left: number; approach: number } | null;
+  /** The way's length and the straight way from its first point to its last, statute miles. */
+  wayMi: number | null;
+  straightMi: number | null;
+  /** The ground lines' visibility, in PATH_GROUND_LINES's order. */
+  ground: string[];
+}
+
+const PATH_SAMPLE = `(() => {
+  const g = ${GLOBE};
+  const m = g?.map;
+  const layer = m?.getLayer(${JSON.stringify(PATH_ALOFT)})?.implementation ?? null;
+  const way = layer?.way ?? null;
+  const metres = (pts) => {
+    const R = 6371008.8;
+    const rad = Math.PI / 180;
+    let n = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const h = Math.sin(((b[1] - a[1]) * rad) / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(((b[0] - a[0]) * rad) / 2) ** 2;
+      n += 2 * R * Math.asin(Math.sqrt(h));
+    }
+    return n;
+  };
+  const all = way ? [...way.climbOut, ...way.left, ...way.approach] : [];
+  const card = document.querySelector(${JSON.stringify(PATH_FOLLOWED)});
+  return {
+    landing: document.querySelector(${JSON.stringify(`${PATH_FOLLOWED} [data-landing]`)})?.textContent ?? null,
+    card: card?.innerText.replace(/\\s+/g, " ") ?? "",
+    stage: card?.textContent.match(/Climbing|Cruising|Descending|Landing soon|Departing|Landed/)?.[0] ?? "",
+    camera: g?.enRouteCamera ?? null,
+    share: g?.enRoute.share ?? null,
+    terrain: !!m?.getTerrain(),
+    aloft: !!layer,
+    drawn: layer?.drawnFrames ?? 0,
+    parts: way ? { climbOut: way.climbOut.length, left: way.left.length, approach: way.approach.length } : null,
+    wayMi: way ? (metres(way.climbOut) + metres(way.left) + metres(way.approach)) / 1609.344 : null,
+    straightMi: all.length > 1 ? metres([all[0], all.at(-1)]) / 1609.344 : null,
+    ground: m ? ${JSON.stringify(PATH_GROUND_LINES)}.map((id) => m.getLayoutProperty(id, "visibility") ?? "visible") : [],
+  };
+})()`;
+
+/** The Landing line and the way in the air, read in one evaluate (the card's miles and the line drawn are one moment). */
+export const pathSample = (page: Page): Promise<PathSample> => page.evaluate(PATH_SAMPLE);
+
+/** The map's pitch, bearing and zoom now. */
+export const mapPose = (page: Page): Promise<[number, number, number]> => page.evaluate(`(() => { const m = ${GLOBE}.map; return [m.getPitch(), m.getBearing(), m.getZoom()]; })()`);
+
+/**
+ * Whether the En-route camera `camera` has settled with the way in the air (smoke-path-card.mjs's settle): on Map, the
+ * 3D view gone (no terrain, no way-aloft layer); in a 3D camera, its share whole, every tile in, the aircraft's layer
+ * there and the way drawn more than `drawnBefore` + 3 frames.
+ */
+export const pathCameraSettled = (page: Page, camera: string, drawnBefore: number): Promise<boolean> =>
+  page.evaluate(
+    camera === "map"
+      ? `(() => { const g = ${GLOBE}; return !!g && g.enRouteCamera === "map" && !g.map.getTerrain() && !g.map.getLayer(${JSON.stringify(PATH_ALOFT)}); })()`
+      : `(() => { const g = ${GLOBE}; const m = g && g.map; const l = m && m.getLayer(${JSON.stringify(PATH_ALOFT)}); return !!l && g.enRouteCamera === ${JSON.stringify(camera)} && g.enRoute.share > 0.99 && m.areTilesLoaded() && !!m.getLayer("en-route-aircraft") && l.implementation.drawnFrames > ${drawnBefore} + 3; })()`,
+  );
+
+/** What wayAloftOnScreen finds: the way's points in the frame, those the map draws the line at, by part, and the other frame's tally. */
+export interface WayOnScreen {
+  inFrame: number;
+  hits: number;
+  byPart: Record<string, { of: number; hits: number }>;
+  other?: string;
+}
+
+/**
+ * Whether the map draws the way left where the way-aloft layer says it is (smoke-path-card.mjs lineOnScreen): three
+ * frames in a row, the layer shown, hidden and shown again, each read off the map's canvas in its render event with the
+ * points the layer reports for that frame (those on the page and not under the Sheet or the bars). A point is seen where
+ * the frame with the layer differs there from the one without by more than `drawnDiff` (the most of R, G and B) within
+ * `nearPx` CSS px; the weaker of the two shown frames stands for both.
+ */
+export const wayAloftOnScreen = (page: Page, { drawnDiff = 40, nearPx = 4 }: { drawnDiff?: number; nearPx?: number } = {}): Promise<WayOnScreen> =>
+  page.evaluate(`(async () => {
+    const m = ${GLOBE}.map;
+    const layer = m.getLayer(${JSON.stringify(PATH_ALOFT)})?.implementation;
+    if (!layer) return { inFrame: 0, hits: 0, byPart: {} };
+    const canvas = m.getCanvas();
+    const box = canvas.getBoundingClientRect();
+    const ratio = canvas.width / canvas.clientWidth;
+    const frame = (visibility) =>
+      new Promise((done) => {
+        m.once("render", () => {
+          const copy = new OffscreenCanvas(canvas.width, canvas.height);
+          const ctx = copy.getContext("2d");
+          ctx.drawImage(canvas, 0, 0);
+          const points = layer.screenPoints().filter((p) => document.elementFromPoint(p.x + box.left, p.y + box.top) === canvas);
+          done({ image: ctx.getImageData(0, 0, canvas.width, canvas.height), points });
+        });
+        m.setLayoutProperty(${JSON.stringify(PATH_ALOFT)}, "visibility", visibility);
+        m.triggerRepaint();
+      });
+    const on = await frame("visible");
+    const off = await frame("none");
+    const on2 = await frame("visible");
+    const { width, height } = off.image;
+    const radius = Math.round(${nearPx} * ratio);
+    const drawnAt = (shot, p) => {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const [x, y] = [Math.round(p.x * ratio + dx), Math.round(p.y * ratio + dy)];
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const k = (y * width + x) * 4;
+          const d = Math.max(...[0, 1, 2].map((c) => Math.abs(shot.image.data[k + c] - off.image.data[k + c])));
+          if (d > ${drawnDiff}) return true;
+        }
+      }
+      return false;
+    };
+    const judge = (shot) => {
+      const byPart = {};
+      let hits = 0;
+      for (const p of shot.points) {
+        const hit = drawnAt(shot, p);
+        byPart[p.part] ??= { of: 0, hits: 0 };
+        byPart[p.part].of++;
+        if (hit) {
+          byPart[p.part].hits++;
+          hits++;
+        }
+      }
+      return { inFrame: shot.points.length, hits, byPart };
+    };
+    const [first, second] = [judge(on), judge(on2)];
+    return first.hits / Math.max(1, first.inFrame) <= second.hits / Math.max(1, second.inFrame) ? { ...first, other: second.hits + "/" + second.inFrame } : { ...second, other: first.hits + "/" + first.inFrame };
+  })()`);
+
+/** The way flown's line width on the map now, as its paint property gives it. */
+export const flownLineWidth = (page: Page): Promise<unknown> => page.evaluate(`${GLOBE}.map.getPaintProperty("journey-flown", "line-width")`);
+
+/** Where the map draws the aircraft `hex` now, [longitude, latitude], or null while it does not. */
+export const drawnLonLat = (page: Page, hex: string): Promise<[number, number] | null> =>
+  page.evaluate(`(() => { const g = ${GLOBE}; const f = g && g.drawn.find((x) => x.properties.id === ${JSON.stringify(hex)}); return f ? f.geometry.coordinates : null; })()`);
+
+/** Lets go of touchDrag's touch. */
+export const touchUp = (page: Page): Promise<void> =>
+  page.evaluate(`(() => { ${GLOBE}.map.getCanvasContainer().dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); })()`);

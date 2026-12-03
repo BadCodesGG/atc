@@ -14,20 +14,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "./lib/chrome.mjs";
 import { isConsoleProblem } from "./lib/console.mjs";
-import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { graphicsChecks } from "./smoke-graphics.mjs";
-import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
 import { mapLabelChecks } from "./smoke-map-labels.mjs";
-import { cardPhotoChecks } from "./smoke-card-photo.mjs";
 import { myLocationChecks } from "./smoke-my-location.mjs";
 import { phoneChecks } from "./smoke-phone.mjs";
 import { runwayVisibleChecks } from "./smoke-runway-visible.mjs";
 import { titleRowChecks, titleRowPointerChecks } from "./smoke-title-row.mjs";
 import { wideColumnChecks } from "./smoke-wide-column.mjs";
-import { enRouteChaseChecks } from "./smoke-en-route-chase.mjs";
-import { resumeFollowChecks } from "./smoke-resume-follow.mjs";
-import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
-import { enRouteJourneyChecks } from "./smoke-en-route-journey.mjs";
 import { airportPickChecks } from "./smoke-airport-pick.mjs";
 import { backChecks } from "./smoke-back.mjs";
 import { sheetChecks } from "./smoke-sheet.mjs";
@@ -1271,33 +1264,14 @@ try {
   // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/smoke-wide-column.mjs).
   await wideColumnChecks({ browser, base: BASE, check });
 
-  await cardPhotoChecks({ browser, base: BASE, check });
-
   // My location and Overhead: geolocation granted and denied at a fixture position near ATL, the list order, the radius change, and the position kept out of the address and a share link (scripts/smoke-my-location.mjs).
   await myLocationChecks({ browser, base: BASE, check });
 
   // The World map's labels: each from its own zoom, the callsigns, none over the Diorama or in the 3D cameras (scripts/smoke-map-labels.mjs).
   await mapLabelChecks({ browser, base: BASE, check });
 
-  // The published procedures in the gate-to-gate journey, and the journey panel's "from" for a flight picked on the map (scripts/smoke-journey-procedures.mjs).
-  await journeyProcedureChecks({ browser, base: BASE, check });
-
-  // The journey under what the live feed brings that the recording does not: a hand into the airport already on show, a quiet transponder, a feed that loses the aircraft (scripts/smoke-journey-live.mjs).
-  await journeyLiveChecks({ browser, base: BASE, check });
-
   // A small airport's runway, drawn clearly darker than its taxiways and the ground by day (scripts/smoke-runway-visible.mjs).
   await runwayVisibleChecks({ browser, base: BASE, check });
-
-  // The En-route view: a followed flight in Chase, with terrain and its model, and back to Map with the terrain gone (scripts/smoke-en-route-chase.mjs).
-  await enRouteChaseChecks({ browser, base: BASE, check });
-  // The Resume: a flight followed in Chase is followed again after a reload and from a share link; one gone from the feed is said so (scripts/smoke-resume-follow.mjs).
-  await resumeFollowChecks({ browser, base: BASE, check });
-
-  // The En-route view's cameras: Chase, Cockpit, Side and Top by button and key, held across reads, and a drag that eases back (scripts/smoke-en-route-cameras.mjs).
-  await enRouteCameraChecks({ browser, base: BASE, check });
-
-  // The En-route view in the Journey: Chase from Atlanta's Diorama to Charlotte's Approach, the switch on phone and tablet, and the fallback to Map (scripts/smoke-en-route-journey.mjs).
-  await enRouteJourneyChecks({ browser, base: BASE, check });
 
   // The header's airport picker with motion on: the map flies to the airport picked and lands there, never back to the one left (scripts/smoke-airport-pick.mjs).
   await airportPickChecks({ base: BASE, check });
