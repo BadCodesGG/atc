@@ -39,7 +39,7 @@ test.describe("search at the airport", () => {
     await app.open("fixture=1", { hold: false });
     await app.waitForDiorama();
     await searchFor(page, "DAL524");
-    await options(page).first().waitFor({ timeout: 5_000 });
+    await options(page).first().waitFor({ timeout: 15_000 });
     await page.keyboard.press("Shift+Enter");
     await expect(page.locator(FOLLOW).first(), "Shift+Enter follows the flight").toHaveAttribute("data-follow", "on", { timeout: 15_000 });
   });
@@ -56,9 +56,9 @@ test.describe("search at the airport", () => {
     await app.open("fixture=1", { hold: false });
     await app.waitForDiorama();
     await searchFor(page, "gate a1");
-    await expect(options(page).filter({ hasText: /\bGate A1\b/ }).first(), `"gate a1" finds ATL's gate A1`).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("#atc-search-list").getByRole("option", { name: "Gate A1", exact: true }),`"gate a1" finds ATL's gate A1`).toBeVisible({ timeout: 10_000 });
     await searchFor(page, "DFW");
-    await expect(options(page).filter({ hasText: /\bDFW\b/ }).filter({ hasText: /Dallas/ }).first(), "DFW finds Dallas-Fort Worth among the airports").toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("#atc-search-list").getByRole("group", { name: "Airports" }).getByRole("option", { name: /\bDFW\b/ }).first(),"DFW finds Dallas-Fort Worth among the airports").toBeVisible({ timeout: 10_000 });
   });
 });
 

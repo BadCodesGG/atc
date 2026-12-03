@@ -291,10 +291,11 @@ test.describe("Back, Forward, Escape and the address", () => {
       }
       await back(page);
       if (onSite(page)) await pan(page);
-      const before = { view: await viewOf(page), address: await addressOf(page) };
+      const before = { view: onSite(page) ? await settledView(page) : null, address: await addressOf(page) };
       await forward(page);
       expect.soft(before.view !== null && onSite(page) && !(await OVER.menu.isOpen(page)), `${name} opens nothing again`).toBe(true);
-      expect.soft(before.view !== null && (await viewOf(page)) === before.view && (await addressOf(page)) === before.address, `... and moves neither the map nor the address: ${await addressOf(page)}`).toBe(true);
+      const after = { view: await viewOf(page), address: await addressOf(page) };
+      expect.soft(before.view !== null && after.view === before.view && after.address === before.address, `... and moves neither the map nor the address: ${JSON.stringify({ before, after })}`).toBe(true);
       await leaves(page, `after ${name}`);
     });
   }
