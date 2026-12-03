@@ -1,0 +1,74 @@
+import { shiftWallClock } from "../support/clock";
+import { expect, test } from "../support/test";
+
+/**
+ * Fragile spots (plan item 9) on the frozen fixture:
+ *
+ * - midnight: a clock built with `hour12: false` reads "24:05" in some engines; the TimeBar must read 00:05
+ *   (clock.ts names the hour cycle);
+ * - `#map=` with a pitch past the map's 85 degrees (86 to 110): read as no view at all (share-link.ts
+ *   parseMapHash), never handed to the map, which would throw or tilt under the ground;
+ * - the address written before the router patches the history (page-address.ts write): a parameter the page
+ *   drops at load (`camera=`) stays dropped through a later navigation and Back.
+ *
+ * Drone giving way to Orbit when the selection clears is in diorama-cameras.spec.ts.
+ */
+
+const pageErrors = (problems: string[]) => problems.filter((p) => p.startsWith("pageerror:"));
+
+test.describe("midnight on the TimeBar", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("five past midnight reads 00:05 on the map, never 24:05", async ({ app, page }) => {
+    // 05:05 UTC on a summer night is 01:05 EDT; 04:05 UTC is 00:05 EDT.
+    await shiftWallClock(page, "2026-07-15T04:05:00Z");
+    await app.open("fixture=1", { hash: "#map=8/40.7/-80.1" });
+    await app.waitForMap();
+    await expect(app.clock, "the map's clock is the reader's own").toHaveAttribute("title", /^Your local time/);
+    await expect(app.clock, "it reads 00:0x after midnight").toContainText(/^00:0\d/);
+    await expect(app.clock).not.toContainText(/^24:/);
+  });
+});
+
+test.describe("a #map= pitch the map cannot show", () => {
+  for (const pitch of [86, 90, 110]) {
+    test(`pitch ${pitch} is read as no view: no error, and the map never tilted past 85`, async ({ app, page, consoleProblems }) => {
+      await app.open("fixture=1", { hash: `#map=8/33.64/-84.43/20/${pitch}` });
+      // Either the address's view is refused (the Diorama shows) or, were it read, the map's pitch is within its limit.
+      await page.locator("main").waitFor();
+      await page.waitForTimeout(6_000);
+      const onMap = await app.onMap();
+      if (onMap) {
+        const s = await app.map();
+        expect.soft(s?.pitch ?? 0, "the map's pitch stays within 85").toBeLessThanOrEqual(85);
+      } else {
+        await app.waitForDiorama();
+      }
+      const hash = await app.mapHash();
+      expect.soft(hash?.pitch ?? 0, `the address carries no pitch past 85 (${page.url().split("#")[1] ?? "no hash"})`).toBeLessThanOrEqual(85);
+      expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
+    });
+  }
+
+  test("pitch 85, the limit, is read and kept", async ({ app }) => {
+    await app.open("fixture=1", { hash: "#map=12/33.64/-84.43/20/85" });
+    await app.waitForMap();
+    const s = await app.waitForMapState((m) => m.pitch > 60, { timeout: 30_000, what: "the map tilted as the address says" });
+    expect.soft(s.pitch, "the map takes pitch 85").toBeGreaterThan(80);
+  });
+});
+
+test.describe("the address written before the router is ready", () => {
+  test("a camera= the page drops at load stays dropped through another airport and Back", async ({ app, page }) => {
+    await app.open("fixture=1&flight=DAL1488&camera=tower");
+    await app.waitForDiorama();
+    await expect.poll(() => new URL(page.url()).searchParams.has("camera"), { message: "camera= is dropped once taken up", timeout: 30_000 }).toBe(false);
+    expect.soft(new URL(page.url()).searchParams.get("fixture"), "... the rest of the address kept").toBe("1");
+    await app.pickAirport("BTP");
+    await expect.poll(() => new URL(page.url()).searchParams.get("airport"), { message: "the picker writes the new airport", timeout: 30_000 }).toBe("btp");
+    expect.soft(new URL(page.url()).searchParams.has("camera"), "camera= does not come back with the router's write").toBe(false);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).searchParams.get("airport"), { message: "Back returns to Atlanta", timeout: 30_000 }).not.toBe("btp");
+    expect.soft(new URL(page.url()).searchParams.has("camera"), "camera= does not come back on Back").toBe(false);
+  });
+});
