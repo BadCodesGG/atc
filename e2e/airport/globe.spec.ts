@@ -1,5 +1,6 @@
 import { GLOBE } from "../support/fiber";
 import { expect, test } from "../support/test";
+import { poll } from "../support/app";
 
 /**
  * The globe: at zooms below 6 on a real GPU the World map is a globe (globe-map.ts globeCapable;
@@ -23,8 +24,8 @@ test.describe("the globe @gpu-only", () => {
     const s = await app.waitForMapState((m) => m.zoom < 6, { what: "the map at a globe zoom" });
     expect.soft(Math.abs(s.zoom - 3.5), `the map opens at the address's zoom (${s.zoom})`).toBeLessThan(0.6);
     expect.soft(Math.abs(s.centre[1] - 37) < 1 && Math.abs(s.centre[0] + 90) < 1, `... and centre (${s.centre})`).toBe(true);
-    await page.waitForTimeout(2_000);
-    const hash = await app.mapHash();
+    // The address is written a moment after the map moves (page-address.ts): read once it carries a view.
+    const hash = await poll(() => app.mapHash(), (h) => !!h, { timeout: 15_000, what: "the address's #map= view" }).catch(() => null);
     expect.soft(hash && hash.zoom < 6 && Math.abs(hash.lat - 37) < 1 && Math.abs(hash.lon + 90) < 1, `the address keeps the globe view (${page.url().split("#")[1]})`).toBe(true);
 
     await page.getByRole("button", { name: "Share this view" }).click();
@@ -39,6 +40,24 @@ test.describe("the globe @gpu-only", () => {
     await again.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
     await expect.poll(() => again.evaluate(PROJECTION), { message: "the shared link opens on the globe", timeout: 30_000 }).toBe("globe");
     await again.close();
+  });
+
+  test("reloaded at a globe zoom, the page opens on the globe again, at the same place", async ({ app, page }) => {
+    await app.open("fixture=1", { hash: "#map=4.2/41.5/-100" });
+    await app.waitForMap();
+    await expect.poll(() => page.evaluate(PROJECTION), { message: "before the reload, the map is a globe", timeout: 30_000 }).toBe("globe");
+    const written = (await poll(() => app.mapHash(), (h) => !!h && h.zoom < 6, { timeout: 15_000, what: "the address at a globe zoom" }))!;
+    expect.soft(Math.abs(written.zoom - 4.2) < 0.6 && Math.abs(written.lat - 41.5) < 1 && Math.abs(written.lon + 100) < 1, `the address holds the view opened (${page.url().split("#")[1]})`).toBe(true);
+
+    await page.reload();
+    await app.waitForMap();
+    await expect.poll(() => page.evaluate(PROJECTION), { message: "after the reload, the map is a globe again", timeout: 30_000 }).toBe("globe");
+    const s = await app.waitForMapState((m) => m.zoom < 6, { timeout: 30_000, what: "the reloaded map at a globe zoom" });
+    expect.soft(Math.abs(s.zoom - written.zoom), `the reload keeps the zoom (${s.zoom} for ${written.zoom})`).toBeLessThan(0.3);
+    expect.soft(Math.hypot(s.centre[1] - written.lat, s.centre[0] - written.lon), `the reload keeps the place (${JSON.stringify(s.centre)})`).toBeLessThan(0.5);
+    expect.soft(await app.onMap(), "the reload opens on the map, not an airport's Diorama").toBe(true);
+    const after = (await poll(() => app.mapHash(), (h) => !!h, { timeout: 15_000, what: "the address after the reload" }))!;
+    expect.soft(after.zoom < 6 && Math.abs(after.lat - written.lat) < 0.5 && Math.abs(after.lon - written.lon) < 0.5, `the address still holds the globe view (${page.url().split("#")[1]})`).toBe(true);
   });
 
   test("from the globe, an airport picked flies in to its Diorama, and zooming out hands back to the map", async ({ app, page }) => {
@@ -64,8 +83,7 @@ test.describe("the globe @gpu-only", () => {
       expect((await app.map())?.zoom ?? 99).toBeLessThan(5.5);
     }).toPass({ timeout: 60_000, intervals: [700] });
     await expect.poll(() => page.evaluate(PROJECTION), { message: "zoomed out, the map is a globe again", timeout: 30_000 }).toBe("globe");
-    await page.waitForTimeout(2_000);
-    const hash = await app.mapHash();
+    const hash = await poll(() => app.mapHash(), (h) => !!h && h.zoom < 6, { timeout: 15_000, what: "the address at a globe zoom" }).catch(() => app.mapHash());
     expect.soft(hash && hash.zoom < 6, `the address follows the map to the globe zoom (${page.url().split("#")[1]})`).toBe(true);
   });
 });

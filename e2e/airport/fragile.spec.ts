@@ -34,11 +34,17 @@ test.describe("a #map= pitch the map cannot show", () => {
   for (const pitch of [79, 86, 110]) {
     test(`pitch ${pitch} is read as no view: no error, and the map never tilted past 78`, async ({ app, page, consoleProblems }) => {
       await app.open("fixture=1", { hash: `#map=8/33.64/-84.43/20/${pitch}` });
-      // Either the address's view is refused (the Diorama shows) or, were it read, the map's pitch is within its limit.
-      await page.locator("main").waitFor();
-      await page.waitForTimeout(6_000);
+      // Either the page opens on the map or on the airport's Diorama; whichever it is decides once it has drawn.
+      await page.locator("main[data-on-map], #movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
       const onMap = await app.onMap();
-      if (onMap) {
+      if (pitch >= 86) {
+        // 86 to 110 is past what the address may carry at all (share-link.ts): the view is dropped and the Diorama shows, drawn.
+        expect.soft(onMap, `pitch ${pitch}: the address's view is dropped, the page opens on the Diorama`).toBe(false);
+        await app.waitForDiorama();
+        const detail = await app.drawn(page.getByRole("application").locator("canvas").first());
+        expect.soft(detail, `pitch ${pitch}: the Diorama draws the airport, not a flat fill (${detail.toFixed(3)})`).toBeGreaterThan(0.05);
+        await expect.soft(app.pickerButton, `pitch ${pitch}: the Diorama is Atlanta's`).toHaveAccessibleName("ATL, change airport");
+      } else if (onMap) {
         const s = await app.map();
         expect.soft(s?.pitch ?? 0, "the map's pitch stays within 78").toBeLessThanOrEqual(78);
       } else {

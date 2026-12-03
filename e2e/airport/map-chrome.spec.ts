@@ -1,6 +1,7 @@
 import { expect, test } from "../support/test";
 import { isDocked, sheetTo } from "../../scripts/lib/sheet.mjs";
 import { type Box, boxes, DATA_CREDIT, overlaps } from "./smoke-helpers";
+import { settled } from "../support/app";
 
 /**
  * The World map's chrome, ported from scripts/smoke.mjs (as it was at ee508ba) lines 781-837: on the map (`#map=` opens on it) the
@@ -35,7 +36,7 @@ for (const [width, height, theme] of SIZES) {
       // The smoke went on without the map; held here as a check of its own, so a red says the map never showed.
       await expect.soft(page.locator("main[data-on-map]"), `${size} on the map: the World map shows`).toBeAttached({ timeout: 30_000 });
       await page.locator(".maplibregl-ctrl-attrib").waitFor({ timeout: 30_000 }).catch(() => {});
-      await page.waitForTimeout(1_500);
+      await settled(page);
 
       const gone: Record<string, boolean> = {};
       for (const sel of GONE) gone[sel] = await page.locator(sel).first().isVisible().catch(() => false);

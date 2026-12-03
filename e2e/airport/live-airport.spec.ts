@@ -1,5 +1,6 @@
-import { metresBetween } from "../support/app";
+import { metresBetween, poll } from "../support/app";
 import { expect, test } from "../support/test";
+import { dioramaRig } from "../support/fiber";
 
 /**
  * The live lane's invariants at an airport (the real feed, no fixture): whatever is in the sky, Atlanta's
@@ -27,8 +28,8 @@ test.describe("an airport on the live feed @live", () => {
       if (!(await button.isEnabled())) continue;
       await button.click();
       await expect.soft(button, `${camera} is pressed`).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
-      await page.waitForTimeout(2_500);
-      expect.soft(await app.detail(canvas), `${camera} draws the airport, not a flat fill`).toBeGreaterThan(DRAWN);
+      await poll(() => dioramaRig(page), (r) => r?.mode === camera.toLowerCase() && r.eased, { timeout: 20_000, what: `the rig eased into ${camera}` }).catch(() => {});
+      expect.soft(await app.drawn(canvas, { timeout: 10_000 }), `${camera} draws the airport, not a flat fill`).toBeGreaterThan(DRAWN);
       const hash = await app.mapHash();
       if (hash) expect.soft(metresBetween(hash, ATL), `${camera} keeps #map= within ${NEAR_M / 1000} km of ATL (${page.url().split("#")[1]})`).toBeLessThan(NEAR_M);
     }

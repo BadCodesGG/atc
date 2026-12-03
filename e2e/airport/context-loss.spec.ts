@@ -17,8 +17,7 @@ test.describe("the Diorama's WebGL context @gpu", () => {
     await app.open("fixture=1");
     await app.waitForDiorama();
     const canvas = page.getByRole("application").locator("canvas").first();
-    await page.waitForTimeout(3_000);
-    const before = await app.detail(canvas);
+    const before = await app.drawn(canvas);
     expect(before, "the Diorama draws before the loss").toBeGreaterThan(0.05);
 
     const lost = await canvas.evaluate(async (c: HTMLCanvasElement) => {
@@ -31,6 +30,7 @@ test.describe("the Diorama's WebGL context @gpu", () => {
       return { ok: gl.isContextLost(), why: "" };
     });
     expect(lost, "the context is lost").toEqual({ ok: true, why: "" });
+    // Measures time: the context stays lost 1.5 s, as a GPU process reset leaves it, before it comes back.
     await page.waitForTimeout(1_500);
     await canvas.evaluate(() => (window as unknown as { __e2eLose: WEBGL_lose_context }).__e2eLose.restoreContext());
 

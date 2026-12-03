@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import type { AppPage } from "../support/app";
+import { type AppPage, steady } from "../support/app";
 import { truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 import { closeMenu, headText, openMenu } from "../../scripts/lib/sheet.mjs";
@@ -149,8 +149,7 @@ test.describe("the board's filtering", () => {
     await app.open("fixture=sequence&type=B717");
     await page.locator("#column-tab-board").click({ timeout: 30_000 });
     await page.locator("[data-board] li, [data-board]").first().waitFor({ timeout: 30_000 }).catch(() => {});
-    await page.waitForTimeout(1_500);
-    const mds = (await rows(page)).length;
+    const mds = (await steady(() => rows(page), "the filtered board to hold still", { every: 500 })).length;
     const name = `filters: the board filters on the aircraft's type, which its rows do not carry (${mds} of ${all})`;
     expect.soft(mds, name).toBeGreaterThan(0);
     expect.soft(mds, name).toBeLessThan(all);

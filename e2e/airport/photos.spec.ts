@@ -38,6 +38,7 @@ test.describe("aircraft photos on the flight card", () => {
     // A fixture does not ask a third party unless `&photos=1` says so.
     await app.open("fixture=1");
     await pickRow();
+    // Measures time: a window past the photo's settle (card-photo.tsx SETTLE_MS) in which nothing may be asked.
     await page.waitForTimeout(1_500);
     {
       const name = "a fixture page asks Planespotters for nothing and draws no photo";
@@ -71,13 +72,57 @@ test.describe("aircraft photos on the flight card", () => {
     await page.unroute(`**${API}*`);
     await stub(null);
     const before = await card.boundingBox();
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith(API), { timeout: 30_000 }).catch(() => null);
     await app.open("fixture=1&photos=1");
     await pickRow();
-    await page.waitForTimeout(2_000);
+    // The route's "none" has come back; the room goes once the card has taken it.
+    expect.soft(await answered, "a flight without a photo: the photo route is asked and answers").not.toBeNull();
+    await expect.soft(page.locator("[data-photo-room]"), "a flight without a photo: the room kept for one goes").toHaveCount(0, { timeout: 10_000 });
     {
       const name = "a flight without a photo has no photo box";
       expect.soft(await page.locator("[data-photo]").count(), name).toBe(0);
       expect.soft(before, name).not.toBeNull();
     }
+  });
+
+  test("a sweep through the rows, each pick under SETTLE_MS after the last, asks for one photo: the last row's", async ({ app, page }) => {
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname.startsWith(API)) asked.push(new URL(r.url()).pathname.slice(API.length));
+    });
+    await page.route(`**${API}*`, (route) => route.fulfill({ json: { photo: { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" } } }));
+    await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
+    await app.open("fixture=1&photos=1");
+    await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
+    await expect(page.locator("#movements-rows button").nth(3), "four rows to sweep through").toBeAttached({ timeout: 30_000 });
+    // Four rows clicked in one task, 120 ms apart (card-photo.tsx SETTLE_MS is 400), each card's title read as it opens.
+    const sweep: { at: number; callsign: string | null }[] = await page.evaluate(async () => {
+      const seen: { at: number; callsign: string | null }[] = [];
+      const ids: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        // A row not picked yet: the list re-sorts as a card opens.
+        const rows = [...document.querySelectorAll<HTMLButtonElement>("#movements-rows button")];
+        const row = rows.find((b) => !ids.includes(b.textContent ?? "")) ?? rows[i];
+        ids.push(row.textContent ?? "");
+        row.click();
+        seen.push({ at: performance.now(), callsign: null });
+        // Measures time: the reader's pace through the rows, well under the settle.
+        await new Promise((r) => setTimeout(r, 120));
+        seen[i].callsign = document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent ?? null;
+      }
+      return seen;
+    });
+    const gaps = sweep.slice(1).map((s, i) => Math.round(s.at - sweep[i].at));
+    expect(Math.max(...gaps), `each pick came under 400 ms after the last (${gaps.join(", ")} ms)`).toBeLessThan(400);
+    const callsigns = sweep.map((s) => s.callsign);
+    expect(new Set(callsigns).size, `the sweep opened four flights' cards (${callsigns.join(", ")})`).toBe(4);
+    const last = callsigns.at(-1)!;
+    const img = page.locator("[data-photo] img");
+    await expect(img, "the last row's card shows its photo").toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("section[aria-label^='Selected flight'] h2"), "the card is still the last row's").toHaveText(last);
+    const hex = ((await img.getAttribute("alt")) ?? "").replace("Photo of aircraft ", "").toLowerCase();
+    // Measures time: a window past another settle in which no other photo may be asked for.
+    await page.waitForTimeout(1_000);
+    expect(asked, `one photo asked for, the last row's (${last}, ${hex})`).toEqual([hex]);
   });
 });

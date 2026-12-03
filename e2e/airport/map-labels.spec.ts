@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { AppPage } from "../support/app";
+import { type AppPage, poll, steady } from "../support/app";
 import { EN_ROUTE, GLOBE, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -34,17 +34,14 @@ const shown = (page: Page): Promise<Shown[]> => page.evaluate(SHOWN);
 async function go(page: Page, { lat, lng }: { lat: number; lng: number }, zoom: number): Promise<void> {
   await page.evaluate(`(${GLOBE}).map.jumpTo({ center: [${lng}, ${lat}], zoom: ${zoom} })`);
   await truthy(page, `(${GLOBE}).map.areTilesLoaded()`, 20_000);
-  await page.waitForTimeout(1_500);
+  // Placed once what the label layers show holds still.
+  await steady(() => shown(page), "the map's labels to be placed", { every: 500 }).catch(() => {});
 }
 
 /** Reads the labels until `ok` holds of them, or ten seconds pass; answers the last read (never throws, so a check reports it). */
 async function until(page: Page, ok: (seen: Shown[]) => boolean): Promise<Shown[]> {
-  let seen = await shown(page);
-  for (let i = 0; i < 20 && !ok(seen); i++) {
-    await page.waitForTimeout(500);
-    seen = await shown(page);
-  }
-  return seen;
+  let seen: Shown[] = [];
+  return poll(async () => (seen = await shown(page)), ok, { timeout: 10_000, every: 500, what: "the labels" }).catch(() => seen);
 }
 
 const of = (seen: Shown[], layer: string): Shown[] => seen.filter((f) => f.layer === layer);
@@ -150,6 +147,7 @@ test.describe("callsigns over traffic", () => {
       return null;
     })()`);
     if (spot) await page.mouse.click(spot.x, spot.y);
+    // Measures time: a window after the click in which nothing may be selected.
     await page.waitForTimeout(800);
     const through: string | null = await page.evaluate(`(${GLOBE}).selectedId`);
     // A missing spot fails both click checks, as the smoke's `!!spot && ...` did.
@@ -174,6 +172,7 @@ test.describe("callsigns over traffic", () => {
     await page.mouse.move(700, 400);
     for (let i = 0; i < 60 && (await page.evaluate<number>(`(${GLOBE}).reveal`)) > 0; i++) {
       await page.mouse.wheel(0, 300);
+      // Measures time: the wheel's ticks paced as a hand turns it.
       await page.waitForTimeout(250);
     }
     const back: Opacities = await page.evaluate(opacities);
@@ -248,7 +247,7 @@ test.describe("phones, three widths and three Themes, text at 200%", () => {
         `(() => { const m = (${GLOBE}).map; const least = (v) => typeof v === "number" ? v : Math.min(...v.slice(3).filter((_, i) => i % 2 === 1)); return Object.fromEntries(${JSON.stringify(LAYERS)}.map((id) => [id, least(m.getLayoutProperty(id, "text-size"))])); })()`,
       );
       await page.evaluate(`document.documentElement.style.fontSize = "200%"`);
-      await page.waitForTimeout(800);
+      await steady(() => shown(page), "the labels placed again at 200% text", { every: 500 }).catch(() => {});
       const scaled = await read();
       const sideways: number = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
       const drawnName = `labels: at ${width} px (${theme}) the selected aircraft's label is drawn, no label under 10 px`;

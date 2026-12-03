@@ -283,6 +283,19 @@ export const mapFramingPoint = (page: Page): Promise<{ x: number; y: number }> =
 
 // ---- reads for the journey-live and journey-procedures ports (below this line) ----
 
+/**
+ * The Diorama rig's camera and whether its ease is over (cameras.ts CameraRig: no switch waiting for a frame, no ease
+ * under way), or null with no rig. Throws when the rig no longer carries the fields this reads, so a renamed field
+ * fails here, by name, rather than as a wait that never ends.
+ */
+export const dioramaRig = (page: Page): Promise<{ mode: string; eased: boolean } | null> =>
+  page.evaluate(`(() => {
+    const r = ${JOURNEY_PORT_RIG};
+    if (!r) return null;
+    if (typeof r.pending !== "boolean" || !("from" in r)) throw new Error("the Diorama's rig has no pending or from (cameras.ts CameraRig)");
+    return { mode: r.mode, eased: !r.pending && r.from === null };
+  })()`);
+
 /** The Diorama's follow (the aircraft its camera follows), found from the model's own element: it lives in the Viewer, below `main`. */
 const DIORAMA_FOLLOW_TEST = `typeof c === "object" && typeof c.id === "string" && typeof c.distance === "number" && "angle" in c`;
 const DIORAMA_FOLLOW = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']" });

@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { searchFor } from "../../scripts/lib/sheet.mjs";
 import { DIORAMA, GLOBE, JOURNEY_EXPR, truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
+import { poll } from "../support/app";
 
 /**
  * The page before the World map is made (the start part of scripts/smoke-graphics.mjs, deleted in d686c9d), held there: the two timers that
@@ -29,6 +30,8 @@ const WIDE = { viewport: { width: 1440, height: 900 } };
 const FAR = { callsign: "QXE2190", registration: null, typeCode: "E170", hex: "a1b2c3", latitude: 46.2, longitude: -112.4, altitudeFt: 31000, groundSpeedKt: 440, route: null };
 
 const drawn = async (page: Page) => expect(await truthy(page, `!!${DIORAMA}`, 60_000), "the Diorama's scene is made").toBe(true);
+/** The Diorama's view now: its labels' placing, which a zoom moves. */
+const viewNow = (page: Page): Promise<string> => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".scene-label")].map((l) => l.style.transform).join("|"));
 const made = (page: Page): Promise<boolean> => page.evaluate(`!!${GLOBE}`);
 const onMap = (page: Page): Promise<boolean> => page.evaluate(() => document.querySelector("main")!.hasAttribute("data-on-map"));
 const shownSoon = (page: Page): Promise<boolean> => page.locator("main[data-on-map]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -75,10 +78,11 @@ test.describe("before the World map is made", () => {
     const link = await page.locator("section[aria-label='Share this view']").getByLabel("Link to this view").inputValue();
     expect.soft({ link, hash: new URL(link).hash, fromHere: link.startsWith(`${baseURL}/?fixture=1`), made: await made(page) }, "before the map is made, Share's link carries no hash").toEqual({ link, hash: "", fromHere: true, made: false });
     await page.evaluate(() => (window as unknown as { next?: { router?: { refresh(): void } } }).next?.router?.refresh());
+    // Measures time: a 2 s window after the refresh in which the bad hash must not come back.
     await page.waitForTimeout(2000);
     expect.soft(page.url(), "... and a refresh of the router does not bring the bad one back").not.toContain("NaN");
     await page.evaluate(() => (location.hash = "#map=NaN/1/2"));
-    await page.waitForTimeout(1000);
+    await poll(() => page.evaluate(() => location.hash), (h) => h === "", { timeout: 10_000, what: "the typed bad hash cleared" }).catch(() => {});
     const typed = page.url();
     expect.soft({ typed, hash: new URL(typed).hash, made: await made(page) }, "... nor does one typed in stay").toEqual({ typed, hash: "", made: false });
     await page.evaluate(() => (location.hash = "#map=7/33.6/-84.4"));
@@ -101,9 +105,11 @@ test.describe("before the World map is made", () => {
     const { page } = app;
     await held(page, "/?fixture=1");
     const zoom = page.getByRole("button", { name: "Zoom out" });
+    // A click at a time, each given until the Diorama's view has moved (or the map shows) before the next.
     for (let i = 0; i < 12 && !(await onMap(page)); i++) {
+      const before = await viewNow(page);
       await zoom.click();
-      await page.waitForTimeout(700);
+      await poll(async () => ({ view: await viewNow(page), map: await onMap(page) }), (s) => s.map || s.view !== before, { timeout: 10_000, what: "the zoom out to move the view" }).catch(() => {});
     }
     expect.soft(await shownSoon(page), "before the map is made, zooming out past the Diorama's farthest goes to it").toBe(true);
   });
@@ -136,6 +142,7 @@ test.describe("before the World map is made", () => {
     const start = await followed();
     expect.soft({ stage: start.stage, hex: !!start.hex, map: start.map, onMap: start.onMap }, "before the map is made, a flight is followed in the Diorama, with no map").toEqual({ stage: "origin", hex: true, map: false, onMap: false });
     const seen = [start];
+    // Measures time: every state on the way is sampled, 150 ms apart, to hold the flight followed all the way.
     for (const end = Date.now() + 90_000; Date.now() < end && !seen.at(-1)!.onMap; await page.waitForTimeout(150)) seen.push(await followed());
     const over = seen.at(-1)!;
     expect.soft(over, "... its climb past the Diorama's farthest has the map made").toMatchObject({ map: true });
@@ -165,7 +172,8 @@ test.describe("a map that cannot be made", () => {
     });
     await page.goto("/?fixture=1");
     await drawn(page);
-    await page.waitForTimeout(8000);
+    // The pick is made once the map has tried to start and failed (atc-app.tsx logs it).
+    await poll(async () => consoleProblems.some((p) => /map failed to start/.test(p)), Boolean, { timeout: 60_000, what: "the map's failure to start" });
     await page.getByRole("button", { name: /change airport/ }).click();
     await page.getByRole("combobox", { name: /Search airports/ }).fill("btp");
     await page.locator(".popover-panel [role=option]").first().click();

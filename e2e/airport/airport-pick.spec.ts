@@ -51,7 +51,8 @@ test.describe("the airport picker with motion on @gpu-only", () => {
     test(`ATL to ${to.toUpperCase()} by ${how}`, async ({ app, page, consoleProblems }) => {
       await app.open("airport=atl&fixture=1");
       await app.waitForDiorama();
-      await page.waitForTimeout(3_000);
+      // The pick starts from Atlanta's Diorama drawn, as a reader's would.
+      await app.drawn(page.getByRole("application").locator("canvas").first());
       if (how === "mouse") {
         await app.pickerButton.click();
         await page.getByRole("combobox", { name: /Search airports/ }).fill(to);
@@ -76,9 +77,11 @@ test.describe("the airport picker with motion on @gpu-only", () => {
           landed = s.header === to && s.url === to && !!s.centre && metresBetween(s.centre, AIRPORT[to]) <= NEAR_M && s.diorama;
           if (landed) break;
         }
+        // Measures time: every header on the way is sampled, 100 ms apart, not only the one landed on.
         await page.waitForTimeout(100);
       }
       // Held a moment past landing, still sampled: the old bounce came a few frames after the switch.
+      // Measures time: a 2 s window after landing in which the header must not go back.
       for (const end = Date.now() + 2_000; Date.now() < end; await page.waitForTimeout(100)) {
         const later = await read();
         if (later && headers.at(-1) !== later.header) headers.push(later.header);

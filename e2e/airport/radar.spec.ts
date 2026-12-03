@@ -2,6 +2,7 @@ import { truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 import { closeMenu, openMenu } from "../../scripts/lib/sheet.mjs";
 import { textOf } from "./smoke-helpers";
+import { poll } from "../support/app";
 
 /**
  * The weather radar layer (RainViewer), ported from scripts/smoke.mjs (as it was at ee508ba) lines 891-961: off until asked for, nothing
@@ -42,6 +43,7 @@ test.describe("the weather radar layer", () => {
     await page.route(`${TILE}**`, (route) => route.fulfill({ body: PNG, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }));
     await app.open("fixture=1", { hash: "#map=5.5/38.5/-96" });
     await page.locator("main[data-on-map]").waitFor({ timeout: 30_000 });
+    // Measures time: a window after the map shows in which nothing may be fetched for the radar while it is off.
     await page.waitForTimeout(2_500);
 
     // The radar's switch is in the menu's Layers group, on the map; its credit on the map above the Sheet.
@@ -68,7 +70,7 @@ test.describe("the weather radar layer", () => {
     await truthy(page, `/^Radar ·/.test(document.querySelector("[data-radar-credit]")?.textContent?.trim() ?? "")`, 15_000);
     const note = await textOf(page, "[data-radar-credit]");
     expect.soft(note, "on, the radar says how old its frame is, not a clock time").toMatch(/^Radar · (1 min ago|2 min ago|just now) · Weather data by RainViewer$/);
-    await page.waitForTimeout(3_000);
+    await poll(async () => requests.tiles, (n) => n > 0, { timeout: 15_000, what: "the radar's tiles asked for" }).catch(() => {});
     {
       const name = `on, the newest frame's tiles are drawn from the tile host (${JSON.stringify(requests)})`;
       expect.soft(requests.index, name).toBeGreaterThanOrEqual(1);
@@ -101,6 +103,7 @@ test.describe("the weather radar layer", () => {
     // A press turns the layer off for real: no read of the index from it, the notice gone, and nothing asked after.
     const asked = requests.index;
     await toggle.click();
+    // Measures time: a window after the press in which the service may not be asked.
     await page.waitForTimeout(1_500);
     {
       const name = "pressed while the service is down, the switch turns the layer off and asks nothing of the service";
@@ -112,6 +115,7 @@ test.describe("the weather radar layer", () => {
     await toggle.click();
     await page.locator(STRIP).getByText(UNAVAILABLE).waitFor({ timeout: 15_000 }).catch(() => {});
     const downReads = requests.index;
+    // Measures time: a 3 s window between retries in which the service may not be asked.
     await page.waitForTimeout(3_000);
     expect.soft(requests.index, `down, the app does not hammer the service between retries (reads ${downReads} then ${requests.index})`).toBe(downReads);
     mode = "ok";

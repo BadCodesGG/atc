@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../support/test";
+import { poll, settled } from "../support/app";
 
 /**
  * J20, the page when its own API fails or is slow (feed-health.ts): with no fixture, every `/api/*` answered by
@@ -82,7 +83,9 @@ test.describe("the feed failing or slow", () => {
       await stubAll(page, 500);
       await page.goto(where.path);
       await expect(app.pickerButton, "the header's airport picker shows").toBeVisible({ timeout: 60_000 });
-      await page.waitForTimeout(8_000);
+      // Judged once the page's own reads have met the 500s.
+      await poll(async () => consoleProblems.filter((p) => / status of 500/.test(p)).length, (n) => n > 0, { timeout: 30_000, what: "a read answered 500" });
+      await settled(page);
       const canvas = page.locator("canvas").filter({ visible: true }).first();
       await expect.soft(canvas, "a canvas draws").toBeVisible();
       await app.pickerButton.click();

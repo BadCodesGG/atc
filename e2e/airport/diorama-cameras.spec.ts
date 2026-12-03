@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { type AppPage, metresBetween, type MapHash, poll } from "../support/app";
-import { fiberFind } from "../support/fiber";
+import { dioramaRig, dioramaRigModeNow } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
 
@@ -22,9 +22,8 @@ const NEAR_M = 40_000;
 const DRAWN = 0.05;
 const CAMERAS = ["Orbit", "Tower", "Drone", "Approach"] as const;
 
-/** The Diorama's camera rig (Orbit, Tower, Drone, Approach), found from the model's own element. */
-const RIG = fiberFind(`typeof c.mode === "string" && typeof c.lookBy === "function"`, { from: "[role='application']" });
-const rigMode = (page: Page) => page.evaluate(`(() => { const r = ${RIG}; return r ? r.mode : null; })()`) as Promise<string | null>;
+/** The Diorama rig's camera now (fiber.ts). */
+const rigMode = (page: Page) => dioramaRigModeNow(page);
 
 const cameraButton = (app: AppPage, name: string) => app.dioramaCameras.getByRole("button", { name, exact: true });
 
@@ -49,9 +48,8 @@ async function judgeCamera(app: AppPage, camera: string, at: { lat: number; lon:
   const button = cameraButton(app, camera);
   await button.click();
   await expect.soft(button, `${where}: ${camera} is pressed`).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
-  await poll(() => rigMode(page), (m) => m === camera.toLowerCase(), { timeout: 15_000, what: `the rig in ${camera}` }).catch(() => {});
   // The ease into a mode takes 1.4 s (cameras.ts CAMERA_EASE_MS); judged once it is over.
-  await page.waitForTimeout(2_000);
+  await poll(() => dioramaRig(page), (r) => r?.mode === camera.toLowerCase() && r.eased, { timeout: 20_000, what: `the rig eased into ${camera}` }).catch(() => {});
   expect.soft(await rigMode(page), `${where}: the Diorama's rig is in ${camera}`).toBe(camera.toLowerCase());
   const hash = await settledHash(app, `${where}, ${camera}`);
   expect.soft(metresBetween(hash, at), `${where}: ${camera} keeps #map= within ${NEAR_M / 1000} km of the airport (${page.url().split("#")[1]})`).toBeLessThan(NEAR_M);
