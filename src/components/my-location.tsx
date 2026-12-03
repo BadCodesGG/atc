@@ -139,7 +139,7 @@ export function BackFromHere({ label, height, onBack }: { label: string; height:
 
 export type Aircraft = TrackedAircraft & Position & { shown?: boolean };
 
-const ROW = "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[14px] bg-well px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2";
+const ROW = "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-md bg-well px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2";
 const SECOND = "flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-well px-4 text-base font-semibold text-ink";
 
 /** What the aircraft is: its group, then its plain type where known ("Helicopter, Bell 407"; "Aircraft" alone with neither). */
@@ -212,7 +212,7 @@ export function OverheadPane(props: OverheadProps) {
     <section aria-label="Overhead" data-overhead={state.kind === "on" ? (state.lost ? "lost" : "on") : state.kind} className={PANE}>
       <SheetHead title={title} sub={sub} onClose={onClose}>
         {state.kind === "on" && (
-          <select aria-label="Within" data-radius-select value={radius} onChange={(e) => onRadius(Number(e.target.value) as RadiusMi)} className="h-[44px] rounded-[14px] bg-well px-2.5 text-base text-ink">
+          <select aria-label="Within" data-radius-select value={radius} onChange={(e) => onRadius(Number(e.target.value) as RadiusMi)} className="h-[44px] rounded-md bg-well px-2.5 text-base text-ink">
             {RADII_MI.map((r) => (
               <option key={r} value={r}>
                 {r} mi

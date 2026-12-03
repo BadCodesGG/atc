@@ -115,16 +115,21 @@ function aircraftIcon(): ImageData {
   return ctx.getImageData(0, 0, size, size);
 }
 
-/** The airport chip, as the page's own chips are: a rounded panel with a hairline ring, stretched to fit its text. */
+/**
+ * The airport chip, as the page's labels are: a panel with a hairline ring and the corner of the radius scale's
+ * --radius-sm (globals.css), stretched to fit its text. `radius` is the stretch zones' margin, which holds the corner.
+ */
 function chipImage(key: ThemeKey): { data: ImageData; radius: number; size: number } {
   const p = PALETTES[key];
   const size = 48;
   const radius = 16;
+  // The image is drawn at a pixel ratio of 2, and the ring's path runs 1.5 px in from its edge.
+  const corner = Math.min(radius, 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-sm"))) - 1.5;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   ctx.beginPath();
-  ctx.roundRect(1.5, 1.5, size - 3, size - 3, radius - 2);
+  ctx.roundRect(1.5, 1.5, size - 3, size - 3, corner);
   ctx.fillStyle = p.chip;
   ctx.fill();
   ctx.lineWidth = 2;

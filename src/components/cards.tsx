@@ -15,7 +15,7 @@ const ESTIMATE = "Estimated time of arrival, from the distance left and the grou
 /** What the map's faint, dashed lines are: the flight card and the journey card say it under the facts, while one is drawn. */
 export const ESTIMATES_NOTE = "Faint and dashed lines are estimates.";
 /** The line that says a journey ends on the map, in the delay note's box. */
-const END_LINE = "rounded-[14px] bg-well px-3 py-2 text-[13px] leading-[1.45] text-note";
+const END_LINE = "rounded-md bg-well px-3 py-2 text-[13px] leading-[1.45] text-note";
 
 
 /**
@@ -90,7 +90,7 @@ function EnRouteSwitch({ camera, cameras, onChange }: { camera: EnRouteCamera; c
 function Delays({ here, status, direction, far }: { here: string; status: NasStatus | null | undefined; direction: FlightCardData["direction"]; far: string | null }) {
   if (status === undefined) return null;
   const line =
-    "rounded-[14px] bg-well px-3 py-2 text-[13px] leading-[1.45] text-note";
+    "rounded-md bg-well px-3 py-2 text-[13px] leading-[1.45] text-note";
   if (status === null) {
     const text = "FAA delay status is unavailable right now.";
     return (
@@ -160,7 +160,7 @@ export function CameraSwitch({ camera, available, onChange }: CameraProps) {
   );
 }
 
-const WELL = "flex min-w-0 flex-auto flex-col gap-0.5 rounded-[14px] bg-well px-[10px] py-2";
+const WELL = "flex min-w-0 flex-auto flex-col gap-0.5 rounded-md bg-well px-[10px] py-2";
 
 /** A card's key figures. */
 function Facts({ facts, climb, gate }: { facts: [string, string][]; climb?: FlightCardData["climb"]; gate?: [string, string] | null }) {

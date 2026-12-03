@@ -100,7 +100,7 @@ export function FilterControl({ filters, options, readout, onChange }: FilterCon
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
-        className={`flex min-h-[52px] items-center gap-3 rounded-[14px] px-3.5 text-left ${active ? "bg-accent text-on-accent" : "bg-well text-ink"}`}
+        className={`flex min-h-[52px] items-center gap-3 rounded-md px-3.5 text-left ${active ? "bg-accent text-on-accent" : "bg-well text-ink"}`}
       >
         {FUNNEL}
         <span className="flex min-w-0 flex-1 flex-col">

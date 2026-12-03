@@ -48,7 +48,7 @@ export function CardPhoto({ hex }: { hex: string }) {
       {photo && (
         // Not displayed until the picture has loaded, so a broken one never shows a box.
         <figure data-photo hidden={!shown} className="flex h-full flex-col gap-1">
-          <a href={photo.link} target="_blank" rel="noopener" className="block min-h-0 flex-1 overflow-hidden rounded-[10px] bg-well outline-offset-2">
+          <a href={photo.link} target="_blank" rel="noopener" className="block min-h-0 flex-1 overflow-hidden rounded-md bg-well outline-offset-2">
             {/* The CDN's own URL, as the API gave it: the terms allow no proxy, rewrite or copy of the image. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

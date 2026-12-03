@@ -4,6 +4,22 @@
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
 }
 
+/* The corner radii: one scale, and nothing else in the app names a radius (src/app/radius.test.ts fails on a raw one).
+   Same kind of element, same step: floating panels (the Sheet, the top bar, the notice, popovers) lg; what sits inside
+   a panel's 16 px padding (tiles, list rows, notes, fields, the photo) md, the panel's radius less that padding, so the
+   corners are concentric; labels drawn on the map and the scene sm; small marks (swatches, credit lines) xs. Every
+   control (buttons, segmented controls and their thumbs, chips, icon buttons) is a pill or a circle: rounded-full,
+   concentric in any track whatever its padding. Static, so the canvas that draws the map's airport chip can read
+   --radius-sm whether or not a class uses it. The reset drops Tailwind's own steps, so an old name draws nothing. */
+@theme static {
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 28px;
+  --radius-full: calc(infinity * 1px);
+}
+
 /* Light: toy diorama, a bright paper-and-pastel look. Not inline: the scene overlay and the
    chrome's hairline rings read these as CSS variables, and the dark theme below swaps them by
    redefining the variables. */
@@ -155,7 +171,7 @@
   color: #ffffff;
   background: rgba(10, 14, 20, 0.66);
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 
 /* The colour the frame clears to, behind the chrome's scrims: the page colour until the diorama's frame
@@ -180,6 +196,13 @@ main .maplibregl-ctrl.maplibregl-ctrl-attrib {
 
 main .maplibregl-ctrl-attrib a {
   color: inherit;
+}
+
+/* MapLibre's own 12 px corners on the folded credit and its button, as the page's controls are: a pill and a circle. */
+main .maplibregl-ctrl-attrib.maplibregl-compact,
+main .maplibregl-ctrl-attrib.maplibregl-compact-show,
+main .maplibregl-ctrl-attrib-button {
+  border-radius: var(--radius-full);
 }
 
 /* Above the Sheet where it is Tucked (a raised one covers it), and at the foot where the panel is docked. */
@@ -223,7 +246,7 @@ main {
   display: flex;
   flex-direction: column;
   overflow: clip;
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: 0 -8px 24px rgba(20, 20, 20, 0.08), 0 0 0 1px var(--color-hairline);
   touch-action: none;
 }
@@ -251,13 +274,13 @@ main {
   position: relative;
   z-index: 1;
   margin: 0 auto -8px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   outline-offset: -8px;
 }
 .sheet-handle > span {
   width: 40px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-label);
   opacity: 0.6;
 }
@@ -307,7 +330,7 @@ main {
     height: auto;
     max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
     padding: 0;
-    border-radius: 24px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 8px 24px rgba(20, 20, 20, 0.08), 0 0 0 1px var(--color-hairline);
     touch-action: auto;
   }
@@ -449,7 +472,7 @@ body {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
 }
 .here-circle {
   border: 2px solid color-mix(in srgb, var(--color-here) 70%, transparent);

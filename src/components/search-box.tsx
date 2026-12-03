@@ -208,7 +208,7 @@ export function SearchPane({ read, onFlight, onPlace, onAirport, onRemote, mapFo
           setStamp((s) => s + 1);
         }}
         onKeyDown={onKeyDown}
-        className="h-[48px] w-full appearance-none rounded-xl bg-well px-3.5 text-base text-ink text-ellipsis outline-none placeholder:text-muted focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink)] [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-[48px] w-full appearance-none rounded-md bg-well px-3.5 text-base text-ink text-ellipsis outline-none placeholder:text-muted focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink)] [&::-webkit-search-cancel-button]:appearance-none"
       />
       <p id="atc-search-help" className="sr-only">
         Type to search. Arrow keys move through the results, Enter picks one, Shift with Enter picks a flight and follows it, Escape closes search. Press slash to search from anywhere.
@@ -269,7 +269,7 @@ function OptionRow({ option, active, onHover, onChoose }: { option: Option; acti
       onMouseDown={(e) => e.preventDefault()}
       onPointerMove={onHover}
       onClick={() => onChoose(false)}
-      className={`flex min-h-[44px] ${disabled ? "cursor-default" : "cursor-pointer"} items-center gap-3 rounded-lg px-3 py-1.5 text-left ${active ? "bg-selected shadow-[0_0_0_1px_var(--color-selected-ring)]" : ""}`}
+      className={`flex min-h-[44px] ${disabled ? "cursor-default" : "cursor-pointer"} items-center gap-3 rounded-md px-3 py-1.5 text-left ${active ? "bg-selected shadow-[0_0_0_1px_var(--color-selected-ring)]" : ""}`}
     >
       <Row option={option} onFollow={() => onChoose(true)} />
     </div>
