@@ -62,7 +62,7 @@ import { isTypingTarget, SearchPane, useSearchKey } from "./search-box";
 import { ShareControl } from "./share-control";
 import { quietArrival } from "@/lib/journey-arrival";
 import { journeyFrame, type ReaderAction, releasesJourney } from "@/lib/journey-release";
-import { arrivedCard, selectedOf } from "@/lib/journey-card";
+import { arrivedCard, heldDrawn, type HeldDrawn, selectedOf } from "@/lib/journey-card";
 import { flightPhase, journeyView } from "@/lib/journey-view";
 import { type FlightIdentity, lostNote, type MapFlight, mapFlightCard, soughtStep } from "@/lib/globe/map-flight";
 import { mapFollowOrigin } from "@/lib/route-fit";
@@ -851,6 +851,8 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
   const sheetFrame = sheet.frameRef;
   const leaderRef = useRef<SVGLineElement>(null);
   const pickedRef = useRef<string | null>(null);
+  /** The journey's flight as this diorama last drew it, for the card to keep while the feed has lost the aircraft: kept across a scene rebuilt for a theme. */
+  const heldRef = useRef<HeldDrawn<TrafficEntry> | null>(null);
   /** The flight the page's own link picked (useSearch): its card was open before the reader did anything. */
   const linkedRef = useRef<string | null>(null);
   // A diorama made while a flight is followed on the map (one followed from the map, near its origin) opens on that flight, as the origin's does when it climbs out.
@@ -1925,8 +1927,6 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
       observer.observe(host);
 
       let entries: TrafficEntry[] = entriesRef.current;
-      /** The journey's flight as this diorama last drew it, for the card to keep while the feed has lost the aircraft. */
-      let lastFollowed: TrafficEntry | null = null;
       // filters: how far each aircraft is faded out for them, and the predicted paths left once those are taken away.
       const ghosts = new Ghosts();
       const seen = seenRef.current;
@@ -2188,10 +2188,9 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         if (owner) pickedRef.current = owner.hex;
         // Picked by the link no longer, once another has been.
         if (pickedRef.current !== linkedRef.current) linkedRef.current = null;
-        const drawnNow = owner && entries.find((e) => e.aircraft.id === owner.hex);
-        if (drawnNow) lastFollowed = drawnNow;
-        else if (!owner || lastFollowed?.aircraft.id !== owner.hex) lastFollowed = null;
-        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: lastFollowed });
+        const drawnNow = (owner && entries.find((e) => e.aircraft.id === owner.hex)) ?? null;
+        const held = (heldRef.current = heldDrawn(heldRef.current, { airport: airport.code, journey: owner, drawn: drawnNow }));
+        const found = selectedOf({ entries, picked: pickedRef.current, featured, journey: owner, held: held?.entry ?? null });
         // A flight that went quiet by its stand is shown parked there, whatever its last listing said.
         const arrived = owner?.arrived();
         const selected = found && arrived?.quiet && found.aircraft.id === owner!.hex ? { ...found, card: arrivedCard(found.card, arrived) } : found;
