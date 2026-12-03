@@ -3,7 +3,7 @@ import type { AppPage } from "../support/app";
 import { EN_ROUTE, GLOBE, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { BUSY, LAYERS, NAMES, QUIET, stubMap } from "./map-stubs";
+import { BUSY, LAYERS, NAMES, QUIET, stubMap } from "../support/map-stubs";
 
 /**
  * The World map's labels (ported from scripts/smoke-map-labels.mjs): each kind is drawn from its own zoom and not

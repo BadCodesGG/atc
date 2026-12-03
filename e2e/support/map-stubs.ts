@@ -1,11 +1,12 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { TILE } from "../../scripts/lib/en-route.mjs";
-import { flatTerrainTiles } from "../support/stubs";
+import { flatTerrainTiles } from "./stubs";
 
 /**
  * The World map's own tiles, glyphs and imagery, made here (ported from scripts/smoke-map-labels.mjs), so the
- * label specs need no network and nothing depends on what the live map holds: a vector tile holds every kind of
- * name the map draws, on a grid round QUIET, and each glyph is a block.
+ * sw lane needs no third-party map host and nothing depends on what the live map holds: a vector tile holds every
+ * kind of name the map draws, on a grid round QUIET (and nothing elsewhere), and each glyph is a block. test.ts
+ * answers every sw test's map from here (its `offlineMap`); the live lane keeps the real hosts.
  */
 
 /** Open country in Alabama, no modelled airport near it: the names alone. */
@@ -121,16 +122,23 @@ function glyphs(stack: string, range: string): Buffer {
 
 const OPEN = { "access-control-allow-origin": "*" };
 
-/** Answers the map's own requests from here: its tiles, glyphs and imagery, and the terrain flat. Call before app.open. */
-export async function stubMap(page: Page): Promise<void> {
-  await page.route("https://tiles.openfreemap.org/**", (r) => {
+/** OpenFreeMap's credit, as its TileJSON carries it, so the map's credit line reads as it does live. */
+const OPENFREEMAP_CREDIT = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+/**
+ * Answers the map's third-party hosts from here: OpenFreeMap's TileJSON, tiles and glyphs, the USGS imagery, and
+ * the terrain flat. On a page or a whole context (every page it opens); a route a spec adds later on its page
+ * runs first, so a spec's own stub still wins.
+ */
+export async function stubMap(target: Page | BrowserContext): Promise<void> {
+  await target.route("https://tiles.openfreemap.org/**", (r) => {
     const url = new URL(r.request().url());
     const glyph = /^\/fonts\/([^/]+)\/(\d+-\d+)\.pbf$/.exec(url.pathname);
     if (glyph) return r.fulfill({ body: glyphs(decodeURIComponent(glyph[1]), glyph[2]), contentType: "application/x-protobuf", headers: OPEN });
     const at = /\/(\d+)\/(\d+)\/(\d+)\.pbf$/.exec(url.pathname);
     if (at) return r.fulfill({ body: tile(Number(at[1]), Number(at[2]), Number(at[3])), contentType: "application/x-protobuf", headers: OPEN });
-    return r.fulfill({ json: { tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/stub/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 }, headers: OPEN });
+    return r.fulfill({ json: { tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/stub/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14, attribution: OPENFREEMAP_CREDIT }, headers: OPEN });
   });
-  await page.route("https://basemap.nationalmap.gov/**", (r) => r.fulfill({ body: TILE, contentType: "image/png", headers: OPEN }));
-  await flatTerrainTiles(page);
+  await target.route("https://basemap.nationalmap.gov/**", (r) => r.fulfill({ body: TILE, contentType: "image/png", headers: OPEN }));
+  await flatTerrainTiles(target);
 }

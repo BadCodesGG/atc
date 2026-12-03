@@ -38,9 +38,12 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
 - `support/app.ts`: `AppPage`, the page object (DOM, role, aria and URL first), `poll`, `parseMapHash`.
 - `support/fiber.ts`: the only file that reaches React's fiber (the map's camera, the journey, the Diorama's rig).
 - `support/stubs.ts`: `/api/*` stubs by bare canonical path, the en-route flight, flat terrain tiles.
+- `support/map-stubs.ts`: the map's third-party hosts (OpenFreeMap's tiles and glyphs, the USGS imagery, the terrain)
+  made locally; `test.ts` answers every sw test's map from it (live and gpu keep the real hosts). The legacy smokes
+  launch their own Chrome and are not covered.
 - `support/clock.ts`: `shiftWallClock` (Date only, time still running); Playwright's `page.clock` for stepping.
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
-- `support/console.ts`: the clean-console rule and its allow-list (as `scripts/smoke.mjs`).
+- `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`, shared with the smokes).
 - `regressions/`: the gate, one spec per bug the owner met.
 - `live/`: the live lane's invariants.
 - `legacy-smokes.spec.ts`: each `scripts/smoke*.mjs` as one test until it is ported.
