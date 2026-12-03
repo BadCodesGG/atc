@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksToFollow, type FollowFetcher, lookupFollowed, readFollow, resumeNotice, withFollow } from "./follow-link";
+import { asksToFollow, type FollowFetcher, lookupFollowed, readFollow, resumeNotice, strayFollow, withFollow } from "./follow-link";
 import { MILE_M, shareableMap, stripPosition } from "./my-location";
 import { mapHashOf, readShareView, shareLink } from "./share-link";
 import { NO_FILTERS } from "./filters";
@@ -160,5 +160,24 @@ describe("asksToFollow", () => {
   it("tells a Resume's flight from a selection's", () => {
     expect(asksToFollow(new URLSearchParams("flight=JBU1897&follow=chase"))).toBe(true);
     expect(asksToFollow(new URLSearchParams("flight=JBU1897"))).toBe(false);
+  });
+});
+
+describe("strayFollow: a follow= that names no flight to follow is taken out of the address", () => {
+  const BASE = "https://atc.badcodes.dev/";
+  it("takes out a follow with no flight, keeping the rest", () => {
+    expect(strayFollow(`${BASE}?follow=chase&airport=clt#map=7/33.6/-84.4`)?.href).toBe(`${BASE}?airport=clt#map=7/33.6/-84.4`);
+  });
+
+  it("takes out a follow and an empty or unusable flight with it", () => {
+    expect(strayFollow(`${BASE}?flight=&follow=side`)?.href).toBe(BASE);
+    expect(strayFollow(`${BASE}?flight=%24%24&follow=chase&fixture=1`)?.href).toBe(`${BASE}?fixture=1`);
+  });
+
+  it("leaves an address alone that asks to follow a flight it can name, or has no follow", () => {
+    expect(strayFollow(`${BASE}?flight=JBU1897&follow=bogus`)).toBeNull();
+    expect(strayFollow(`${BASE}?flight=AB&follow=chase`)).toBeNull();
+    expect(strayFollow(`${BASE}?flight=DAL1947`)).toBeNull();
+    expect(strayFollow(BASE)).toBeNull();
   });
 });

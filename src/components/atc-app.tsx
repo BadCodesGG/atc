@@ -79,7 +79,7 @@ import { useSearch } from "./use-search";
 import type { SearchProps } from "./search-box";
 import type { FlightAnswer } from "@/lib/flight-lookup";
 import { remoteSummary, type RemoteSummary } from "@/lib/search";
-import { asksToFollow, FLIGHT_PARAM, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, withFollow } from "@/lib/follow-link";
+import { asksToFollow, FLIGHT_PARAM, type FollowLink, lookupFollowed, readFollow, type ResumeCamera, type ResumeMiss, resumeNotice, strayFollow, withFollow } from "@/lib/follow-link";
 import { type RadarControl, useRadar } from "./use-radar";
 // alerts
 import { inBounds } from "@/lib/alerts";
@@ -568,8 +568,13 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
     resumeRef.current = null;
     return resume;
   };
-  // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already.
-  useEffect(readResume, []);
+  // Read as the page mounts, unless the Diorama's own effects (which run first) have taken it already. A follow= that
+  // names no flight to follow goes from the address then, so no later `flight=` is read as a Resume's.
+  useEffect(() => {
+    readResume();
+    const clean = strayFollow(window.location.href);
+    if (clean) pageAddress().write(clean);
+  }, []);
   const resumeCameraRef = useRef<ResumeCamera | null>(null);
   const [resumeNote, setResumeNote] = useState<string | null>(null);
   const resumeFailed = (name: string, kind: ResumeMiss) => {
