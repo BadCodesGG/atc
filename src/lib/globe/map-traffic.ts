@@ -76,12 +76,17 @@ export function mergeRegions(regions: readonly RegionSnapshot[], origin: Origin,
 /** Degrees between two compass bearings, 0 to 180. */
 const apart = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 
+/** An aircraft as classify and skyPhase read it. */
+export type SkyPoint = { latitude: number; longitude: number; altitudeFt: number; onGround: boolean; verticalRateFpm: number | null; headingDeg: number };
+
 /** What an aircraft is doing, as the map colours it. */
-export function classify(
-  a: { latitude: number; longitude: number; altitudeFt: number; onGround: boolean; verticalRateFpm: number | null; headingDeg: number },
-  airports: readonly Airport[],
-): SkyKind {
-  if (a.onGround) return "ground";
+export function classify(a: SkyPoint, airports: readonly Airport[]): SkyKind {
+  return skyPhase(a, airports).kind;
+}
+
+/** What an aircraft is doing (classify), and the built airport it is arriving at or departing from (null on the ground or cruising). */
+export function skyPhase(a: SkyPoint, airports: readonly Airport[]): { kind: SkyKind; airport: Airport | null } {
+  if (a.onGround) return { kind: "ground", airport: null };
   let nearest: { airport: Airport; distance: number; x: number; y: number } | null = null;
   for (const airport of airports) {
     // The aircraft in the airport's metres: x east, y north of it.
@@ -89,15 +94,17 @@ export function classify(
     const distance = Math.hypot(x, y);
     if (distance < ARRIVAL_RANGE_M && (!nearest || distance < nearest.distance)) nearest = { airport, distance, x, y };
   }
-  if (!nearest) return "cruise";
+  const cruise = { kind: "cruise" as const, airport: null };
+  if (!nearest) return cruise;
   const above = a.altitudeFt - nearest.airport.elevationFt;
-  if (above > ARRIVAL_CEILING_FT) return "cruise";
+  if (above > ARRIVAL_CEILING_FT) return cruise;
   const toward = apart(a.headingDeg, (Math.atan2(-nearest.x, -nearest.y) * 180) / Math.PI) < TOWARD_DEG;
   const rate = a.verticalRateFpm;
-  if (rate !== null && rate <= -CLIMB_FPM && toward) return "arriving";
-  if (rate !== null && rate >= CLIMB_FPM && !toward) return "departing";
-  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return toward ? "arriving" : "departing";
-  return "cruise";
+  const at = nearest.airport;
+  if (rate !== null && rate <= -CLIMB_FPM && toward) return { kind: "arriving", airport: at };
+  if (rate !== null && rate >= CLIMB_FPM && !toward) return { kind: "departing", airport: at };
+  if ((rate === null || Math.abs(rate) < CLIMB_FPM) && above < CIRCUIT_FT) return { kind: toward ? "arriving" : "departing", airport: at };
+  return cruise;
 }
 
 interface Point<P> {

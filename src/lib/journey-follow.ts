@@ -1,5 +1,5 @@
 import type { Place } from "./aircraft-state";
-import { type Airport, airportByCode } from "./airports";
+import { AIRPORTS, type Airport, airportByCode } from "./airports";
 import type { FeedSource } from "./feed-source";
 import { lookupCallsign } from "./flight-lookup";
 import { FEET, type Origin, toGeo, toLocal } from "./geo";
@@ -11,6 +11,7 @@ import { type Landing, landing, lineMetres } from "./journey-card";
 import { groundOf, journeyLines } from "./journey-procedure";
 import type { HexSnapshot } from "./hex";
 import { type JourneyEnd, journeyEnd, journeyProgress, type JourneyProgress, type JourneyShot, journeyShot } from "./journey";
+import { routeFits } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import { groundView, seenOnGround } from "./globe/camera";
 import type { OrbitView } from "./scene/orbit";
@@ -138,6 +139,8 @@ export class Journey {
   readonly origin: Airport;
   stage: JourneyStage = "origin";
   private route: FlightRoute | null;
+  /** A route the lookup learned before the aircraft was seen, judged (offerRoute) at its first sighting. */
+  private offered: FlightRoute | null = null;
   private end: JourneyEnd;
   /** Whether `origin` is where the flight set out; false when it is only the built airport nearest it (a flight picked on the map). */
   private readonly originKnown: boolean;
@@ -242,6 +245,7 @@ export class Journey {
   /** The flight was drawn or read at `fix`: it is not lost, and it is held there if it is on the ground. */
   private reported(fix: JourneyFix): void {
     this.lastReport = this.sky.clock();
+    if (this.offered) this.offerRoute(this.offered, fix);
     this.ground = fix.onGround ? fix : null;
     if (!fix.onGround) {
       this.groundTrail = [];
@@ -648,6 +652,18 @@ export class Journey {
     }
   }
 
+  /**
+   * Takes a route the lookup learned where it fits what the aircraft is doing at `fix` (route-fit.ts): a callsign's
+   * next leg, or one far off its way, is no route (the card says the route is unknown). With no fix yet it waits for the first.
+   */
+  private offerRoute(route: FlightRoute, fix: JourneyFix | null): void {
+    this.offered = fix ? null : route;
+    if (!fix || !routeFits(route, fix, AIRPORTS)) return;
+    this.route = route;
+    this.end = journeyEnd(route);
+    this.pointEnds();
+  }
+
   private async lookUpRoute(): Promise<void> {
     try {
       // The route answers the normalised callsign's address only (any other spelling is a redirect).
@@ -657,9 +673,7 @@ export class Journey {
       if (this.stopped || !res.ok) return;
       const body = (await res.json()) as { route?: FlightRoute | null };
       if (this.stopped || !body.route) return;
-      this.route = body.route;
-      this.end = journeyEnd(body.route);
-      this.pointEnds();
+      this.offerRoute(body.route, this.fix());
     } catch {
       // Without a route the journey ends on the map, and says so.
     }

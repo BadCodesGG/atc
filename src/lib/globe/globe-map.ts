@@ -11,6 +11,7 @@ import { withMapHash } from "../share-link";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
+import { fittingRoute } from "../route-fit";
 import type { OrbitView } from "../scene/orbit";
 import type { ThemeKey } from "../scene/theme";
 import { type MapFeed, REGION_RECKON, type SharedSky, trackerFeed } from "../shared-sky";
@@ -1312,7 +1313,8 @@ export class GlobeMap {
     }
     const a = tracked[found];
     const at = aircraft.features[found].geometry.coordinates;
-    const route = this.routeOf(a.callsign);
+    // A route that does not fit what the aircraft is doing (its next leg, say) is none (route-fit.ts).
+    const route = fittingRoute(this.routeOf(a.callsign), { latitude: at[1], longitude: at[0], altitudeFt: a.altitudeFt, onGround: a.onGround, verticalRateFpm: a.verticalRateFpm, headingDeg: a.headingDeg }, AIRPORTS);
     const path = selectedPath(this.history.track(a.id), at, route);
     this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, labelled ? this.subjectLabel(a, at, "selected") : null);
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);

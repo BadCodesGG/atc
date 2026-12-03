@@ -65,6 +65,7 @@ import { journeyFrame, type ReaderAction, releasesJourney } from "@/lib/journey-
 import { arrivedCard, selectedOf } from "@/lib/journey-card";
 import { flightPhase, journeyView } from "@/lib/journey-view";
 import { type FlightIdentity, lostNote, type MapFlight, mapFlightCard, soughtStep } from "@/lib/globe/map-flight";
+import { mapFollowOrigin } from "@/lib/route-fit";
 // weather
 import type { Metar } from "@/lib/metar";
 import { atmosphere, backdropOver } from "@/lib/scene/atmosphere";
@@ -125,8 +126,6 @@ const NOTICE_MS = 8000;
 const MAP_FOLLOW_MS = 250;
 /** How far down the frame, CSS pixels, the colour under the header's fade is read: the middle of its solid part. */
 const SCRIM_ROW_PX = 56;
-/** A flight followed from the map this near its origin, metres, brings that airport's diorama up first. */
-const FOLLOW_NEAR_M = 150_000;
 /**
  * How long a flight the search sent the map to may take to be selected there and still be followed,
  * ms: the fly there, and a few reads of its traffic.
@@ -1040,11 +1039,10 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
     const hex = flight && readHex(flight.id);
     const at = globe?.selectedAt;
     if (!globe || !flight || !hex || !at || flight.lostAt !== null) return;
-    const named = flight.route && airportByCode(flight.route.origin.code.toLowerCase());
-    const nearest = AIRPORTS.reduce((best, a) => (Math.hypot(...toLocal(a, at.latitude, at.longitude)) < Math.hypot(...toLocal(best, at.latitude, at.longitude)) ? a : best));
-    const origin = named || nearest;
-    const near = origin.code !== airport.code && Math.hypot(...toLocal(origin, at.latitude, at.longitude)) < FOLLOW_NEAR_M;
-    world.startJourney({ hex, callsign: flight.callsign ?? hex.toUpperCase(), origin, route: flight.route, originKnown: !!named }, () => {
+    // The card's route already fits what the aircraft is doing (route-fit.ts); its origin, or a stand-in that is never its destination.
+    const { origin, originKnown, landHere } = mapFollowOrigin(flight.route, { ...at, altitudeFt: flight.altitudeFt, onGround: flight.onGround, verticalRateFpm: flight.verticalRateFpm, headingDeg: flight.headingDeg ?? 0 }, AIRPORTS);
+    const near = origin.code !== airport.code && landHere;
+    world.startJourney({ hex, callsign: flight.callsign ?? hex.toUpperCase(), origin, route: flight.route, originKnown }, () => {
       // The page's diorama is the origin's while the flight is still near it, as it is when a flight climbs out of its own: the map's camera and the diorama's metres then agree.
       if (near) onAirport(origin.code, undefined, "landing");
       world.journeyToMap(globe.view, airportByCode(globe.airportCode) ?? origin, performance.now());

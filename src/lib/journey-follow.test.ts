@@ -200,6 +200,32 @@ describe("how far it has come, for a flight followed from the map", () => {
     await vi.waitFor(() => expect(j.features(null, CLT).flown[0]).toEqual([ATL.longitude, ATL.latitude]));
   });
 
+  it("does not take a learned route that does not fit what the aircraft is doing (its next leg): the route stays unknown", async () => {
+    const { feed, answer } = slowRoute();
+    const j = fromMap(feed);
+    j.sight(approach, performance.now());
+    // Descending into Charlotte, filed under the callsign's next leg out of it.
+    answer({ origin: end("CLT", where(CLT)), destination: end("MEM", { latitude: 35.0424, longitude: -89.9767 }) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(j.status(0)).toMatchObject({ from: null, to: null });
+    expect(j.destination).toBeNull();
+  });
+
+  it("judges a route learned before the aircraft is seen at its first sighting", async () => {
+    const { feed, answer } = slowRoute();
+    const j = fromMap(feed);
+    answer({ origin: end("CLT", where(CLT)), destination: end("MEM", { latitude: 35.0424, longitude: -89.9767 }) });
+    await new Promise((r) => setTimeout(r, 20));
+    j.sight(approach, performance.now());
+    expect(j.status(0)).toMatchObject({ from: null, to: null });
+    const fits = slowRoute();
+    const k = fromMap(fits.feed);
+    fits.answer({ origin: end("ATL", where(ATL)), destination: end("CLT", where(CLT)) });
+    await new Promise((r) => setTimeout(r, 20));
+    k.sight(approach, performance.now());
+    expect(k.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
+  });
+
   it("is still measured from the airport it is followed out of, when that is where it set out", () => {
     const j = follow({ route: route("ATL", "CLT") });
     j.sight({ ...fix, latitude: ATL.latitude + 0.05, longitude: ATL.longitude }, performance.now());
