@@ -8,8 +8,12 @@ import { expect, test } from "../support/test";
  */
 
 const ATL = { lat: 33.6367, lon: -84.4281 };
-/** The map's projection as its style has it ("globe" or "mercator"). */
-const PROJECTION = `(() => { const g = ${GLOBE}; if (!g) return null; const p = g.map.getProjection ? g.map.getProjection() : g.map.getStyle().projection; return p ? p.type : "mercator"; })()`;
+/**
+ * The map's projection at its zoom now, "globe" or "mercator". The style's (map-style.ts) is "mercator", or on a
+ * capable GPU an expression on zoom, "vertical-perspective" (MapLibre's globe) up to 4.5 and Mercator from 6, so
+ * the globe is that expression at a zoom under 6.
+ */
+const PROJECTION = `(() => { const g = ${GLOBE}; if (!g) return null; const p = g.map.getProjection ? g.map.getProjection() : g.map.getStyle().projection; const t = p ? p.type : "mercator"; if (t === "globe" || t === "vertical-perspective") return "globe"; return Array.isArray(t) && t.includes("vertical-perspective") && g.map.getZoom() < 6 ? "globe" : "mercator"; })()`;
 
 test.describe("the globe @gpu-only", () => {
   test("a #map= view below zoom 6 opens on the globe, kept in the address and the share link", async ({ app, page }) => {
