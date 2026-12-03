@@ -679,8 +679,9 @@ export class GlobeMap {
   }
 
   /**
-   * How much of a 3D camera the Handover leaves the view, this frame (enRouteShare): 1 between the two ends,
-   * easing to 0 at the Handover band, so the 3D camera eases into the journey's own shot there.
+   * How much of a 3D camera the Handover leaves the view, this frame (enRouteShare): 1 between the two ends
+   * and through the Handover band's outer stretch, 0 where the Diorama covers the map, so the 3D camera eases
+   * into the journey's own shot there.
    */
   setEnRouteShare(share: number): void {
     this.enRoute.setShare(share);

@@ -212,18 +212,23 @@ it, with no second canvas.
 - **The 3D camera eases into the journey's own shot at both ends** (`src/lib/globe/en-route-journey.ts`,
   ticket #23). The Diorama is drawn on the flat map's camera, so the Handover's crossfade needs the map flat
   and on the journey's own Map shot. The view is therefore the 3D camera's framing blended into that shot
-  (`blendPlacement`) by a share: none of the 3D camera inside the Handover band of the Diorama at that end
-  of the journey, all of it from 2.5 times the band's outer edge out, even in log distance between
-  (`enRouteShare`, the share's target). The share is moved toward that target at an even pace in time
+  (`blendPlacement`) by a share: all of the 3D camera until the journey's own shot reaches the inner edge of
+  the Handover band of the Diorama at that end of the journey, where the Diorama covers the map, and none of
+  it inside (`enRouteShare`, the share's target). An end whose Diorama cannot take the flight (the
+  destination's feed does not have it yet) gives no band, so the 3D camera holds there (`handoverBand`).
+  Until 2026-12 the share was none of it inside the whole band and all of it only from 2.5 times the band's
+  outer edge out; a flight minutes from landing then showed only the flat map with a 3D camera picked. The share is moved toward that target at an even pace in time
   (`ShareEase`, all the way in 1.2 s), so a band that changes with the airport never steps the camera, and
   smoothed once at both ends where it is used (`shareBlend`, in `EnRouteController`: the camera's blend and
-  the Handover's crossfade both read it), which eases it in log distance and in time alike. The ease runs
+  the Handover's crossfade both read it). The crossfade into the Diorama therefore runs over that ease
+  (`SHARE_EASE_S`), the Diorama faded in by as much as the camera has come down to the flat shot. The ease runs
   on real elapsed time however far apart the frames are; a gap
   between frames is never taken as a pause by its length alone, only the page being hidden (its
   `visibilitychange`) is, and the first frame after it is shown again does not move it. Leaving the origin,
   a 3D camera chosen in its Diorama (offered on the flight card there) is held until the map has the flight
-  and takes over once the flight is out of the band; arriving, it eases into the journey's shot, the terrain
-  and the layer come off at a share of nothing, and the usual Handover follows. The Diorama then opens in its
+  and eases in from the flat shot (`ShareEase` started at a share of nothing) once the journey's shot is past
+  the band's inner edge; arriving, it holds through the band's outer stretch, then eases into the journey's
+  shot as the Handover takes the flight, the terrain and the layer coming off at a share of nothing. The Diorama then opens in its
   Approach camera when it has one for the flight, else Orbit. Map eases out the same way, and takes the
   terrain off only once the camera is the flat shot, so the map never shows a frame of tiles it has not
   loaded (the half second of blank map a cut to Map showed). A return to Map (picked, or a fallback) the
