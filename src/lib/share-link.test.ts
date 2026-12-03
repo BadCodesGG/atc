@@ -35,7 +35,9 @@ describe("a #map= hash, read for a share link and by the map", () => {
 
   it("names no view for a tilt past the map's limit (79 to 85 included), so a share link never leads to a map that opens on the world", () => {
     expect(parseMapHash(`#map=8/40.7/-80.1/20/${MAX_PITCH}`)).toMatchObject({ pitch: MAX_PITCH });
-    for (const pitch of [MAX_PITCH + 1, 79, 85, 86]) expect(parseMapHash(`#map=8/40.7/-80.1/20/${pitch}`), String(pitch)).toBeNull();
+    // 85 was share-link.ts's own limit before it read the map's: 79 to 85 named a view the map drops.
+    const OLD_LIMIT = 85;
+    for (const pitch of [MAX_PITCH + 1, OLD_LIMIT, OLD_LIMIT + 1]) expect(parseMapHash(`#map=8/40.7/-80.1/20/${pitch}`), String(pitch)).toBeNull();
     expect(readShareView(`${BASE}?airport=atl#map=8/40.7/-80.1/20/80`).map).toBeNull();
   });
 });

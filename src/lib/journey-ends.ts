@@ -195,7 +195,8 @@ export class JourneyEnds {
       if (this.stopped || this.destination?.airport !== airport) return;
       this.wind = body?.wind ?? null;
     } catch {
-      // A missed read leaves the last wind; without one the inbound bearing picks the runway.
+      // A read that fails outright leaves the last wind; an answer with no report (the route's `{ unavailable: true }`)
+      // clears it, and without one the inbound bearing picks the runway.
     }
   }
 }

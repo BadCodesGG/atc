@@ -9,7 +9,8 @@ import { weatherFor } from "../support/weather";
  * 200 `{ unavailable: true }` (route.ts), so the console stays clean; a 502 from in front of it (a proxy, an older
  * server) still leaves the page without weather, the only console line Chrome's own failed load.
  *
- * With no fixture, every other `/api/*` is answered from here: an empty sky, no delay programs, no squawks.
+ * With no fixture, every other `/api/*` is answered from here: an empty sky, no delay programs, no squawks. One
+ * catch-all on the page, rather than stubs.ts's `stubApi` per path, so no read reaches the server's upstreams at all.
  */
 
 const empty = () => ({ time: Date.now() / 1000, aircraft: [], routes: {} });

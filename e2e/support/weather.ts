@@ -11,7 +11,7 @@ import { type Metar, parseMetarResponse } from "../../src/lib/metar";
  */
 
 /** The wind the default answer carries, from the west: what most specs flew under before the stub. */
-export const DEFAULT_WIND_DEG = 270;
+const DEFAULT_WIND_DEG = 270;
 
 /** A whole METAR as the route answers it (Atlanta's recorded report, its station renamed), with a steady 8 kt wind from `directionDeg`. */
 export function weatherFor(airport: string, directionDeg = DEFAULT_WIND_DEG): Metar {
@@ -29,6 +29,9 @@ export function weatherFor(airport: string, directionDeg = DEFAULT_WIND_DEG): Me
 export async function stubWeather(target: Page | BrowserContext, directionDeg = DEFAULT_WIND_DEG): Promise<void> {
   await target.route(
     (url) => url.pathname.startsWith("/api/weather/"),
-    (route) => route.fulfill({ json: weatherFor(new URL(route.request().url()).pathname.split("/").pop() ?? "", directionDeg) }),
+    (route) => {
+      const airport = new URL(route.request().url()).pathname.slice("/api/weather/".length);
+      return route.fulfill({ json: weatherFor(airport, directionDeg) });
+    },
   );
 }
