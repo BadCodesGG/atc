@@ -2,7 +2,7 @@ import { shiftWallClock } from "../support/clock";
 import { expect, test } from "../support/test";
 
 /**
- * Fragile spots (plan item 9) on the frozen fixture:
+ * Fragile spots, each a bug the app could quietly bring back, on the frozen fixture:
  *
  * - midnight: a clock built with `hour12: false` reads "24:05" in some engines; the TimeBar must read 00:05
  *   (clock.ts names the hour cycle);

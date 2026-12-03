@@ -233,7 +233,7 @@ it, with no second canvas.
   terrain off only once the camera is the flat shot, so the map never shows a frame of tiles it has not
   loaded (the half second of blank map a cut to Map showed). A return to Map (picked, or a fallback) the
   frames have not finished 1.6 s after it began (`RETURN_TO_MAP_S`: a device drawing a frame every few
-  seconds, as the smokes' software GL does in Top over terrain) is finished by a timer, which puts the camera
+  seconds, as the end-to-end suite's software GL does in Top over terrain) is finished by a timer, which puts the camera
   on the journey's flat shot as it takes the terrain off, so Map is back in under 2 s of wall-clock time
   whatever the frame rate. The arrival ease has no timer: it follows the flight.
 - **The way left is drawn in the air in a 3D camera, by a layer of its own under the aircraft's** (owner's decision,
@@ -267,7 +267,7 @@ it, with no second canvas.
   up. Each step takes Auto's 3 s settling and 2.5 s of slow frames, so from High a slow camera rides up to
   about 14 s before it gives way to Map; the owner approved that order on 2026-12-03 (it was a drop after
   about 4 s, before Auto had settled). `?fps=hold` keeps a 3D camera whatever
-  its frame rate: the smokes' software GL draws it at a few frames a second.
+  its frame rate: the end-to-end suite's software GL draws it at a few frames a second.
 
 The Diorama stays as it is: a separate overlay canvas on the same camera, crossfading during the Handover.
 

@@ -1,17 +1,18 @@
 import type { Page } from "@playwright/test";
+import { poll } from "./app";
 
 /**
- * The layout sweep the graphics specs share, copied from scripts/smoke-phone.mjs (THEMES, SIZES, sweep, setSize)
- * and scripts/smoke-graphics.mjs (menuSurface, choicesOff; deleted in d686c9d), so these specs depend on no smoke
- * script. Each in-page function is handed to page.evaluate as a function (never a string to
- * waitForFunction: the app's CSP has no 'unsafe-eval').
+ * The layout sweep the chrome and graphics specs share (from scripts/smoke-phone.mjs and scripts/smoke-graphics.mjs,
+ * both deleted): the phone sizes and Themes, what of the chrome is off the screen, under another or under 44 px, and
+ * the graphics menu's surface and choices. Each in-page function is handed to page.evaluate as a function (never a
+ * string to waitForFunction: the app's CSP has no 'unsafe-eval').
  */
 
 export const THEMES = ["light", "dark", "satellite"] as const;
 export type Theme = (typeof THEMES)[number];
 
 const WIDTHS = [280, 320, 344, 360, 390, 412, 440];
-const HEIGHT = 844;
+export const HEIGHT = 844;
 
 export interface Size {
   width: number;
@@ -63,9 +64,30 @@ export const sweep = (closed: boolean): string[] => {
 export async function setSize(page: Page, { width, percent }: Size, height = HEIGHT): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.evaluate((p) => document.documentElement.style.setProperty("font-size", `${p}%`), percent);
-  await page.waitForTimeout(200);
-  // Measured again in a frame of the page's, which software GL can be slow to draw.
-  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  // Laid out for it: the page's own width and root font size in force, and every control where it was a frame ago
+  // (the page answers a resize in a frame of its own, which software GL can be slow to draw).
+  let last = "";
+  await poll(
+    async () => {
+      const now = await page.evaluate(
+        ({ w, p }) =>
+          new Promise<string>((done) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (innerWidth !== w || document.documentElement.style.fontSize !== `${p}%`) return done("");
+                done([...document.querySelectorAll("main button, main input, [data-sheet]")].map((el) => { const r = el.getBoundingClientRect(); return `${r.left|0},${r.top|0},${r.width|0},${r.height|0}`; }).join(";"));
+              }),
+            ),
+          ),
+        { w: width, p: percent },
+      );
+      const same = now !== "" && now === last;
+      last = now;
+      return same;
+    },
+    Boolean,
+    { timeout: 10_000, every: 50, what: `the page laid out at ${width} px and ${percent}%` },
+  );
 }
 
 /**

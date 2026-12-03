@@ -1,7 +1,7 @@
 import { expect, test } from "../support/test";
 
 /**
- * J20, WebGL context loss and restore on the Diorama (plan item 6): the GPU process resets, a driver update, a
+ * J20, WebGL context loss and restore on the Diorama: the GPU process resets, a driver update, a
  * tab the browser reclaims. The Diorama's canvas loses its context (WEBGL_lose_context), then gets it back: the
  * airport must draw again, with no uncaught error. Chrome's own GL warnings about the lost context are let through.
  */

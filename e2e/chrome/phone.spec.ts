@@ -1,21 +1,21 @@
 import type { Page } from "@playwright/test";
-import { HEIGHT, setSize, SIZES, sweep, THEMES } from "../../scripts/lib/sizes.mjs";
+import { HEIGHT, setSize, SIZES, sweep, THEMES } from "../support/layout-sweep";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { CARD, closeMenu, GLOBE, HANDLE, heightIs, noRadar, openMenu, PHONE, press, pressInMenu, ROWS, searchFor, sheetTo, sleep, waitForTruthy } from "./chrome";
+import { CARD, closeMenu, GLOBE, HANDLE, heightIs, noRadar, openMenu, PHONE, press, pressInMenu, ROWS, searchFor, settled, sheetTo, waitForTruthy } from "./chrome";
 
 /**
  * Phones (J19): every control inside the screen from 280 px up and with the root font size enlarged, at each height of
  * the Sheet and with each part open; the text inputs at the 16 px an iPhone browser asks for before it stops zooming
  * the page in on them; the World map at rest while the Diorama covers it; and the map's canvas capped at 2x. Ported
- * from scripts/smoke-phone.mjs (its sizes and sweep are scripts/lib/sizes.mjs).
+ * from scripts/smoke-phone.mjs (its sizes and sweep are support/layout-sweep.ts).
  */
 
 const AIRPORTS = "button[aria-label$='change airport']";
 const SHARE = "button[aria-label='Share this view']";
 const TABS = ["pulse", "board", "movements"].map((tab) => `#column-tab-${tab}`);
-/** Where the World map opens to follow the flight the smokes know in the fixture's sky (scripts/lib/en-route.mjs). */
+/** Where the World map opens to follow the en-route flight in the fixture's sky (support/stubs.ts). */
 const JOURNEY_AT = "#map=7/33.6/-84.4";
 
 /** Everything off the screen at this size: at each height of the Sheet, with each of its tabs, the picker, share, the menu and search open, and (in the Diorama) with a flight's card. */
@@ -26,7 +26,7 @@ async function sweepOpen(page: Page, surface: string): Promise<string[]> {
   const unfold = async (what: string) => {
     const folds = page.locator("button[aria-expanded='false'] >> visible=true").filter({ hasText: /^(Show|See) |more$/ });
     for (let i = await folds.count(); i > 0; i--) await folds.first().evaluate((el: HTMLElement) => el.click());
-    await sleep(50);
+    await settled(page);
     await look(`${what}, unfolded`);
   };
   const heights = async (what: string) => {
@@ -39,22 +39,22 @@ async function sweepOpen(page: Page, surface: string): Promise<string[]> {
   if (surface === "diorama")
     for (const tab of TABS) {
       await press(page, tab);
-      await sleep(80);
+      await settled(page);
       if ((await page.locator(tab).getAttribute("aria-selected")) !== "true") found.push(`${tab}: did not open`);
       await look(tab);
       await unfold(tab);
     }
   for (const [what, selector] of [["share", SHARE], ["airports", AIRPORTS]]) {
     await press(page, selector);
-    await sleep(80);
+    await settled(page);
     if ((await page.locator(selector).first().getAttribute("aria-expanded")) !== "true") found.push(`${what}: did not open`);
     await look(what);
     await press(page, selector);
-    await sleep(50);
+    await settled(page);
   }
   await openMenu(page);
   await press(page, "button[aria-label^='Filters']");
-  await sleep(80);
+  await settled(page);
   await look("the menu, its filters open");
   await unfold("the menu, its filters open");
   await closeMenu(page);
@@ -111,7 +111,7 @@ for (const theme of THEMES) {
         if (surface === "flight" || surface === "journey") await stubEnRouteFlight(page);
         await app.open(query, { hash, hold: false });
         await page.locator(ready).first().waitFor({ timeout: 90_000 });
-        await sleep(1000);
+        await settled(page, 30_000);
         if (surface === "flight") await selectFlight(page);
         else if (surface === "journey") await startJourney(page);
         else if (surface === "map") {
@@ -156,7 +156,7 @@ async function inputSizes(page: Page): Promise<[string, number][]> {
   await sheetTo(page, "half");
   for (const opener of [AIRPORTS, SHARE]) {
     await press(page, opener);
-    await sleep(150);
+    await settled(page);
     await add();
     await press(page, opener);
   }
@@ -282,35 +282,32 @@ test.describe("the World map at rest under the Diorama", () => {
     const before = (await page.evaluate("window.__mapDraws")) as number;
     await page.locator("[role='application']").focus();
     await page.keyboard.press("q");
-    await sleep(1500);
-    expect.soft(await page.evaluate("window.__mapDraws"), "the Diorama's camera turned: the map follows it").toBeGreaterThan(before);
+    await expect.soft.poll(() => page.evaluate("window.__mapDraws") as Promise<number>, { message: "the Diorama's camera turned: the map follows it", timeout: 15_000 }).toBeGreaterThan(before);
     seen = await quiet(page);
     expect.soft(seen.draws, "... and rests again").toBe(0);
 
     // A camera put somewhere else (an address edited by hand) is brought back under the Diorama's own.
     const at = (await page.evaluate(`${GLOBE}.map.getZoom()`)) as number;
     await page.evaluate("location.hash = '#map=5/40/-100'");
-    await sleep(2000);
-    const backTo = (await page.evaluate(`({ zoom: ${GLOBE}.map.getZoom(), hash: location.hash })`)) as { zoom: number; hash: string };
-    expect.soft(Math.abs(backTo.zoom - at) < 0.01 && !backTo.hash.startsWith("#map=5/"), `a map camera moved from under the Diorama is brought back to it, the address too ${JSON.stringify({ at, ...backTo })}`).toBe(true);
+    await expect
+      .soft.poll(async () => { const backTo = (await page.evaluate(`({ zoom: ${GLOBE}.map.getZoom(), hash: location.hash })`)) as { zoom: number; hash: string }; return Math.abs(backTo.zoom - at) < 0.01 && !backTo.hash.startsWith("#map=5/") ? true : JSON.stringify({ at, ...backTo }); }, { message: "a map camera moved from under the Diorama is brought back to it, the address too", timeout: 15_000 })
+      .toBe(true);
     await page.evaluate("history.replaceState(history.state, '', location.pathname + location.search)");
-    await sleep(2000);
-    expect.soft(await page.evaluate("location.hash"), "... and an address that loses the camera has it written back").toMatch(/#map=/);
+    await expect.soft.poll(() => page.evaluate("location.hash") as Promise<string>, { message: "... and an address that loses the camera has it written back", timeout: 15_000 }).toMatch(/#map=/);
 
     // The Handover out, and back in.
     for (let i = 0; i < 40 && !((await page.locator("main[data-on-map]").count()) && (await opacity(page)) === 1); i++) {
       await openMenu(page);
       await press(page, "button:text-is('Zoom out')");
-      await sleep(600);
+      await settled(page);
     }
     await closeMenu(page);
     const led = await drawsOver(page, 2000);
     expect.soft(led.draws > 0 && (await opacity(page)) === 1, `the Handover to the World map: it draws, its markers at full strength ${JSON.stringify(led)}`).toBe(true);
     expect.soft(await page.evaluate(`${GLOBE}.owed.arcs || ${GLOBE}.owed.procedure`), "... and the route and the procedure learned under the Diorama are drawn").toBeFalsy();
     await pressInMenu(page, "Map style", "Light");
-    await sleep(2000);
     // `reveal` is -1 from the style's load until the reveal is set on it: full strength alone is also what a fresh style has.
-    expect.soft([await opacity(page), await page.evaluate(`${GLOBE}.reveal`)], "a theme change on the World map: its markers stay at full strength, the reveal set again").toEqual([1, 0]);
+    await expect.soft.poll(async () => [await opacity(page), await page.evaluate(`${GLOBE}.reveal`)], { message: "a theme change on the World map: its markers stay at full strength, the reveal set again", timeout: 15_000 }).toEqual([1, 0]);
     await pressInMenu(page, "View", "Reset view");
     await page.locator("main:not([data-on-map])").waitFor({ timeout: 60_000 });
     seen = await quiet(page);
@@ -343,7 +340,7 @@ test.describe("the map's canvas ratio", () => {
     await app.open("fixture=1", { hold: false });
     await page.locator(ROWS).first().waitFor({ state: "attached", timeout: 60_000 });
     await waitForTruthy(page, `!!${GLOBE}`, 60_000);
-    await sleep(1000);
+    await settled(page, 30_000);
     const scale = (selector: string) =>
       page.evaluate((s) => {
         const canvas = document.querySelector<HTMLCanvasElement>(s)!;
@@ -355,14 +352,9 @@ test.describe("the map's canvas ratio", () => {
     for (const [dpr, want] of [[1, 1], [2.5, 2], [1.5, 1.5], [3, 2]]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: HEIGHT, deviceScaleFactor: dpr, mobile: true });
       // Within the first frames after: few a second on software GL, so waited for rather than slept through.
-      const end = Date.now() + RATIO_WAIT_MS;
-      const there = (ratio: number) => Number.isFinite(ratio) && Math.abs(ratio - want) < RATIO_TOLERANCE;
-      let seen = await map();
-      while (!there(seen) && Date.now() < end) {
-        await sleep(RATIO_POLL_MS);
-        seen = await map();
-      }
-      expect.soft(there(seen), `... and at ${want}x once the screen is ${dpr}x (${seen})`).toBe(true);
+      await expect
+        .soft.poll(async () => { const seen = await map(); return Number.isFinite(seen) && Math.abs(seen - want) < RATIO_TOLERANCE ? true : seen; }, { message: `... and at ${want}x once the screen is ${dpr}x`, timeout: RATIO_WAIT_MS, intervals: [RATIO_POLL_MS] })
+        .toBe(true);
     }
   });
 });

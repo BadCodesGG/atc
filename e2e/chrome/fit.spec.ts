@@ -1,10 +1,9 @@
 import type { Page } from "@playwright/test";
-import { STATE } from "../../scripts/lib/en-route.mjs";
-import { sweep, THEMES } from "../../scripts/lib/sizes.mjs";
+import { sweep, THEMES } from "../support/layout-sweep";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { CARD, closeMenu, FOLLOW, GLOBE, noRadar, openMenu, pageErrors, press, ROWS, searchFor, sleep, waitForTruthy } from "./chrome";
+import { CARD, closeMenu, EN_ROUTE, FOLLOW, GLOBE, noRadar, openMenu, pageErrors, press, ROWS, searchFor, settled, waitForTruthy } from "./chrome";
 
 /**
  * Criterion k of the Sheet (J19): no control off the screen, under another or smaller than 44 px (scripts/lib/sizes.mjs
@@ -32,8 +31,7 @@ async function across(page: Page, closed: boolean): Promise<string[]> {
   const found: string[] = [];
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    await sleep(250);
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await settled(page);
     // A height or a panel on its way there is judged where it comes to rest.
     await waitForTruthy(page, `document.querySelector("[data-sheet]")?.dataset.moving === undefined`, 10_000).catch(() => {});
     for (const f of await page.evaluate(sweep, closed)) found.push(`${size.width}x${size.height}: ${f}`);
@@ -77,10 +75,10 @@ for (const theme of THEMES) {
       await noRadar(page);
       await app.open(`fixture=1&fps=hold${themed}`);
       await page.locator("#movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
-      await sleep(1000);
+      await settled(page, 30_000);
       await judge(page, "airport");
       await searchFor(page, "DAL");
-      await sleep(400);
+      await settled(page);
       await judge(page, "search", false);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
@@ -88,18 +86,18 @@ for (const theme of THEMES) {
       await judge(page, "menu", false);
       await closeMenu(page);
       await page.getByRole("button", { name: "10x", exact: true }).first().evaluate((el: HTMLElement) => el.click());
-      await sleep(600);
+      await settled(page);
       await judge(page, "replay");
       await page.locator("button:has([data-live])").first().evaluate((el: HTMLElement) => el.click());
       await page.setViewportSize(START);
       await page.locator(ROWS).first().evaluate((el: HTMLElement) => el.click());
       await page.locator(CARD).waitFor({ timeout: 30_000 });
-      await sleep(600);
+      await settled(page);
       await judge(page, "card");
       await press(page, `${FOLLOW}[data-follow='off']`);
       // In its own airport's Diorama a followed flight keeps its card (the Journey's card is the map's), its Follow on.
       await page.locator(`${FOLLOW}[data-follow='on']`).waitFor({ timeout: 30_000 });
-      await sleep(600);
+      await settled(page);
       await judge(page, "following in the Diorama");
       expect.soft(errors, "the airport's page threw nothing at any size").toEqual([]);
     });
@@ -112,7 +110,7 @@ for (const theme of THEMES) {
       await app.open(`fixture=1&fps=hold${themed}`, { hash: "#map=7/33.6/-84.4" });
       await app.waitForMap();
       await waitForTruthy(page, `!!${GLOBE} && ${GLOBE}.drawn.length > 0`, 60_000);
-      await sleep(1000);
+      await settled(page, 30_000);
       await judge(page, "World map");
       await page.setViewportSize(START);
       await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
@@ -122,11 +120,11 @@ for (const theme of THEMES) {
       await press(page, `${FOLLOW}[data-follow='off']`);
       const cameras = page.getByRole("group", { name: "En-route camera" });
       await cameras.waitFor({ state: "attached", timeout: 30_000 });
-      await sleep(1000);
+      await settled(page, 30_000);
       await judge(page, "following on the World map");
       await page.setViewportSize(START);
       await cameras.getByRole("button", { name: "Chase", exact: true }).evaluate((el: HTMLElement) => el.click());
-      await waitForTruthy(page, `(() => { const s = ${STATE}; return s && s.camera === "chase" && s.drawn > 2; })()`, 60_000);
+      await waitForTruthy(page, `(() => { const s = ${EN_ROUTE}; return s && s.camera === "chase" && s.drawn > 2; })()`, 60_000);
       await judge(page, "following in Chase");
       expect.soft(errors, "the World map's page threw nothing at any size").toEqual([]);
     });

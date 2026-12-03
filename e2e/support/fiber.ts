@@ -6,7 +6,7 @@ import { poll } from "./app";
 /**
  * The one place a spec reaches the page's objects through React's fiber: the page exposes no handle on its
  * map, journey or Diorama camera. Everything else in e2e/ asserts on the DOM, roles, aria and the URL. These
- * wrap scripts/lib/page.mjs's fiber() and GLOBE, so the smokes and the specs read the page the same way.
+ * wrap scripts/lib/page.mjs's fiber() and GLOBE (shared with scripts/measure-relief.mjs).
  * Each read is an expression for page.evaluate (the app's CSP has no 'unsafe-eval', so never
  * page.waitForFunction with a string: poll with evaluate, as app.ts's `poll` does).
  */

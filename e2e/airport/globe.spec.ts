@@ -2,7 +2,7 @@ import { GLOBE } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
- * Plan item 5, the globe: at zooms below 6 on a real GPU the World map is a globe (globe-map.ts globeCapable;
+ * The globe: at zooms below 6 on a real GPU the World map is a globe (globe-map.ts globeCapable;
  * SwiftShader always gets Mercator, so this is the gpu lane's alone). The address's `#map=` view, the share
  * link, the fly-in to an airport and the zoom-out handover back to the map must all hold at globe zooms.
  */

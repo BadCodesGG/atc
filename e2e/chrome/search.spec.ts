@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight, stubFlightLookup } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { CARD, FOLLOW, pageErrors, searchFor, sleep } from "./chrome";
+import { CARD, FOLLOW, pageErrors, searchFor } from "./chrome";
 
 /**
  * Search (J3): flights, gates and airports at the airport on show, its messages when nothing matches, a flight
@@ -118,7 +118,8 @@ test.describe("search during a Journey @gpu", () => {
     await app.waitForMapState((s) => s.camera === "map", { what: "the Journey on Map" });
     await page.locator("[data-open-search]").click();
     await page.locator("#atc-search").pressSequentially("2345");
-    await sleep(1500);
+    // Measures time: a camera key acts within a frame, so nothing switching over 1.5 s is the check.
+    await page.waitForTimeout(1500);
     expect((await app.map())?.camera, "digits typed in search leave the camera on Map").toBe("map");
     await expect(page.locator("#atc-search"), "and are typed into the box").toHaveValue("2345");
     await page.keyboard.press("Escape");

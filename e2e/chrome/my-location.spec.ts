@@ -1,9 +1,8 @@
 import type { Page } from "@playwright/test";
-import { STATE } from "../../scripts/lib/en-route.mjs";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { depthOf, GLOBE, sleep, waitForTruthy } from "./chrome";
+import { depthOf, EN_ROUTE, GLOBE, settled, settledView, steady, waitForTruthy } from "./chrome";
 
 /**
  * My location and Overhead (J12), on the frozen fixture (its ATL region): with geolocation granted at a position
@@ -77,6 +76,8 @@ async function opened(app: { open: (q: string, o: { hash: string; hold: boolean 
   await stubTiles(page);
   await app.open(`fixture=1${theme === "light" ? "" : `&theme=${theme}`}${query}`, { hash: VIEW, hold: false });
   await app.waitForMap();
+  await settled(page, 30_000);
+  await settledView(page);
   return requests;
 }
 
@@ -97,21 +98,22 @@ test.describe("My location and Overhead, granted, docked", () => {
   test("the button, the dot, the list in order, the radius, a pick, and nothing written holds the position", async ({ app, page }) => {
     const requests = await opened(app, page);
     const button = page.locator("[data-my-location]");
-    await sleep(3000);
     const placeBefore = await page.evaluate(() => window.location.hash);
     const box = await button.boundingBox();
     expect.soft(box && [Math.round(box.width), Math.round(box.height)], "the button shows, 44px").toEqual([44, 44]);
     await button.click();
     await expect.soft(page.locator("[data-here-dot]"), "the map draws the dot").toHaveCount(1, { timeout: 30_000 });
     await expect.soft(page.locator("[data-overhead='on']"), "the Sheet shows Overhead").toHaveCount(1, { timeout: 15_000 });
-    await sleep(5000);
-    const at10 = await distances(page);
+    await expect.poll(async () => (await distances(page)).length, { message: "Overhead lists aircraft", timeout: 30_000 }).toBeGreaterThan(0);
+    const at10 = await steady(() => distances(page), "Overhead's list at 10 mi");
     expect.soft(at10.length > 0 && sorted(at10) && at10.every((d) => d <= 10 * MILE_M), `Overhead lists aircraft within 10 mi, nearest first: ${JSON.stringify(at10.map(Math.round))}`).toBe(true);
     await page.locator("select[aria-label='Within']").selectOption("50");
-    await sleep(500);
-    const at50 = await distances(page);
+    await expect.soft.poll(async () => (await distances(page)).length, { message: "a 50 mi circle lists more", timeout: 15_000 }).toBeGreaterThan(at10.length);
+    const at50 = await steady(() => distances(page), "Overhead's list at 50 mi");
     expect.soft(at50.length > at10.length && sorted(at50) && at50.every((d) => d <= 50 * MILE_M), `a 50 mi circle lists more, still nearest first: ${at10.length} then ${at50.length}`).toBe(true);
-    await sleep(2500);
+    // The map done moving to the reader, and whatever it writes of its view written.
+    await settledView(page);
+    await settled(page);
     const address = page.url();
     expect.soft(new URL(address).hash, "the address stays on the place before the tap").toBe(placeBefore);
     expect.soft(leaks(address), "the address never holds the position").toEqual([]);
@@ -137,21 +139,20 @@ test.describe("My location and Overhead, granted, docked", () => {
 
   test("docked, Overhead is one entry that Escape and Back close", async ({ app, page, baseURL }) => {
     await opened(app, page);
-    await sleep(3000);
     const before = await depthOf(page);
     await page.locator("[data-my-location]").click();
     await page.locator("[data-overhead='on']").waitFor({ timeout: 30_000 });
-    await sleep(1500);
+    await settled(page);
     const open = await depthOf(page);
     expect.soft((await overheadOpen(page)) && open === before! + 1, `docked, Overhead is one history entry: ${before} then ${open}`).toBe(true);
     await page.keyboard.press("Escape");
-    await sleep(1000);
+    await settled(page);
     expect.soft(!(await overheadOpen(page)) && (await depthOf(page)) === before && (await page.locator("[data-here-dot]").count()) === 0, `Escape closes Overhead, its entry gone: ${await depthOf(page)}`).toBe(true);
     await page.locator("[data-my-location]").click();
     await page.locator("[data-overhead='on']").waitFor({ timeout: 30_000 });
-    await sleep(1500);
+    await settled(page);
     await page.goBack({ waitUntil: "commit", timeout: 5_000 }).catch(() => {});
-    await sleep(1000);
+    await settled(page);
     expect.soft(page.url().startsWith(baseURL!) && !(await overheadOpen(page)) && (await depthOf(page)) === before, `Back closes Overhead and stays on the site: ${page.url()}`).toBe(true);
   });
 
@@ -159,11 +160,10 @@ test.describe("My location and Overhead, granted, docked", () => {
     test.use({ reducedMotion: "reduce" });
     test("the map cuts to the reader, with no zoom between", async ({ app, page }) => {
       await opened(app, page);
-      await sleep(3000);
       await page.evaluate(`(() => { const m = ${GLOBE}.map; window.__zooms = []; m.on("move", () => window.__zooms.push(m.getZoom())); })()`);
       await page.locator("[data-my-location]").click();
       await page.locator("[data-here-dot]").waitFor({ state: "attached", timeout: 30_000 });
-      await sleep(2000);
+      await settledView(page);
       const zooms = ((await page.evaluate("window.__zooms")) as number[] | null) ?? [];
       const between = zooms.filter((z) => z > 6.05 && z < 8.95);
       expect(zooms.length > 0 && between.length === 0 && Math.abs(Math.max(...zooms) - 9) < 0.05, `reduced motion, the map cuts to the reader with no zoom between: ${JSON.stringify(zooms.slice(0, 6).map((z) => z.toFixed(2)))}`).toBe(true);
@@ -173,13 +173,11 @@ test.describe("My location and Overhead, granted, docked", () => {
   test.describe("with filters on", () => {
     test("Overhead says how many the filters hide, and Show all lists them", async ({ app, page }) => {
       await opened(app, page, { query: "&mil=1" });
-      await sleep(2000);
       await page.locator("[data-my-location]").click();
       await expect(page.locator("[data-filters-hide]"), "the filters hide aircraft, and Overhead says how many").toHaveText(/Filters hide [1-9]\d* aircraft/, { timeout: 30_000 });
       await page.getByRole("button", { name: "Show all" }).click();
-      await sleep(3000);
       await expect.soft(page.locator("[data-filters-hide]"), "Show all: the note goes").toHaveCount(0);
-      expect.soft(await page.locator("[data-overhead-list] [data-row]").count(), "Show all lists them").toBeGreaterThan(0);
+      await expect.soft.poll(() => page.locator("[data-overhead-list] [data-row]").count(), { message: "Show all lists them" }).toBeGreaterThan(0);
     });
   });
 
@@ -188,7 +186,7 @@ test.describe("My location and Overhead, granted, docked", () => {
     await app.open("fixture=1", { hold: false });
     const card = "section[aria-label^='Selected flight']";
     await page.locator("#movements-rows button").first().waitFor({ timeout: 60_000 });
-    await sleep(2500);
+    await settled(page, 30_000);
     await page.locator("#movements-rows button").first().click();
     await page.locator(card).getByRole("button", { name: "Follow this flight" }).click({ timeout: 15_000 });
     const followed = () => page.locator(`${card} [data-follow='on']`).count().then((n) => n > 0);
@@ -222,10 +220,9 @@ test.describe("My location, an En-route 3D camera @gpu", () => {
     await app.waitForMapState((s) => s.camera === "chase", { timeout: 15_000, what: "Chase" });
     await page.locator("[data-my-location]").click();
     await page.locator("[data-here-dot]").waitFor({ state: "attached", timeout: 30_000 });
-    await sleep(3000);
-    const aside = (await page.evaluate(STATE)) as { camera: string } | null;
+    await page.locator("[data-back-from-here]").waitFor({ timeout: 30_000 });
+    await expect.soft.poll(async () => ((await page.evaluate(EN_ROUTE)) as { camera: string } | null)?.camera, { message: "an En-route 3D camera gives way to the flat map over the reader", timeout: 15_000 }).toBe("map");
     const label = await page.locator("[data-back-from-here]").innerText();
-    expect.soft(aside?.camera, "an En-route 3D camera gives way to the flat map over the reader").toBe("map");
     expect.soft(label, "with Back to the flight").toBe(`Back to ${CALLSIGN}`);
     await page.locator("[data-back-from-here]").click();
     await app.waitForMapState((s) => s.camera === "chase", { timeout: 15_000, what: "Chase again" });
@@ -253,15 +250,14 @@ test.describe("My location, granted, on a phone", () => {
 
   test("Back closes Overhead (one entry) and leaves the Sheet at Half, its own entry", async ({ app, page }) => {
     await opened(app, page);
-    await sleep(3000);
     const before = (await depthOf(page))!;
     const tucked = (await page.locator("[data-sheet]").getAttribute("data-height")) === "tucked";
     await page.locator("[data-my-location]").click();
     await page.locator("[data-overhead='on']").waitFor({ timeout: 30_000 });
-    await sleep(1500);
+    await settled(page);
     const open = (await depthOf(page))!;
     await page.goBack({ waitUntil: "commit", timeout: 5_000 }).catch(() => {});
-    await sleep(1000);
+    await settled(page);
     const height = await page.locator("[data-sheet]").getAttribute("data-height");
     const after = await depthOf(page);
     expect(open === before + (tucked ? 2 : 1) && !(await overheadOpen(page)) && height === "half" && after === open - 1, `phone, Back closes Overhead and leaves the Sheet at Half: ${before}, ${open}, then ${after} at ${height}`).toBe(true);
@@ -273,11 +269,11 @@ test.describe("My location with the geolocation stood in for", () => {
 
   test("a rough fix, then the signal lost", async ({ app, page }) => {
     await opened(app, page, { fake: true });
-    await sleep(2000);
     await tapFake(page);
     await page.evaluate(`window.__geo.fix(${HERE.latitude}, ${HERE.longitude}, 20000)`);
     await page.locator("[data-here-dot]").waitFor({ state: "attached", timeout: 30_000 });
-    await sleep(5000);
+    await expect.poll(() => page.locator("[data-overhead-list] [data-row] [data-distance]").count(), { message: "Overhead lists aircraft near the rough fix", timeout: 30_000 }).toBeGreaterThan(0);
+    await steady(() => page.locator("[data-overhead-list] [data-row] [data-distance]").allInnerTexts(), "Overhead's list near the rough fix");
     const look = await page.locator("[data-here-dot]").getAttribute("data-look");
     const rows = await page.locator("[data-overhead-list] [data-row] [data-distance]").allInnerTexts();
     expect.soft(look === "rough" && (await page.locator("[data-rough-wide]").count()) === 1, `a rough fix draws the soft area, and says the list may be wrong: ${look}`).toBe(true);
@@ -289,7 +285,6 @@ test.describe("My location with the geolocation stood in for", () => {
 
   test("an empty circle names the nearest known aircraft and offers a wider one", async ({ app, page }) => {
     await opened(app, page, { fake: true });
-    await sleep(2000);
     await tapFake(page);
     // Out over the sea east of Savannah.
     await page.evaluate("window.__geo.fix(31.2, -79.2, 30)");
@@ -305,7 +300,6 @@ test.describe("My location with the geolocation stood in for", () => {
     test.use({ viewport: { width: 390, height: 844 } });
     test("failed before any fix, then Try again", async ({ app, page }) => {
       await opened(app, page, { fake: true });
-      await sleep(2000);
       await tapFake(page);
       await page.evaluate("window.__geo.fail(2)");
       await expect.soft(page.locator("[data-location-failed]"), "failed, the Sheet says so").toHaveCount(1, { timeout: 10_000 });
@@ -330,8 +324,8 @@ for (const [size, theme] of RUNS) {
       expect.soft(before !== null && before.x >= 0 && before.x + before.width <= size[0] && before.y >= 0 && before.y + before.height <= size[1] && Math.round(before.width) === 44, `the button is on screen, 44px: ${JSON.stringify(before)}`).toBe(true);
       await button.click();
       await page.locator("[data-here-dot] .here-core").waitFor({ state: "attached", timeout: 30_000 });
-      await sleep(1500);
-      expect.soft(await page.locator("[data-here-dot] .here-core").evaluate((el) => getComputedStyle(el).backgroundColor), "the dot is the Theme's blue").toBe(BLUE[theme]);
+      await expect.soft.poll(() => page.locator("[data-here-dot] .here-core").evaluate((el) => getComputedStyle(el).backgroundColor), { message: "the dot is the Theme's blue" }).toBe(BLUE[theme]);
+      await settled(page);
       const after = await button.boundingBox();
       const sheet = await page.locator("[data-sheet]").boundingBox();
       expect.soft(after !== null && sheet !== null && after.y + after.height <= sheet.y + 1, `at Half the button stands above the Sheet: ${JSON.stringify({ after, sheet })}`).toBe(true);

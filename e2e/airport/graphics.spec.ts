@@ -4,7 +4,7 @@ import { type AppPage, poll } from "../support/app";
 import { DIORAMA, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "./layout-sweep";
+import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "../support/layout-sweep";
 
 /**
  * The graphics tier (src/lib/graphics.ts, components/use-graphics.ts), ported from scripts/smoke-graphics.mjs (deleted in d686c9d)'s
@@ -12,7 +12,7 @@ import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "./layout
  * theme and text size; a choice applied live with the camera where it was and remembered; Auto's start and step
  * down; and, by counts, the frame work a still airfield no longer costs. Each smoke check keeps its name, as the
  * message of an expect.soft. Every page opens at the smoke's own address, with no `fps=hold` (which, like any
- * `fixture=`, holds the tier). Plus plan gap 8: Auto's step-down while a 3D camera rides.
+ * `fixture=`, holds the tier). Plus Auto's step-down while a 3D camera rides.
  */
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
@@ -317,7 +317,7 @@ test.describe("Auto's step-down @gpu", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// gap 8: Auto while a 3D camera rides
+// Auto while a 3D camera rides: the tier steps down before the camera gives way
 
 /** FALLBACK_NOTICE.slow (en-route-journey.ts), as the Journey card shows it. */
 const SLOW_NOTICE = "The 3D cameras could not keep up on this device, so you are back on Map.";

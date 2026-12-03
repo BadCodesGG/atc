@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../support/test";
+import { settled, steady } from "./chrome";
 
 /**
  * The docked Sheet (ticket #18): with a followed flight's card over the airport's Movements / Pulse / Board panel,
@@ -46,7 +47,7 @@ async function wheelColumn(page: Page, dy: number): Promise<void> {
   let still = 0;
   for (let i = 0; i < 60 && still < 3; i++) {
     await page.mouse.wheel(0, dy);
-    await page.waitForTimeout(150);
+    await steady(async () => (await measure(page)).scrollTop, "the column's scroll after a turn of the wheel", { every: 60 });
     const now = await measure(page);
     if (dy > 0 ? now.scrollTop + now.clientHeight >= now.scrollHeight - 2 : now.scrollTop === 0) return;
     still = now.scrollTop === last ? still + 1 : 0;
@@ -75,13 +76,13 @@ test("1440x880: the docked Sheet holds a followed flight's card over its traffic
   test.setTimeout(300_000);
   await app.open("fixture=1", { hold: false });
   await page.locator("#movements-rows li").first().waitFor({ timeout: 60_000 });
-  await page.waitForTimeout(1000);
+  await settled(page, 30_000);
 
   // The panel's height for each tab in the airport's own pane, with no card.
   const alone: Record<string, number | null> = {};
   for (const tab of TABS) {
     await page.locator(`#column-tab-${tab}`).click();
-    await page.waitForTimeout(300);
+    await settled(page);
     alone[tab] = (await measure(page)).panel;
   }
   await page.locator("#column-tab-movements").click();
@@ -91,11 +92,11 @@ test("1440x880: the docked Sheet holds a followed flight's card over its traffic
   await page.locator(`${CARD} [data-follow]`).first().waitFor({ timeout: 10_000 });
   await page.locator(`${CARD} [data-follow='off']`).first().click();
   await page.locator(PANEL).waitFor({ timeout: 10_000 });
-  await page.waitForTimeout(1000);
+  await settled(page, 30_000);
 
   // The card and the panel run past the Sheet's foot: the Board, the longest tab.
   await page.locator("#column-tab-board").click();
-  await page.waitForTimeout(300);
+  await settled(page);
   const open = await measure(page);
   expect.soft(open.scrollHeight, `with the followed flight's card over the traffic, the Sheet holds more than it shows, so it scrolls: ${JSON.stringify(open)}`).toBeGreaterThan(open.clientHeight + 40);
   await page.locator("#column-tab-movements").click();
@@ -110,7 +111,7 @@ test("1440x880: the docked Sheet holds a followed flight's card over its traffic
 
   for (const tab of TABS) {
     await page.locator(`#column-tab-${tab}`).click();
-    await page.waitForTimeout(300);
+    await settled(page);
     const withCard = (await measure(page)).panel ?? 0;
     expect.soft(withCard, `${tab}: the panel is no shorter under the card (${withCard}) than in the airport's own pane (${alone[tab]})`).toBeGreaterThanOrEqual((alone[tab] ?? Infinity) - 1);
 
@@ -130,7 +131,7 @@ test("1440x880: the docked Sheet holds a followed flight's card over its traffic
   // Atlanta's recording has more moving than the list shows folded: the check below is not optional.
   await expect(more, "the movements fold some moving aircraft away").toHaveCount(1);
   await more.click();
-  await page.waitForTimeout(400);
+  await settled(page);
   await wheelColumn(page, 400);
   const lastRow = await inView(page, LAST.movements);
   expect.soft(lastRow.ok, `every moving aircraft listed, the Sheet scrolls to the last of them: ${JSON.stringify(lastRow)}`).toBe(true);
@@ -140,14 +141,14 @@ test("1440x880: the docked Sheet holds a followed flight's card over its traffic
   const callsign = (await row.locator("span.truncate").first().innerText()).split(" ")[0];
   await row.click();
   await expect(page.locator(CARD).locator("h2").first(), "the picked flight's card").toHaveText(callsign, { timeout: 10_000 });
-  await page.waitForTimeout(300);
+  await settled(page);
   const after = await measure(page);
   const card = await inView(page, `${CARD} h2`, "[data-sheet='docked']");
   expect.soft(after.scrollTop === 0 && card.ok, `a flight picked from the foot of the list scrolls the Sheet back to its card: ${JSON.stringify({ scrollTop: after.scrollTop, callsign, ...card })}`).toBe(true);
 
   // Hidden, the panel covers nothing: the map takes the clicks where it stood.
   await page.locator("[data-sheet-hide]").click();
-  await page.waitForTimeout(300);
+  await settled(page);
   const below = await page.evaluate(() => {
     const hit = document.elementFromPoint(window.innerWidth - 60, window.innerHeight / 2);
     return { hit: hit?.tagName, inSheet: !!hit?.closest("[data-sheet]") };

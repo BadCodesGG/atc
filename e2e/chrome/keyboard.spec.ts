@@ -1,7 +1,7 @@
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { GLOBE, sleep } from "./chrome";
+import { GLOBE, settledView } from "./chrome";
 
 /**
  * Keyboard shortcuts (J21): "/" opens search from anywhere outside a field; Q and E, plus and minus, and the arrows move
@@ -28,7 +28,7 @@ test("the Diorama's view keys turn and zoom its camera, and the map under it fol
   await app.waitForDiorama();
   const view = async () => (await page.evaluate(`(() => { const m = ${GLOBE}.map; const c = m.getCenter(); return [m.getBearing(), m.getZoom(), c.lng, c.lat]; })()`)) as [number, number, number, number];
   await page.locator("[role='application']").focus();
-  await sleep(1500);
+  await settledView(page);
   const [b0, z0] = await view();
   await page.keyboard.press("e");
   await expect.poll(async () => (await view())[0], { message: "E turns the view", timeout: 10_000 }).not.toBeCloseTo(b0, 0);

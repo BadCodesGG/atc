@@ -1,5 +1,5 @@
 import { expect, test } from "../support/test";
-import { noRadar, openMenu } from "./chrome";
+import { noRadar, openMenu, settled } from "./chrome";
 
 /**
  * The Sheet's title row in a short landscape window (800x494, the Sheet docked at the right): a long airport name
@@ -27,7 +27,7 @@ test.describe("the Sheet's title row at 800x494", () => {
     test(`${code.toUpperCase()} ${theme}: the title, its counts and the airport's name fit the row`, async ({ app, page }) => {
       await app.open(`fixture=1&airport=${code}${theme === "light" ? "" : `&theme=${theme}`}`, { hold: false });
       await page.locator("section[aria-label='Airport'] .counts").first().waitFor({ timeout: 30_000 });
-      await page.waitForTimeout(800);
+      await settled(page);
       const row = await page.evaluate((HEAD) => {
         const head = document.querySelector(HEAD)!;
         const box = (el: Element | null) => el && el.getBoundingClientRect();
@@ -58,7 +58,7 @@ test.describe("the Sheet's title row at 800x494", () => {
     await app.open("fixture=1", { hash: "#map=6.5/33.5/-84.4", hold: false });
     await app.waitForMap(30_000);
     await page.locator("[data-sheet-head] p").first().waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(1500);
+    await settled(page);
     const hit = await page.evaluate(() => {
       const subtitle = document.querySelector("[data-sheet-head] p")!;
       const r = subtitle.getBoundingClientRect();

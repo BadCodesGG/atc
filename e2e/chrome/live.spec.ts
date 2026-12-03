@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { sweep } from "../../scripts/lib/sizes.mjs";
+import { sweep } from "../support/layout-sweep";
 import { poll } from "../support/app";
 import { expect, test } from "../support/test";
 import { GLOBE, openMenu, pageErrors, searchFor, waitForTraffic } from "./chrome";

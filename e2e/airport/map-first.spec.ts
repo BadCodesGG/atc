@@ -2,7 +2,7 @@ import { GLOBE } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
- * Plan item 11: a page opened straight on the World map (`/#map=8/40.7/-80.1`, no `?airport=`) draws its base
+ * A page opened straight on the World map (`/#map=8/40.7/-80.1`, no `?airport=`) draws its base
  * map: the clock builder's `next start` smoke showed an empty map (no roads, places or tiles) at 1440x900. The
  * map's own word that its tiles have loaded is read with what it has drawn of them (rendered features: roads,
  * water, places), and the canvas's pixels, at a desktop size and a phone's, on the fixture (sw) and the live feed.

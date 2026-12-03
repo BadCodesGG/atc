@@ -2,7 +2,7 @@ import type { BrowserContextOptions, Page } from "@playwright/test";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { CAMERAS, CARD, closeMenu, FOLLOW, GLOBE, HANDLE, heightIs, heightOf, layersAre, MENU, openMenu, PHONE, press, ROWS, SCENE, SEARCH, searchFor, sheetTo, sleep, waitForTraffic, waitForTruthy } from "./chrome";
+import { CAMERAS, CARD, closeMenu, FOLLOW, GLOBE, HANDLE, heightIs, heightOf, layersAre, MENU, openMenu, PHONE, press, ROWS, SCENE, SEARCH, searchFor, settled, sheetTo, steady, waitForTraffic, waitForTruthy } from "./chrome";
 
 /**
  * The Sheet (CONTEXT.md), on the frozen fixture: its three heights on a phone, by its handle, the keyboard, a drag and
@@ -26,7 +26,7 @@ async function open(page: Page, baseURL: string, path = "fixture=1") {
     await waitForTruthy(page, `!!${SCENE} && !!document.querySelector("#movements-rows li")`, 60_000);
     await waitForTruthy(page, `!!document.querySelector("[data-sheet]").style.height || document.querySelector("[data-sheet]").dataset.sheet === "docked"`, 20_000);
   }
-  await sleep(1000);
+  await settled(page, 30_000);
 }
 
 const tallOf = (page: Page) => page.locator(SHEET).evaluate((el) => Math.round(el.getBoundingClientRect().height));
@@ -50,7 +50,8 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   const flick = ms < 250;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(from.x, from.y), ...(flick && { timestamp: began }) });
   for (let i = 1; i <= steps; i++) {
-    await sleep(ms / steps);
+    // Measures time: the touch moves are spread over `ms`, the drag's speed (a flick is a fast one).
+    await page.waitForTimeout(ms / steps);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(from.x + ((to.x - from.x) * i) / steps, from.y + ((to.y - from.y) * i) / steps), ...(flick && { timestamp: began + (ms * i) / steps / 1000 }) });
   }
   await during();
@@ -81,7 +82,7 @@ test.describe("the Sheet on a phone", () => {
     const keys: (string | null)[] = [];
     for (const key of ["ArrowUp", "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "Enter"]) {
       await page.keyboard.press(key);
-      await sleep(150);
+      await settled(page);
       keys.push(await heightOf(page));
     }
     expect.soft(keys, "the keyboard reaches every height").toEqual(["half", "full", "full", "half", "tucked", "half"]);
@@ -107,7 +108,7 @@ test.describe("the Sheet on a phone", () => {
     await waitForTruthy(page, `document.querySelector(${JSON.stringify(FOLLOW)}).dataset.follow === "on"`, 5_000);
     for (let i = 0; i < 3; i++) {
       await tap();
-      await sleep(400);
+      await settled(page);
     }
     expect.soft([await heightOf(page), await page.locator(FOLLOW).getAttribute("data-follow")], "taps on empty map never drop a followed flight").toEqual(["tucked", "on"]);
     expect.soft(await page.locator(FOLLOW).innerText(), "following at Tucked, its row has Stop").toBe("Stop");
@@ -136,7 +137,7 @@ test.describe("the Sheet on a phone", () => {
     await page.keyboard.press("2");
     expect.soft(await heightIs(page, "tucked"), "a 3D camera tucks it").toBe(true);
     await page.touchscreen.tap(60, 200);
-    await sleep(400);
+    await settled(page);
     expect.soft(await page.locator("section[aria-label^='Followed flight']").count(), "a tap on the map keeps the Journey").toBe(1);
     await page.locator("section[aria-label^='Followed flight'] [data-follow]").click();
     await expect.soft(page.locator("section[aria-label^='Followed flight']"), "Stop ends it, from Tucked").toHaveCount(0, { timeout: 10_000 });
@@ -211,7 +212,7 @@ test.describe("the Sheet on a phone", () => {
     await page.locator(HANDLE).focus();
     await page.keyboard.press("ArrowDown");
     await page.locator("section[aria-label='Menu']").waitFor({ state: "detached", timeout: 10_000 });
-    await sleep(1000);
+    await settled(page);
     expect.soft(await holds("[data-sheet-handle]"), `the menu closed by the handle leaves the focus there: ${await at()}`).toBe(true);
     await page.locator(SEARCH).focus();
     await page.keyboard.press("Enter");
@@ -315,14 +316,13 @@ test.describe("the Sheet on a phone, its drags", () => {
     expect.soft(await layersAre(page, 1), "... and Back knows of it: one entry for the height").toBe(true);
     // At Full the list scrolls first.
     await page.locator("#movements-rows ~ * button, button:has-text('more moving')").first().evaluate((el: HTMLElement) => el.click());
-    await sleep(200);
+    await settled(page);
     const scrolled = () => page.locator("[data-sheet-body]").evaluate((el) => el.scrollTop);
     await drag(page, { x: 120, y: 650 }, { x: 120, y: 350 }, 400);
-    await sleep(600);
-    const down = await scrolled();
+    const down = await steady(scrolled, "the list's scroll after a drag up");
     expect.soft(down > 100 && (await heightOf(page)) === "full", `at Full a drag up of the list scrolls it: ${down}`).toBe(true);
     await drag(page, { x: 120, y: 400 }, { x: 120, y: 440 }, 300);
-    await sleep(400);
+    await steady(scrolled, "the list's scroll after a drag down");
     expect.soft((await scrolled()) < down && (await heightOf(page)) === "full", `... a drag down scrolls it back first: ${await scrolled()}`).toBe(true);
     await page.locator("[data-sheet-body]").evaluate((el) => el.scrollTo(0, 0));
     await drag(page, { x: 120, y: 300 }, { x: 120, y: 360 }, 80, { steps: 4 });
@@ -340,7 +340,8 @@ test.describe("the Sheet on a phone, its drags", () => {
       window.__sized = 0;
       new ResizeObserver(() => window.__sized++).observe(document.querySelector("[data-sheet]"));
     })()`);
-    await sleep(2000);
+    // Whatever framing the last move still owed is done: the counts stop rising.
+    await steady(() => page.evaluate("[window.__framed, window.__sized]"), "the scene's framing and the Sheet's box at rest", { every: 300 });
     await page.evaluate("(window.__framed = window.__sized = 0)");
     from = await grab();
     let mid: { transform: string; framed: number; sized: number; visible: string } | null = null;
@@ -576,7 +577,8 @@ async function airportsChecks(page: Page, baseURL: string, name: string, phone: 
     expect.soft(airports.height && airports.first, `Airports raises the list to Half: ${JSON.stringify(airports)}`).toBe(true);
   }
   await page.evaluate(`(${GLOBE}.map.jumpTo({ center: [-97, 32.8], zoom: 8 }), 0)`);
-  await sleep(1500);
+  // The list is the map's next read of the airports in view: DFW listed, fewer than before.
+  await expect.soft.poll(async () => { const r = await read(); return r.rows.length > 0 && r.rows.length < wide.rows.length && r.rows.some((x) => x.code === "DFW"); }, { message: `${name}: the list follows the map`, timeout: 15_000 }).toBe(true);
   const near = await read();
   expect.soft(near.rows.length > 0 && near.rows.length < wide.rows.length && near.rows.some((r) => r.code === "DFW"), `${name}: the list follows the map: ${JSON.stringify(near.rows)}`).toBe(true);
   await page.locator("[data-airports] button", { hasText: "DFW" }).first().evaluate((el: HTMLElement) => el.click());
@@ -598,6 +600,8 @@ async function noticeChecks(page: Page, baseURL: string, name: string, feed: str
     await sheetTo(page, "tucked");
   }
   await strip.getByRole("button", { name: "Dismiss" }).click();
-  await sleep(1500);
+  await expect(strip).toHaveCount(0);
+  // Measures time: gone at once, it must not come back while the feed is still stale, so this waits out a span.
+  await page.waitForTimeout(1500);
   expect.soft(await strip.count(), `${name}: dismissed, it stays gone while it is still so`).toBe(0);
 }

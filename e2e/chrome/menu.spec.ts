@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../support/test";
-import { closeMenu, GLOBE, noRadar, openMenu, sleep } from "./chrome";
+import { closeMenu, GLOBE, noRadar, openMenu, settled } from "./chrome";
 
 /**
  * The menu (J4): the filters (a group past FOLD_AT = 8 chips folded behind "Show all N", "Show fewer" folding it again,
@@ -121,7 +121,7 @@ for (const [name, viewport] of [["1440x900", { width: 1440, height: 900 }], ["39
       await expect(notice, "off, the notice goes").toHaveCount(0);
       await page.getByRole("button", { name: "Reset view" }).click();
       await expect(app.main, "Reset view lands on the airport's Diorama").not.toHaveAttribute("data-on-map", { timeout: 60_000 });
-      await sleep(500);
+      await settled(page);
     });
   });
 }
