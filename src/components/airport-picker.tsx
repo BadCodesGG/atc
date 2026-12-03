@@ -17,6 +17,16 @@ interface Anchor {
 }
 
 /**
+ * What a row picked in the picker does: "close" only on the airport whose Diorama is on show, where there is
+ * nowhere to go; anything else is a pick. On the World map the current airport is a pick too, which lands the map
+ * on its Diorama (pickAirport): a page opened on the map with no `?airport=` has Atlanta current, and a pick of ATL
+ * there once only closed the list.
+ */
+export function pickOutcome(next: Airport["code"], current: Airport["code"], onMap: boolean): "pick" | "close" {
+  return next === current && !onMap ? "close" : "pick";
+}
+
+/**
  * The airport switch: a button showing the current code that opens a search box over a list of airports
  * grouped by state. A full-width sheet from the top on phones (so the on-screen keyboard never covers
  * it), a popover under the button on wide screens. The popup is rendered in the page's root rather than
@@ -74,7 +84,7 @@ export function AirportPicker({ airport, onPick, focusOnMount, onMap }: { airpor
               anchor={anchor}
               onClose={close}
               onPick={(next) => {
-                if (next.code === airport.code) return close();
+                if (pickOutcome(next.code, airport.code, onMap) === "close") return close();
                 setAnchor(null);
                 onPick(next.code);
               }}
