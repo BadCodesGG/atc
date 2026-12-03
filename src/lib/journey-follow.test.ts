@@ -226,6 +226,23 @@ describe("how far it has come, for a flight followed from the map", () => {
     expect(k.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
   });
 
+  it("keeps a learned route and judges it at each report: it shows once and while it fits", async () => {
+    const { feed, answer } = slowRoute();
+    const j = fromMap(feed);
+    // At cruise far north of the Atlanta to Charlotte leg: off its great circle, so not on it.
+    const off: JourneyFix = { ...fix, latitude: 37.5, longitude: -82.5 };
+    j.sight(off, performance.now());
+    answer({ origin: end("ATL", where(ATL)), destination: end("CLT", where(CLT)) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(j.status(0)).toMatchObject({ from: null, to: null });
+    j.sight(approach, performance.now());
+    expect(j.status(0)).toMatchObject({ from: "ATL", to: "CLT" });
+    expect(j.destination?.code).toBe("clt");
+    j.sight(off, performance.now());
+    expect(j.status(0)).toMatchObject({ from: null, to: null });
+    expect(j.destination).toBeNull();
+  });
+
   it("is still measured from the airport it is followed out of, when that is where it set out", () => {
     const j = follow({ route: route("ATL", "CLT") });
     j.sight({ ...fix, latitude: ATL.latitude + 0.05, longitude: ATL.longitude }, performance.now());

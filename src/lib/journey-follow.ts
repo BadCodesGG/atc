@@ -139,8 +139,8 @@ export class Journey {
   readonly origin: Airport;
   stage: JourneyStage = "origin";
   private route: FlightRoute | null;
-  /** A route the lookup learned before the aircraft was seen, judged (offerRoute) at its first sighting. */
-  private offered: FlightRoute | null = null;
+  /** The route the lookup learned, kept as learned and judged (judgeRoute) at each report: `route` while it fits, else none. */
+  private learned: FlightRoute | null = null;
   private end: JourneyEnd;
   /** Whether `origin` is where the flight set out; false when it is only the built airport nearest it (a flight picked on the map). */
   private readonly originKnown: boolean;
@@ -245,7 +245,7 @@ export class Journey {
   /** The flight was drawn or read at `fix`: it is not lost, and it is held there if it is on the ground. */
   private reported(fix: JourneyFix): void {
     this.lastReport = this.sky.clock();
-    if (this.offered) this.offerRoute(this.offered, fix);
+    this.judgeRoute(fix);
     this.ground = fix.onGround ? fix : null;
     if (!fix.onGround) {
       this.groundTrail = [];
@@ -653,12 +653,15 @@ export class Journey {
   }
 
   /**
-   * Takes a route the lookup learned where it fits what the aircraft is doing at `fix` (route-fit.ts): a callsign's
-   * next leg, or one far off its way, is no route (the card says the route is unknown). With no fix yet it waits for the first.
+   * Judges the learned route against what the aircraft is doing at `fix` (route-fit.ts), as the Diorama judges a
+   * route at each read: the journey has it while it fits; a callsign's next leg, or one far off its way, is no route
+   * (the card says the route is unknown). With no fix yet nothing changes until the first. A route the journey was
+   * started with is not judged here.
    */
-  private offerRoute(route: FlightRoute, fix: JourneyFix | null): void {
-    this.offered = fix ? null : route;
-    if (!fix || !routeFits(route, fix, AIRPORTS)) return;
+  private judgeRoute(fix: JourneyFix | null): void {
+    if (!this.learned || !fix) return;
+    const route = routeFits(this.learned, fix, AIRPORTS) ? this.learned : null;
+    if (route === this.route) return;
     this.route = route;
     this.end = journeyEnd(route);
     this.pointEnds();
@@ -673,7 +676,8 @@ export class Journey {
       if (this.stopped || !res.ok) return;
       const body = (await res.json()) as { route?: FlightRoute | null };
       if (this.stopped || !body.route) return;
-      this.offerRoute(body.route, this.fix());
+      this.learned = body.route;
+      this.judgeRoute(this.fix());
     } catch {
       // Without a route the journey ends on the map, and says so.
     }
