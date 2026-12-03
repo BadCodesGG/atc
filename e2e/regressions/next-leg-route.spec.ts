@@ -1,5 +1,6 @@
 import { poll, steady } from "../support/app";
-import { stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
+import { drawnLonLat, selectOnMap } from "../support/fiber";
+import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { searchFor } from "../chrome/chrome";
 
@@ -30,26 +31,26 @@ test.describe("a callsign's next leg is not the aircraft's route", () => {
     await expect(row, "nor either end of it").not.toContainText(/\bMEM\b|\bLAX\b/);
   });
 
-  test("Journey: DAL1488 descending into Atlanta, looked up with Memphis to Los Angeles, is followed with its destination unknown", async ({ app, page }) => {
+  test("Journey: a flight descending into Atlanta, looked up with Memphis to Los Angeles, is followed with its destination unknown", async ({ app, page }) => {
     test.setTimeout(180_000);
-    // DAL1488 in the fixture's sky: 3,200 ft, 9 NM west of Atlanta, descending on 115 (adsblol_atl.json), with no recorded route.
-    await stubFlyingHex(page, { hex: "ad6040", callsign: "DAL1488", typeCode: "B739", latitude: 33.65913, longitude: -84.594727, altitudeFt: 3_200, groundSpeedKt: 217, trackDeg: 114.79, verticalRateFpm: -512 });
+    // A journey is the World map's (followed in a Diorama, only its camera follows), and the map follows only a flight it
+    // draws: the en-route flight of the fixture's sky (stubs.ts HEX), picked on the map as a flight first met there and,
+    // once followed, placed by its /api/hex reads 15 NM west of Atlanta at 3,800 ft, descending east toward it.
+    await flatTerrainTiles(page);
     let lookups = 0;
-    await stubApi(page, "/api/flight/DAL1488", (r) => {
+    await stubApi(page, `/api/flight/${CALLSIGN}`, (r) => {
       lookups++;
-      return r.fulfill({ json: { hex: "ad6040", callsign: "DAL1488", registration: null, typeCode: "B739", latitude: 33.65913, longitude: -84.594727, altitudeFt: 3_200, groundSpeedKt: 217, route: NEXT_LEG } });
+      return r.fulfill({ json: { hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, route: NEXT_LEG } });
     });
-    await app.open("fixture=1");
-    await app.waitForDiorama();
-    const row = page.locator("#movements-list li button", { hasText: "DAL1488" }).first();
-    // The list re-sorts as the card opens: clicked again until its card shows.
-    await expect(async () => {
-      if (!(await app.selectedCard.count())) await row.click();
-      await expect(app.selectedCard.locator("h2")).toHaveText("DAL1488", { timeout: 3_000 });
-    }).toPass({ timeout: 30_000 });
+    await app.open("fixture=1", { hash: "#map=7/33.7/-85.3" });
+    await app.waitForMap();
+    await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
+    await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+    await expect(app.selectedCard.locator("h2"), `the map picked ${CALLSIGN}`).toHaveText(CALLSIGN, { timeout: 15_000 });
+    await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, trackDeg: 95, verticalRateFpm: -700 });
     await app.follow();
     const journey = page.locator("[data-journey]").first();
-    await expect(journey, "Follow starts DAL1488's journey").toBeAttached({ timeout: 30_000 });
+    await expect(journey, `Follow starts ${CALLSIGN}'s journey`).toBeAttached({ timeout: 30_000 });
     // The route is judged once the lookup has answered: then the way's line (its two ends) holds still.
     await poll(async () => lookups, (n) => n > 0, { timeout: 30_000, what: "the journey's route lookup" });
     const way = journey.locator("p").first();

@@ -1,7 +1,7 @@
 import recording from "../../src/lib/__fixtures__/adsblol_atl.json" with { type: "json" };
 import { poll } from "../support/app";
 import { shiftWallClock } from "../support/clock";
-import { drawnLonLat, selectOnMap } from "../support/fiber";
+import { drawnLonLat, journeyLonLat, selectOnMap } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
 
@@ -53,8 +53,9 @@ test.describe("the TimeBar's clock: the reader's time on the map, the airport's 
 });
 
 /**
- * A followed flight crossing a time-zone line on the map: the en-route flight (stubs.ts), drawn in the fixture's sky
- * in Alabama on Central time, flown east by the stub across the state line into Georgia on Eastern time. The map's
+ * A followed flight crossing a time-zone line on the map: the en-route flight (stubs.ts), picked in the fixture's sky
+ * and, once followed, placed by the stub in Alabama on Central time and flown east across the state line into Georgia
+ * on Eastern time. The map's
  * clock is the reader's all the way, never the zone under the flight. The device's wall clock runs as it is, so the
  * stub's feed times agree with it: London's zone is the one Intl gives for now (GMT in winter, BST in summer).
  */
@@ -67,18 +68,18 @@ test.describe("the TimeBar's clock across a followed flight's time-zone change @
     test.setTimeout(300_000);
     await flatTerrainTiles(page);
     await stubFlightLookup(page, CALLSIGN, { callsign: CALLSIGN, route: null });
-    await app.open("fixture=1", { hash: "#map=8/33.7/-85.3" });
+    await app.open("fixture=1", { hash: "#map=7/33.7/-85.3" });
     await app.waitForMap();
-    const start = await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
-    expect(start![0], `the flight starts west of the state line, on Central time (${start![0]})`).toBeLessThan(STATE_LINE);
-    // East at 600 kt from where it is drawn: across the line in some 15 s, 0.15 degrees past it in a minute more.
-    await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: start![1], longitude: start![0], altitudeFt: 11_000, groundSpeedKt: 600, trackDeg: 90 });
+    await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
     await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
     await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
+    // The fixture draws it east of Atlanta; followed, it is placed by its /api/hex reads: from 0.23 degrees west of the
+    // line, east at 600 kt, across it in some 70 s and 0.15 degrees past it in under a minute more.
+    await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: 33.7, longitude: STATE_LINE - 0.23, altitudeFt: 11_000, groundSpeedKt: 600, trackDeg: 90 });
     await app.follow();
     await expect(app.journeyCard, "Follow starts the journey on the map").toBeVisible({ timeout: 30_000 });
 
-    // Each read: the clock's title and its zone text, with where the flight is drawn.
+    // Each read: the clock's title and its zone text, with where the journey has the flight.
     const clocks = new Set<string>();
     const lons: number[] = [];
     await poll(
@@ -86,14 +87,15 @@ test.describe("the TimeBar's clock across a followed flight's time-zone change @
         const title = await app.clock.getAttribute("title");
         const text = (await app.clock.textContent())?.replace(/[\d:\s]/g, "") ?? "";
         clocks.add(`${title} | ${text}`);
-        const at = await drawnLonLat(page, HEX);
+        const at = await journeyLonLat(page);
         if (at) lons.push(at[0]);
         return at;
       },
-      (at) => !!at && at[0] > STATE_LINE + 0.15,
+      // West of the line first (the journey's first fix may still be the fixture's, east of Atlanta), then well east of it.
+      (at) => !!at && lons.some((l) => l < STATE_LINE) && at[0] > STATE_LINE + 0.15,
       { timeout: 240_000, every: 500, what: "the followed flight well east of the state line" },
     );
-    expect.soft(Math.min(...lons), "the clock was read with the flight west of the line").toBeLessThan(STATE_LINE);
+    expect(Math.min(...lons), `the clock was read with the flight west of the line, on Central time (from ${Math.min(...lons)})`).toBeLessThan(STATE_LINE);
     expect([...clocks], "the map's clock is the reader's on both sides of the line, never Central or Eastern time").toEqual([`Your local time (${READER_ZONE}) | ${READER_ZONE.replace(/[\d:\s]/g, "")}`]);
   });
 });

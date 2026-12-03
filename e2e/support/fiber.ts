@@ -802,6 +802,10 @@ const DIORAMA_TRAFFIC = fiber(`c.tracker && typeof c.tracker.at === "function" &
 /** Whether the journey has a fix for its flight yet. */
 export const journeyHasFix = (page: Page): Promise<boolean> => page.evaluate(`(() => { const j = ${JOURNEY_HELD}; return !!(j && j.fix() !== null); })()`);
 
+/** Where the journey has its followed flight now, [longitude, latitude] (its last fix), or null with no journey or no fix yet: a followed flight is drawn by the journey, not in the map's traffic (drawnLonLat). */
+export const journeyLonLat = (page: Page): Promise<[number, number] | null> =>
+  page.evaluate(`(() => { const j = ${JOURNEY_HELD}; const f = j && j.fix(); return f ? [f.longitude, f.latitude] : null; })()`);
+
 /** A pose as one view has the flight: [latitude, longitude, altitude ft, heading degrees]. */
 export type SharedPose = [number, number, number, number];
 

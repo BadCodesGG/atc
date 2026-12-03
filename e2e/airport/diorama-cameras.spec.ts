@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { type AppPage, metresBetween, type MapHash, poll } from "../support/app";
-import { dioramaRig, dioramaRigModeNow, journeyShown } from "../support/fiber";
+import { dioramaRig, dioramaRigModeNow, journeyAndFollow, journeyShown } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
 
@@ -97,8 +97,11 @@ test.describe("the Diorama's cameras @gpu", () => {
     expect(callsign, "a fixture arrival offers Approach").not.toBeNull();
     testInfo.annotations.push({ type: "followed", description: callsign! });
     await app.follow();
-    const journey = page.locator("[data-journey]").first();
-    await expect(journey, `Follow starts ${callsign}'s journey in Atlanta's Diorama`).toBeAttached({ timeout: 30_000 });
+    // Followed in a Diorama, the Diorama's camera follows the flight: no journey (that is the World map's), so no
+    // progress panel ([data-journey]); the card offers Stop.
+    const stop = page.getByRole("button", { name: "Stop following this flight" }).first();
+    await expect(stop, `Follow follows ${callsign} in Atlanta's Diorama: the card offers Stop`).toBeVisible({ timeout: 30_000 });
+    await poll(() => journeyAndFollow(page), (s) => s.follow, { timeout: 30_000, what: `the Diorama following ${callsign}` });
     await expect(cameraButton(app, "Approach"), "followed, the arrival still offers Approach").toBeEnabled({ timeout: 10_000 });
     const canvas = page.getByRole("application").locator("canvas").first();
     for (const camera of ["Tower", "Drone", "Approach"] as const) {
@@ -109,10 +112,10 @@ test.describe("the Diorama's cameras @gpu", () => {
       expect.soft(rig?.mode, `followed, the Diorama's rig is in ${camera}`).toBe(camera.toLowerCase());
       const detail = await app.drawn(canvas, { min: DRAWN });
       expect.soft(detail, `followed, ${camera} draws the airport, not a flat fill (${detail.toFixed(3)})`).toBeGreaterThan(DRAWN);
-      // The follow is kept: the Journey card is still there, its flight the one followed, and the card offers Stop.
-      await expect.soft(journey, `followed, ${camera} keeps the journey`).toBeAttached();
-      await expect.soft(page.getByRole("button", { name: "Stop following this flight" }).first(), `followed, ${camera} keeps the card's Stop`).toBeAttached();
-      expect.soft((await journeyShown(page)).callsign, `followed, ${camera} keeps the journey on ${callsign}`).toBe(callsign);
+      // The follow is kept: the Diorama still follows, its flight the one followed, and the card offers Stop.
+      expect.soft((await journeyAndFollow(page)).follow, `followed, ${camera} keeps the Diorama's follow`).toBe(true);
+      await expect.soft(stop, `followed, ${camera} keeps the card's Stop`).toBeVisible();
+      expect.soft((await journeyShown(page)).callsign, `followed, ${camera} keeps the card on ${callsign}`).toBe(callsign);
     }
   });
 

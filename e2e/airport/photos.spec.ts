@@ -85,7 +85,9 @@ test.describe("aircraft photos on the flight card", () => {
     }
   });
 
-  test("a sweep through the rows, each pick under SETTLE_MS after the last, asks for one photo: the last row's", async ({ app, page }) => {
+  // A card opens and closes on the Diorama's frame (seconds a frame on SwiftShader, so a closed card stays seconds
+  // past its settle there): judged where frames come at the display's rate, on the gpu lane.
+  test("a sweep through the rows, each card gone under SETTLE_MS after it shows, asks for one photo: the last row's @gpu-only", async ({ app, page }) => {
     const asked: string[] = [];
     page.on("request", (r) => {
       if (new URL(r.url()).pathname.startsWith(API)) asked.push(new URL(r.url()).pathname.slice(API.length));
@@ -95,25 +97,42 @@ test.describe("aircraft photos on the flight card", () => {
     await app.open("fixture=1&photos=1");
     await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await expect(page.locator("#movements-rows button").nth(3), "four rows to sweep through").toBeAttached({ timeout: 30_000 });
-    // Four rows clicked in one task, 120 ms apart (card-photo.tsx SETTLE_MS is 400), each card's title read as it opens.
-    const sweep: { at: number; callsign: string | null }[] = await page.evaluate(async () => {
-      const seen: { at: number; callsign: string | null }[] = [];
+    // Four rows picked in one task, each card closed as soon as it shows (card-photo.tsx SETTLE_MS is 400): a picked
+    // flight's card takes the list's place (the list stays under a card only for a followed flight), so the reader closes
+    // each card for the next row, and that closing, like a new pick, ends the photo's wait (usePhoto's cleanup).
+    const sweep: { id: string; callsign: string; shown: number; closed: number | null }[] = await page.evaluate(async () => {
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const card = () => document.querySelector("section[aria-label^='Selected flight']");
+      const seen: { id: string; callsign: string; shown: number; closed: number | null }[] = [];
       const ids: string[] = [];
       for (let i = 0; i < 4; i++) {
-        // A row not picked yet: the list re-sorts as a card opens.
-        const rows = [...document.querySelectorAll<HTMLButtonElement>("#movements-rows button")];
-        const row = rows.find((b) => !ids.includes(b.textContent ?? "")) ?? rows[i];
-        ids.push(row.textContent ?? "");
+        // A row not picked yet, waited for frame by frame as the list comes back.
+        let row: HTMLButtonElement | undefined;
+        for (let f = 0; f < 300 && !row; f++) {
+          row = [...document.querySelectorAll<HTMLButtonElement>("#movements-rows button[data-row]")].find((b) => !ids.includes(b.dataset.row!));
+          if (!row) await frame();
+        }
+        if (!row) throw new Error(`no row left to pick after ${ids.length} picks`);
+        ids.push(row.dataset.row!);
+        const callsign = (row.querySelector("span.truncate")?.firstChild?.textContent ?? "").trim();
         row.click();
-        seen.push({ at: performance.now(), callsign: null });
-        // Measures time: the reader's pace through the rows, well under the settle.
-        await new Promise((r) => setTimeout(r, 120));
-        seen[i].callsign = document.querySelector("section[aria-label^='Selected flight'] h2")?.textContent ?? null;
+        // Its card, waited for frame by frame: the photo's wait starts as the card shows.
+        for (let f = 0; f < 300 && card()?.querySelector("h2")?.textContent !== callsign; f++) await frame();
+        if (card()?.querySelector("h2")?.textContent !== callsign) throw new Error(`${callsign}'s card never showed`);
+        const shown = performance.now();
+        let closed: number | null = null;
+        if (i < 3) {
+          [...card()!.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === "Close")!.click();
+          // Gone: the card and its photo's wait with it.
+          for (let f = 0; f < 300 && card(); f++) await frame();
+          closed = performance.now();
+        }
+        seen.push({ id: row.dataset.row!, callsign, shown, closed });
       }
       return seen;
     });
-    const gaps = sweep.slice(1).map((s, i) => Math.round(s.at - sweep[i].at));
-    expect(Math.max(...gaps), `each pick came under 400 ms after the last (${gaps.join(", ")} ms)`).toBeLessThan(400);
+    const held = sweep.slice(0, 3).map((s) => Math.round(s.closed! - s.shown));
+    expect(Math.max(...held), `each of the first three cards was gone under 400 ms after it showed (${held.join(", ")} ms)`).toBeLessThan(400);
     const callsigns = sweep.map((s) => s.callsign);
     expect(new Set(callsigns).size, `the sweep opened four flights' cards (${callsigns.join(", ")})`).toBe(4);
     const last = callsigns.at(-1)!;
@@ -123,6 +142,6 @@ test.describe("aircraft photos on the flight card", () => {
     const hex = ((await img.getAttribute("alt")) ?? "").replace("Photo of aircraft ", "").toLowerCase();
     // Measures time: a window past another settle in which no other photo may be asked for.
     await page.waitForTimeout(1_000);
-    expect(asked, `one photo asked for, the last row's (${last}, ${hex})`).toEqual([hex]);
+    expect(asked, `one photo asked for, the last row's (${last}, ${hex}; the sweep's rows ${sweep.map((s) => `${s.callsign} ${s.id} held ${s.closed === null ? "-" : Math.round(s.closed - s.shown)} ms`).join(", ")})`).toEqual([hex]);
   });
 });

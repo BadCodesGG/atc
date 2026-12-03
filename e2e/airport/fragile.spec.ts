@@ -43,11 +43,15 @@ test.describe("midnight on the TimeBar", () => {
       const from = Date.parse(MIDNIGHT) / 1000;
       const t0 = Date.now() / 1000;
       // A whole Aircraft as /api/traffic answers it (src/lib/traffic.ts), as diorama-cameras.spec.ts stubs it.
-      const aircraft = { id: "a1b2c3", callsign: "TST123", registration: null, typeCode: "A320", military: false, category: "A3", latitude: 33.6405, longitude: -84.4277, x: 37, y: 423, altitudeFt: 0, onGround: true, groundSpeedKt: 0, trackDeg: 90, verticalRateFpm: 0, positionAge: 0, source: "adsb_icao", squawk: null };
+      const aircraft = { id: "a1b2c3", callsign: "TST123", registration: null, typeCode: "A320", military: false, category: "A3", latitude: 33.6405, longitude: -84.4277, x: 37, y: 423, altitudeFt: 0, onGround: true, groundSpeedKt: 12, trackDeg: 90, verticalRateFpm: 0, positionAge: 0, source: "adsb_icao", squawk: null };
       await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
       await page.route(
         (url) => url.pathname === "/api/traffic/atl",
-        (route) => route.fulfill({ json: { airport: "atl", time: from + (Date.now() / 1000 - t0), aircraft: [aircraft], routes: {} } }),
+        (route) => {
+          // Taxiing east a few centimetres a second, so it is listed as moving (a still aircraft off the gates lists no row).
+          const moved = (Date.now() / 1000 - t0) * 1e-6;
+          return route.fulfill({ json: { airport: "atl", time: from + (Date.now() / 1000 - t0), aircraft: [{ ...aircraft, longitude: aircraft.longitude + moved, x: aircraft.x + moved * 92_700 }], routes: {} } });
+        },
       );
       await page.goto("/");
       await app.waitForDiorama();
