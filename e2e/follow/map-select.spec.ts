@@ -1,0 +1,144 @@
+import type { Page } from "@playwright/test";
+import { GLOBE } from "../../scripts/lib/page.mjs";
+import { type AppPage, poll } from "../support/app";
+import { stubApi } from "../support/stubs";
+import { expect, test } from "../support/test";
+
+/**
+ * Ported from scripts/smoke-map-select.mjs: selecting a flight on the World map, on the frozen fixture. A click on
+ * an aircraft opens its card, Escape and a click on empty map clear it, a flight that leaves the feed is said to
+ * be lost with its last figures kept, Follow on the map's card starts the journey, a link reopens with the flight
+ * selected, and the card clears the map's chrome at four sizes in light and dark.
+ */
+
+/** AAL972 (hex adacfd), the fixture's routed aircraft in the air: DFW to AUS, climbing out of Dallas-Fort Worth. */
+const HEX = "adacfd";
+const CALLSIGN = "AAL972";
+const VIEW = "#map=7/32.3/-97.1";
+const SIZES = [
+  [1440, 900],
+  [1280, 720],
+  [390, 844],
+  [800, 494],
+] as const;
+const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
+const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
+/** The map's chrome the Sheet, with the card in it, must clear. */
+const CHROME = {
+  bar: "[data-top-bar]",
+  search: "[data-open-search]",
+  menu: "[data-open-menu]",
+  zoom: "[role='group'][aria-label='Zoom']",
+  credit: "p:has(> a[href='https://adsb.fi'])",
+  attribution: ".maplibregl-ctrl-attrib",
+};
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Where the aircraft is drawn, in the map's pixels, or null before the map has drawn it. */
+const where = (page: Page) =>
+  page.evaluate(`(() => { const g = ${GLOBE}; const f = g && g.drawn.find((x) => x.properties.id === "${HEX}"); if (!f) return null; const p = g.map.project(f.geometry.coordinates); return { x: p.x, y: p.y }; })()`) as Promise<{ x: number; y: number } | null>;
+const aircraftAt = (page: Page) => poll(() => where(page), (at) => at !== null, { timeout: 60_000, every: 500, what: `${CALLSIGN} drawn on the map` }) as Promise<{ x: number; y: number }>;
+
+/** The photo route and its picture stubbed, then the page opened on the map. */
+async function opened(app: AppPage, query: string): Promise<void> {
+  await stubApi(app.page, `/api/photo/${HEX}`, (route) => route.fulfill({ json: { photo: { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" } } }));
+  await app.page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
+  await app.open(query, { hash: VIEW });
+  await app.waitForMap();
+}
+
+test.describe("selecting a flight on the World map", () => {
+  test("a click opens its card; Escape and a click on empty map clear it; a flight lost from the feed keeps its figures", async ({ app, page }) => {
+    await opened(app, "fixture=1&photos=1");
+    const card = app.selectedCard;
+    const at = await aircraftAt(page);
+    await expect(card, "no card before a click").toHaveCount(0);
+    await page.mouse.click(at.x, at.y);
+    await expect(card.locator("h2"), "a click on an aircraft opens its card, with the callsign").toHaveText(CALLSIGN, { timeout: 15_000 });
+    await expect(card.locator("[data-route]"), "the card names its route from the route cache").toContainText("DFW");
+    await expect(card.locator("[data-route]")).toContainText("AUS");
+    await expect(card.locator("[data-note]"), "the card says the faint and dashed lines are estimates").toContainText("estimates");
+    await expect(card.locator("[data-photo]"), "the card shows the aircraft's photo").toBeVisible({ timeout: 15_000 });
+    await expect(card.locator("figcaption"), "credited").toContainText("Test Photographer");
+
+    // Clear of the card: where it ends up after the map has eased.
+    await page.waitForTimeout(2_500);
+    const box = await page.locator("[data-sheet]").boundingBox();
+    const now = await where(page);
+    expect(box && now && !(now.x > box.x - 20 && now.x < box.x + box.width + 20 && now.y > box.y - 20 && now.y < box.y + box.height + 20), `the aircraft stands clear of the card: ${JSON.stringify({ now, box })}`).toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(card, "Escape clears the selection").toHaveCount(0, { timeout: 5_000 });
+    const again = await aircraftAt(page);
+    await page.mouse.click(again.x, again.y);
+    await expect(card, "it can be selected again").toHaveCount(1, { timeout: 15_000 });
+    await page.mouse.click(700, 760);
+    await expect(card, "a click on empty map clears the selection").toHaveCount(0, { timeout: 5_000 });
+
+    // Lost: taken out of the sky, the card keeps its figures and says so.
+    const third = await aircraftAt(page);
+    await page.mouse.click(third.x, third.y);
+    await expect(card).toHaveCount(1, { timeout: 15_000 });
+    const speed = await card.locator("dl").innerText();
+    await page.evaluate(`(() => { const g = ${GLOBE}; g.ownTracker.tracks.delete("${HEX}"); })()`);
+    await expect(card.locator("[data-note]"), "a flight that leaves the feed is said to be lost, with when it was last seen").toHaveText(/^Not in the feed now\. Last seen \d\d:\d\d\.$/, { timeout: 10_000 });
+    expect(speed, "the figures had a speed").toContain("kt");
+    await expect(card.locator("dl"), "the lost card keeps its last figures").toHaveText(speed);
+    await expect(card.getByRole("button", { name: "Follow this flight" }).first(), "the lost card cannot be followed").toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(card, "Escape clears a lost flight too").toHaveCount(0, { timeout: 5_000 });
+  });
+
+  test("Follow on the map's card starts the journey on the origin's Diorama, and Follow again lets it go", async ({ app, page }) => {
+    // The flight's own reads: flying south out of Dallas-Fort Worth, climbing.
+    const t0 = Date.now() / 1000;
+    await stubApi(page, `/api/hex/${HEX}`, (route) => {
+      const now = Date.now() / 1000;
+      const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A321", military: false, latitude: 32.88 - ((now - t0) * 85) / 111000, longitude: -97.06, altitudeFt: 4000 + (now - t0) * 30, onGround: false, groundSpeedKt: 165, trackDeg: 180, verticalRateFpm: 1800 };
+      return route.fulfill({ json: { hex: HEX, time: now, aircraft } });
+    });
+    await opened(app, `fixture=1&flight=${CALLSIGN}`);
+    const card = app.selectedCard;
+    await expect(card.locator("h2")).toHaveText(CALLSIGN, { timeout: 60_000 });
+    // The recorded routes load just after the map: Follow once the card shows this flight's.
+    await expect(card.locator("[data-route]")).toBeVisible({ timeout: 30_000 });
+    const follow = page.locator("[data-follow]").filter({ visible: true }).first();
+    await follow.click();
+    await expect(page.locator("[data-journey]"), "Follow starts the journey").toHaveCount(1, { timeout: 60_000 });
+    await expect(page.locator(".atc-title"), "on the origin's Diorama").toContainText("DFW", { timeout: 60_000 });
+    await expect(page.locator("[data-follow]").filter({ visible: true }).first(), "the followed flight is pressed on its card").toHaveAttribute("data-follow", "on");
+    const panel = page.locator("[data-journey]");
+    await expect(panel, "its panel names both ends").toContainText("DFW");
+    await expect(panel).toContainText("AUS");
+    await page.locator("[data-follow]").filter({ visible: true }).first().click();
+    await expect(page.locator("[data-journey]"), "pressing Follow again lets the flight go").toHaveCount(0, { timeout: 5_000 });
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    for (const [width, height] of SIZES) {
+      test(`${width}x${height} ${theme}: a link with ?flight= reopens with it selected, the card clear of the map's chrome`, async ({ app, page }) => {
+        await page.setViewportSize({ width, height });
+        await opened(app, `fixture=1&flight=${CALLSIGN}${theme === "light" ? "" : `&theme=${theme}`}`);
+        const card = app.selectedCard;
+        await expect(card.locator("h2"), "a link with ?flight= reopens with that flight selected").toHaveText(CALLSIGN, { timeout: 60_000 });
+        await expect.poll(() => page.url().includes("flight="), { message: "the flight is taken out of the address once it is selected", timeout: 10_000 }).toBe(false);
+        await page.waitForTimeout(2_500);
+        const cb = await page.locator("[data-sheet]").boundingBox();
+        expect(cb, "the Sheet is on screen").not.toBeNull();
+        const clashes: string[] = [];
+        for (const [name, sel] of Object.entries(CHROME)) {
+          const loc = page.locator(sel).filter({ visible: true }).first();
+          if (!(await loc.count())) continue;
+          const b = await loc.boundingBox();
+          if (b && overlaps(cb!, b)) clashes.push(name);
+        }
+        expect(clashes, "the card clears the map's chrome").toEqual([]);
+        const at = await where(page);
+        expect(at && at.x > 0 && at.x < width && at.y > 0 && at.y < height && !(at.x > cb!.x && at.x < cb!.x + cb!.width && at.y > cb!.y && at.y < cb!.y + cb!.height), `the aircraft is in view and not under the card: ${JSON.stringify({ at, cb })}`).toBe(true);
+      });
+    }
+  }
+});

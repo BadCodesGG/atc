@@ -29,18 +29,13 @@ const SMOKES: { script: string; env?: Record<string, string>; minutes: number }[
   { script: "smoke-journey-live.mjs", minutes: 30 },
   { script: "smoke-journey-procedures.mjs", minutes: 40 },
   { script: "smoke-map-labels.mjs", minutes: 15 },
-  { script: "smoke-map-select.mjs", minutes: 10 },
   { script: "smoke-my-location.mjs", minutes: 15 },
   { script: "smoke-path-card.mjs", minutes: 20 },
   { script: "smoke-phone.mjs", minutes: 30 },
-  { script: "smoke-procedures.mjs", minutes: 10 },
-  { script: "smoke-remote-flight.mjs", minutes: 10 },
   { script: "smoke-resume-follow.mjs", minutes: 15 },
   { script: "smoke-runway-visible.mjs", minutes: 10 },
-  { script: "smoke-shared-tracker.mjs", minutes: 15 },
   { script: "smoke-sheet.mjs", minutes: 20 },
   { script: "smoke-title-row.mjs", minutes: 10 },
-  { script: "smoke-tracker-motion.mjs", minutes: 10 },
   { script: "smoke-wide-column.mjs", minutes: 10 },
 ];
 

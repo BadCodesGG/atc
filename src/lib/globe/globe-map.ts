@@ -199,7 +199,7 @@ export class GlobeMap {
   private traffic: MapFeed;
   /**
    * The map's own tracker, behind `traffic` with the fixture (and live until setSky): the recorded regions as
-   * one moment. Kept as a field, not only in `traffic`'s closure, so scripts/smoke-map-select.mjs can take an
+   * one moment. Kept as a field, not only in `traffic`'s closure, so e2e/follow/map-select.spec.ts can take an
    * aircraft out of the fixture's sky.
    */
   private readonly ownTracker: Tracker;

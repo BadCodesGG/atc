@@ -18,17 +18,12 @@ import { journeyLiveChecks } from "./smoke-journey-live.mjs";
 import { graphicsChecks } from "./smoke-graphics.mjs";
 import { journeyProcedureChecks } from "./smoke-journey-procedures.mjs";
 import { mapLabelChecks } from "./smoke-map-labels.mjs";
-import { mapSelectChecks } from "./smoke-map-select.mjs";
 import { cardPhotoChecks } from "./smoke-card-photo.mjs";
 import { myLocationChecks } from "./smoke-my-location.mjs";
 import { phoneChecks } from "./smoke-phone.mjs";
-import { procedureChecks } from "./smoke-procedures.mjs";
-import { remoteFlightChecks } from "./smoke-remote-flight.mjs";
 import { runwayVisibleChecks } from "./smoke-runway-visible.mjs";
 import { titleRowChecks, titleRowPointerChecks } from "./smoke-title-row.mjs";
 import { wideColumnChecks } from "./smoke-wide-column.mjs";
-import { trackerMotionChecks } from "./smoke-tracker-motion.mjs";
-import { sharedTrackerChecks } from "./smoke-shared-tracker.mjs";
 import { enRouteChaseChecks } from "./smoke-en-route-chase.mjs";
 import { resumeFollowChecks } from "./smoke-resume-follow.mjs";
 import { enRouteCameraChecks } from "./smoke-en-route-cameras.mjs";
@@ -342,7 +337,7 @@ try {
   }
 
   // Search: a gate eases the camera there and names it, and `?airport=&flight=` opens that airport with the
-  // flight selected. (A flight found elsewhere is smoke-remote-flight.mjs's.)
+  // flight selected. (A flight found elsewhere is e2e/follow/remote-flight.spec.ts's.)
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const card = page.locator("section[aria-label^='Selected flight']");
@@ -1276,12 +1271,6 @@ try {
   // A tall flight card in the wide column: the column scrolls as one to each tab's last row (scripts/smoke-wide-column.mjs).
   await wideColumnChecks({ browser, base: BASE, check });
 
-  // The published approach and climb-out paths, cited on the card (scripts/smoke-procedures.mjs).
-  await procedureChecks({ browser, base: BASE, check });
-  await remoteFlightChecks({ browser, base: BASE, check });
-
-  // A flight selected on the world map: its card, Escape, the lost state, a link, and the card clear of the chrome (scripts/smoke-map-select.mjs).
-  await mapSelectChecks({ browser, base: BASE, check });
   await cardPhotoChecks({ browser, base: BASE, check });
 
   // My location and Overhead: geolocation granted and denied at a fixture position near ATL, the list order, the radius change, and the position kept out of the address and a share link (scripts/smoke-my-location.mjs).
@@ -1298,12 +1287,6 @@ try {
 
   // A small airport's runway, drawn clearly darker than its taxiways and the ground by day (scripts/smoke-runway-visible.mjs).
   await runwayVisibleChecks({ browser, base: BASE, check });
-
-  // The Tracker's motion rules in the page's own frames: no aircraft steps back along its track or jumps as reads arrive (scripts/smoke-tracker-motion.mjs).
-  await trackerMotionChecks({ browser, base: BASE, check });
-
-  // The page's one tracker: the Diorama, the World map and the Journey draw a followed flight at the same place in a frame (scripts/smoke-shared-tracker.mjs).
-  await sharedTrackerChecks({ browser, base: BASE, check });
 
   // The En-route view: a followed flight in Chase, with terrain and its model, and back to Map with the terrain gone (scripts/smoke-en-route-chase.mjs).
   await enRouteChaseChecks({ browser, base: BASE, check });

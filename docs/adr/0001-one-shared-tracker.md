@@ -75,7 +75,7 @@ a second apart. LIVE pressed, a seek and a replay started are jumps of the pictu
 
 - An aircraft is at the same place in the Diorama, on the World map and in the Journey at the same instant,
   so switching views, or the Handover, never moves it. Tests: `src/lib/tracker.test.ts` ("Tracker shared by
-  every view") and `src/lib/shared-sky.test.ts`; smoke: `scripts/smoke-shared-tracker.mjs`.
+  every view") and `src/lib/shared-sky.test.ts`; end-to-end: `e2e/follow/shared-tracker.spec.ts`.
 - A replay catching up with live hands each aircraft over without a hop. Tests: `src/lib/replay.test.ts`
   ("catching up with live", a synthetic disagreement either way and the recorded Atlanta sequence).
 - Each view sees more fixes of the aircraft it shows (a followed flight is heard by its hex poll and by the
