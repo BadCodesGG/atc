@@ -100,11 +100,17 @@ test.describe("the Diorama's cameras @gpu", () => {
     test("Drone gives way to Orbit when the selection clears", async ({ app, page, consoleProblems }) => {
       test.setTimeout(240_000);
       let reported = true;
-      const aircraft = { id: "a1b2c3", callsign: "TST123", typeCode: "A320", military: false, latitude: 33.6405, longitude: -84.4277, altitudeFt: 0, onGround: true, groundSpeedKt: 12, trackDeg: 90, verticalRateFpm: 0, positionAgeS: 0 };
+      // A whole Aircraft as /api/traffic answers it (src/lib/traffic.ts): `x` and `y` are metres east and north of
+      // ATL's reference point, which the tracker places it by; without them it is never drawn or listed.
+      const aircraft = { id: "a1b2c3", callsign: "TST123", registration: null, typeCode: "A320", military: false, category: "A3", latitude: 33.6405, longitude: -84.4277, x: 37, y: 423, altitudeFt: 0, onGround: true, groundSpeedKt: 12, trackDeg: 90, verticalRateFpm: 0, positionAge: 0, source: "adsb_icao", squawk: null };
       await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
       await page.route(
         (url) => url.pathname === "/api/traffic/atl",
-        (route) => route.fulfill({ json: { time: Date.now() / 1000, aircraft: reported ? [{ ...aircraft, longitude: aircraft.longitude + ((Date.now() / 1000) % 600) * 1e-6 }] : [], routes: {} } }),
+        (route) => {
+          // Taxiing east a few centimetres a second, so each answer is a new sample.
+          const moved = ((Date.now() / 1000) % 600) * 1e-6;
+          return route.fulfill({ json: { airport: "atl", time: Date.now() / 1000, aircraft: reported ? [{ ...aircraft, longitude: aircraft.longitude + moved, x: aircraft.x + moved * 92_700 }] : [], routes: {} } });
+        },
       );
       await page.goto("/");
       const row = page.locator("#movements-list li button", { hasText: "TST123" });
