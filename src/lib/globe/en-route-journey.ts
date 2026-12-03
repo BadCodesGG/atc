@@ -27,6 +27,16 @@ export function enRouteShare(distanceM: number, band: Band | null): number {
 }
 
 /**
+ * The band a 3D camera gives way in at this Diorama (enRouteShare's), or null for none: the Diorama's own
+ * `band` where it is at an end of the journey (`atEnd`), the journey's shot over its field (`overField`), and
+ * it can take the flight (`takes`: a destination's only once its feed has the flight, else its Diorama stays
+ * half over the map and never covers it). Anywhere else the 3D camera holds.
+ */
+export function handoverBand(band: Band, at: { atEnd: boolean; overField: boolean; takes: boolean }): Band | null {
+  return at.atEnd && at.overField && at.takes ? band : null;
+}
+
+/**
  * How far the view is into the 3D camera for a share (0 to 1): the share smoothed at both ends. The share is
  * moved at an even pace in time (ShareEase), and this is the one
  * smoothing on top, in both places the view reads it (the camera's blendPlacement and the Handover's
@@ -62,21 +72,20 @@ export const RETURN_TO_MAP_S = 1.6;
  * arrives exactly. Only the time a page was hidden (resume) is not counted: its first frame back does not move.
  */
 export class ShareEase {
-  private value: number | null;
+  private value = 0;
+  /** When it last stepped (ms); null before its first step. */
   private at: number | null = null;
   private resumed = false;
 
-  /** `from`: the share it starts at (the view as it is: flat after a drop); with none, it starts at its first target. */
-  constructor(from: number | null = null) {
-    this.value = from;
-  }
+  /** `from`: the share its first step starts at (the view as it is: flat after a drop); with none, its first target. */
+  constructor(private readonly from: number | null = null) {}
 
-  /** The share at `now` (ms), moved toward `target`; the first step starts where it was started (`from`), else at the target. */
+  /** The share at `now` (ms), moved toward `target`; the first step starts at `from`, else at the target. */
   step(target: number, now: number): number {
     const skip = this.resumed;
     this.resumed = false;
-    if (this.at === null || this.value === null) {
-      this.value ??= target;
+    if (this.at === null) {
+      this.value = this.from ?? target;
       this.at = now;
       return this.value;
     }

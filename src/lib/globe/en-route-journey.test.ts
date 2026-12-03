@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toLocal } from "../geo";
-import { arrivalCamera, blendPlacement, enRouteOffered, enRouteShare, FALLBACK_NOTICE, FrameWatch, mapCamera, RETURN_TO_MAP_S, SHARE_EASE_S, shareBlend, ShareEase, SLOW_FOR_S } from "./en-route-journey";
+import { arrivalCamera, blendPlacement, enRouteOffered, enRouteShare, FALLBACK_NOTICE, handoverBand, FrameWatch, mapCamera, RETURN_TO_MAP_S, SHARE_EASE_S, shareBlend, ShareEase, SLOW_FOR_S } from "./en-route-journey";
 import type { EnRoutePlacement } from "./en-route";
 
 /** Feeds `watch` frames at `fps` for `seconds` from `from` ms; returns whether it called for Map, and the time it ended. */
@@ -264,5 +264,22 @@ describe("enRouteShare: how much of the 3D camera the view takes, by the Journey
 
   it("is all 3D with no band to hand into (no Diorama at this end)", () => {
     expect(enRouteShare(5_000, null)).toBe(1);
+  });
+});
+
+describe("handoverBand: the band a 3D camera gives way in, at this Diorama", () => {
+  const over = { atEnd: true, overField: true, takes: true };
+  it("is the Diorama's band at an end of the journey, over its field, where the Diorama can take the flight", () => {
+    expect(handoverBand(ATL_BAND, over)).toBe(ATL_BAND);
+  });
+
+  it("is none between the two ends, or away from the field", () => {
+    expect(handoverBand(ATL_BAND, { ...over, atEnd: false })).toBeNull();
+    expect(handoverBand(ATL_BAND, { ...over, overField: false })).toBeNull();
+  });
+
+  it("is none at a destination whose feed does not have the flight yet: its Diorama never covers the map, so the 3D camera holds", () => {
+    expect(handoverBand(ATL_BAND, { ...over, takes: false })).toBeNull();
+    expect(enRouteShare(10_000, handoverBand(ATL_BAND, { ...over, takes: false }))).toBe(1);
   });
 });

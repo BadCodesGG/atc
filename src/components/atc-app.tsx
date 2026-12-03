@@ -14,7 +14,7 @@ import { groundView, liftView, orbitToMap } from "@/lib/globe/camera";
 import { MapStart, openingHash } from "@/lib/globe/map-start";
 import { journeyIconSize, PALETTES } from "@/lib/globe/map-style";
 import { EN_ROUTE_OFFERED, type EnRouteCamera, enRouteKey } from "@/lib/globe/en-route";
-import { arrivalCamera, enRouteOffered, enRouteShare, mapCamera } from "@/lib/globe/en-route-journey";
+import { arrivalCamera, enRouteOffered, enRouteShare, handoverBand, mapCamera } from "@/lib/globe/en-route-journey";
 import { fogReach } from "@/lib/journey";
 import { type Band, landingAirport, overAirport, reveal, revealMask, switchesToLanding } from "@/lib/globe/handover";
 import { type Filters, filterOptions, NO_FILTERS, type FilterOptions, filtersActive, Ghosts, GHOST_MS, matches, NO_OPTIONS, rememberSeen, snapshotSubject, type Subject, subjectOfEntry, withFilters } from "@/lib/filters";
@@ -1985,10 +1985,12 @@ function Viewer({ airport, theme, onTheme, onAirport, filters, onFilters, focusP
         const journeying = j?.stage === "map";
         if (journeying) {
           // A 3D camera gives way to the Handover at the end of the journey this Diorama is, once the journey's
-          // own shot is where the Diorama covers the map (enRouteShare); between the two ends there is no band to give way to.
+          // own shot is where the Diorama covers the map (enRouteShare, handoverBand); between the two ends, or
+          // at a destination whose feed does not have the flight yet (its Diorama never covers the map), it holds.
           const v = globe.journeyView;
-          const atEnd = (airport.code === j.origin.code || airport.code === j.destination?.code) && overAirport(v, scene.homeView, band);
-          globe.setEnRouteShare(enRouteShare(v.distance, atEnd ? band : null));
+          const takes = airport.code !== j.destination?.code || entries.some((e) => e.aircraft.id === j.hex);
+          const atEnd = airport.code === j.origin.code || airport.code === j.destination?.code;
+          globe.setEnRouteShare(enRouteShare(v.distance, handoverBand(band, { atEnd, overField: overAirport(v, scene.homeView, band), takes })));
           globe.drive(now, true);
         }
         // /journey
