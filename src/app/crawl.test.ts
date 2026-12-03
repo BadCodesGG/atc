@@ -5,8 +5,8 @@ vi.mock("next/font/google", () => {
   return { Albert_Sans: font, IBM_Plex_Mono: font, IBM_Plex_Sans_Condensed: font, Instrument_Sans: font };
 });
 
-import nextConfig from "../../next.config";
 import { renderToStaticMarkup } from "react-dom/server";
+import nextConfig from "../../next.config";
 import RootLayout, { metadata } from "./layout";
 import robots from "./robots";
 import sitemap from "./sitemap";

@@ -21,7 +21,9 @@
  *   textures and the aircraft icons are data: and blob: images.
  */
 
-const OPENFREEMAP = "https://tiles.openfreemap.org";
+import { PORTFOLIO_URL } from "./site";
+
+const OPENFREEMAP ="https://tiles.openfreemap.org";
 const USGS = "https://basemap.nationalmap.gov";
 const RAINVIEWER = ["https://api.rainviewer.com", "https://*.rainviewer.com"];
 /** AWS Terrain Tiles' Terrarium tiles (map-style.ts `terrainSource`), fetched by MapLibre's workers only while an en-route 3D camera is on. */
@@ -29,7 +31,7 @@ const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"
 const PLANESPOTTERS_IMAGES = ["https://*.plnspttrs.net", "https://*.planespotters.net"];
 
 /** Sites allowed to put the app in a frame. */
-export const FRAME_ANCESTORS = ["'self'", "https://badcodes.dev"];
+export const FRAME_ANCESTORS = ["'self'", PORTFOLIO_URL];
 
 export function contentSecurityPolicy({ dev = false }: { dev?: boolean } = {}): string {
   const directives: Record<string, string[]> = {
