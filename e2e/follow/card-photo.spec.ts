@@ -4,7 +4,7 @@ import type { AppPage } from "../support/app";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN as EN_ROUTE_CALLSIGN, flatTerrainTiles, HEX as EN_ROUTE_HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { stubWeather } from "./weather";
+import { stubWeather } from "../support/weather";
 
 /**
  * Ported from scripts/smoke-card-photo.mjs (ticket criterion m): what the card says the aircraft is, on the frozen
