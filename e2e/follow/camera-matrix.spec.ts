@@ -89,6 +89,7 @@ async function followFromOrigin(app: AppPage): Promise<Locator> {
 /** In the origin's Diorama, `camera` is pressed on the card but held: the journey still there, the map under it flat. */
 async function expectHeld(page: Page, group: Locator, camera: Camera, how: string): Promise<void> {
   await expect.soft(button(group, camera), `origin (${how}): ${LABEL[camera]} is pressed on the flight card`).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
+  // Measures time: a second after the press in which the camera must not take over from the Diorama.
   await sleep(1_000);
   const s = await rideFraming(page);
   expect.soft({ stage: s.stage, camera: s.camera, terrain: s.terrain, layer: s.layer }, `origin (${how}): ${LABEL[camera]} is held in Atlanta's Diorama, the map under it flat (the journey still at its origin)`).toEqual({ stage: "origin", camera: "map", terrain: false, layer: null });
@@ -141,8 +142,7 @@ async function followEnRoute(app: AppPage): Promise<Locator> {
   await app.follow();
   const group = app.enRouteCameras;
   await expect(group).toBeVisible({ timeout: 30_000 });
-  await sleep(1_500);
-  const s = await app.map();
+  const s = await app.waitForMapState((m) => m.stage === "map", { timeout: 15_000, what: "the journey on the map" }).catch(() => app.map());
   expect({ stage: s?.stage, camera: s?.camera }, "en route: the journey runs on the map, in Map").toEqual({ stage: "map", camera: "map" });
   await expect(button(group, "map"), "en route: Following starts in Map").toHaveAttribute("aria-pressed", "true");
   return group;

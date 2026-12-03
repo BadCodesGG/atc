@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { cameraState, type CameraState } from "../support/fiber";
+import { poll } from "../support/app";
 
 /**
  * How each En-route camera frames a followed aircraft, and the check that it does: shared by the cameras spec (the
@@ -32,7 +33,6 @@ export const climbAngle = (fpm: number, kt: number): number => (Math.atan2((fpm 
 /** The signed difference between two bearings, -180 to 180. */
 export const turn = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Waits for `camera` to be on (its button pressed) and settled on its framing, then checks it, softly, each check
@@ -43,31 +43,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function expectFramed(page: Page, camera: Camera, how: string, { track = 270, climbDeg = climbAngle(800, 420) }: { track?: number; climbDeg?: number } = {}): Promise<CameraState> {
   const read = () => cameraState(page) as Promise<CameraState>;
-  const end = Date.now() + 10_000;
-  let s = await read();
-  while (!(s && s.camera === camera && s.pressed === LABEL[camera]) && Date.now() < end) {
-    await sleep(250);
-    s = await read();
-  }
+  let s = await poll(read, (x) => !!x && x.camera === camera && x.pressed === LABEL[camera], { timeout: 10_000, what: `${LABEL[camera]} on` }).catch(() => read());
   const on = !!s && s.camera === camera && s.pressed === LABEL[camera];
   if (camera === "map") {
-    const flatEnd = Date.now() + 10_000;
-    while (!(s && !s.terrain && s.layer === null) && Date.now() < flatEnd) {
-      await sleep(250);
-      s = await read();
-    }
+    s = await poll(read, (x) => !!x && !x.terrain && x.layer === null, { timeout: 10_000, what: "Map flat again" }).catch(() => read());
     expect.soft({ on, terrain: s.terrain, layer: s.layer, maxPitch: s.maxPitch, pitchFlat: s.pitch <= 60 }, `cameras (${how}): Map is back, flat, the terrain and the model's layer gone, the tilt limit 78 again`).toEqual({ on: true, terrain: false, layer: null, maxPitch: 78, pitchFlat: true });
     return s;
   }
   // The rig eases in over a second or two; software WebGL draws a few frames a second, so wait for it to settle.
   const want = framing(camera, track, climbDeg);
   const off = (x: CameraState) => ({ bearingOff: Math.abs(turn(want.bearing, x.bearing)), pitchOff: Math.abs(x.pitch - want.pitch) });
-  for (let i = 0; i < 60 && s?.camera === camera && (off(s).bearingOff >= 3 || off(s).pitchOff >= 1.5); i++) {
-    await sleep(500);
-    s = await read();
-  }
-  await sleep(1_000);
-  s = await read();
+  if (s?.camera === camera) s = await poll(read, (x) => x?.camera !== camera || (off(x).bearingOff < 3 && off(x).pitchOff < 1.5), { timeout: 30_000, every: 500, what: `${LABEL[camera]} eased onto its framing` }).catch(() => read());
   const { bearingOff, pitchOff } = off(s);
   expect.soft({ on, terrain: s.terrain, layer: s.layer, maxPitch: s.maxPitch }, `cameras (${how}): ${LABEL[camera]} is on, its button pressed, with terrain, the tilt limit 110`).toEqual({ on: true, terrain: true, layer: "custom", maxPitch: 110 });
   expect.soft(bearingOff, `cameras (${how}): ${LABEL[camera]} frames the track: bearing ${want.bearing} (read ${s.bearing.toFixed(1)})`).toBeLessThan(3);

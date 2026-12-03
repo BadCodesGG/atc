@@ -103,6 +103,7 @@ async function rideIn(app: AppPage): Promise<{ samples: MapState[]; near: number
     }
     if (Date.now() - moved > STALL_MS) throw new Error(`the ride stalled: nothing new for ${STALL_MS / 1000} s at ${JSON.stringify(s)}`);
     if (Date.now() - begun > RIDE_CAP_MS) throw new Error(`the ride was still going after ${RIDE_CAP_MS / 60_000} minutes at ${JSON.stringify(s)}`);
+    // Measures time: the ride is sampled every 300 ms, and a stall is time with nothing new.
     await sleep(300);
   }
 }
@@ -328,6 +329,7 @@ test.describe("the arrival into a destination's feed, staged on the live code pa
     // A few seconds more inside the edge: the view stays all 3D.
     const later: MapState[] = [];
     for (let i = 0; i < 10; i++) {
+      // Measures time: ten samples 500 ms apart, inside the edge.
       await sleep(500);
       const s = await app.map();
       if (s && s.shotDistance !== null && s.shotDistance < near) later.push(s);
