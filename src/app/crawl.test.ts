@@ -5,8 +5,9 @@ vi.mock("next/font/google", () => {
   return { Albert_Sans: font, IBM_Plex_Mono: font, IBM_Plex_Sans_Condensed: font, Instrument_Sans: font };
 });
 
+import { renderToStaticMarkup } from "react-dom/server";
 import nextConfig from "../../next.config";
-import { metadata } from "./layout";
+import RootLayout, { metadata } from "./layout";
 import robots from "./robots";
 import sitemap from "./sitemap";
 
@@ -29,6 +30,19 @@ describe("sitemap.xml", () => {
     const canonical = new URL(String(metadata.alternates?.canonical), metadata.metadataBase!).href;
     expect(sitemap().map((entry) => entry.url)).toEqual([canonical]);
     expect(canonical).toBe("https://atc.badcodes.dev/");
+  });
+});
+
+describe("JSON-LD", () => {
+  it("is one WebApplication script in the layout, on the canonical URL with the page's description", () => {
+    const html = renderToStaticMarkup(RootLayout({ children: null, params: Promise.resolve({}) }));
+    const scripts = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    const data = JSON.parse(scripts[0][1]);
+    expect(data["@type"]).toBe("WebApplication");
+    expect(data.name).toBe(metadata.openGraph?.siteName);
+    expect(data.url).toBe(new URL(String(metadata.alternates?.canonical), metadata.metadataBase!).href);
+    expect(data.description).toBe(metadata.description);
   });
 });
 

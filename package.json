@@ -35,10 +35,11 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@maplibre/maplibre-gl-style-spec": "^26.11.0",
+    "@maplibre/maplibre-gl-style-spec": "^27.0.0",
     "@playwright/test": "1.65",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^22.20.7",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
@@ -46,7 +47,7 @@
     "eslint-config-next": "16.4.6",
     "playwright": "1.65",
     "tailwindcss": "^4",
-    "typescript": "^5",
+    "typescript": "^6",
     "vitest": "^5.1.2"
   },
   "overrides": {
