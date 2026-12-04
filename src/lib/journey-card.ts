@@ -35,6 +35,23 @@ export function selectedOf<T extends { aircraft: { id: string } }>({
   return held && held.aircraft.id === journey.hex ? held : null;
 }
 
+/** The journey's flight as an airport's diorama last drew it: `selectedOf`'s `held`. */
+export interface HeldDrawn<T> {
+  airport: string;
+  entry: T;
+}
+
+/**
+ * What the diorama of `airport` holds of the journey's flight after a frame that drew it (`drawn`) or did not. It
+ * outlives the diorama's scene: a scene rebuilt at the same airport while the feed has lost the flight (a theme
+ * switch) keeps the card. Another airport's drawing, another journey's flight, or none, is not kept.
+ */
+export function heldDrawn<T extends { aircraft: { id: string } }>(held: HeldDrawn<T> | null, { airport, journey, drawn }: { airport: string; journey: { hex: string } | null; drawn: T | null }): HeldDrawn<T> | null {
+  if (!journey) return null;
+  if (drawn && drawn.aircraft.id === journey.hex) return { airport, entry: drawn };
+  return held && held.airport === airport && held.entry.aircraft.id === journey.hex ? held : null;
+}
+
 /** The card of a flight that went quiet by its stand: parked there and standing still, as an aircraft read parked would show. */
 export function arrivedCard(card: FlightCard, { place }: JourneyArrival): FlightCard {
   const where = place ? `At ${place.kind} ${place.ref}` : "Parked";

@@ -9,7 +9,8 @@ import { chromium } from "playwright";
 
 export const PATCHED_CHROME = "156.0.8078.73";
 
-const older = (version, floor) => {
+/** Whether `version` is older than `floor` (dotted numbers); a missing or non-numeric segment counts as older. */
+export const older = (version, floor) => {
   const a = version.split(".").map(Number);
   const b = floor.split(".").map(Number);
   for (let i = 0; i < b.length; i++) {

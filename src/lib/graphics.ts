@@ -224,6 +224,15 @@ export class GraphicsControl {
     this.watch.restart();
   }
 
+  /**
+   * Whether slow frames may still step Auto down (Auto, not held, above Low, nothing loading): while they may, a
+   * 3D camera's slow-frame fallback waits (en-route-journey.ts FrameWatch), so a lower tier can keep it up.
+   */
+  get canStepDown(): boolean {
+    const { choice, tier } = this.current;
+    return choice === "auto" && !this.options.held && this.busy.size === 0 && tier !== "low";
+  }
+
   /** A frame of the page at `now`, ms. Only Auto steps down, and never back up, so it cannot oscillate. */
   frame(now: number): void {
     const { choice, tier } = this.current;

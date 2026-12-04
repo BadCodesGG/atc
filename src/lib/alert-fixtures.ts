@@ -1,7 +1,7 @@
 import type { Sighting } from "./alerts";
 
 /**
- * Scripted traffic for a smoke check of the alerts: `?fixture=1&alerts=takeoff` (or pushback, landing,
+ * Scripted traffic for the alerts' e2e spec (e2e/airport/alerts.spec.ts): `?fixture=1&alerts=takeoff` (or pushback, landing,
  * emergency, military, all) plays the lists below through the same detector the live feed uses, once the
  * reader has turned alerts on. The frozen fixture never changes, so nothing else could make an event.
  * Each script runs on past its event, so a detector that said it on every poll would say it many times.

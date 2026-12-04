@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // MapLibre's worker, copied from node_modules on install.
     "public/maplibre/**",
+    // Playwright's run output.
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

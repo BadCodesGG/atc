@@ -67,7 +67,7 @@ export class EnRouteController {
   private rigStarted = false;
   /** In the 3D view: the journey's own (Map) shot, in the airport's metres, which the Handover still reads; null in Map. */
   private shot: OrbitView | null = null;
-  /** Watches the 3D view's frame rate (en-route-journey.ts), unless the page holds it (`?fps=hold`, the smokes' software GL). */
+  /** Watches the 3D view's frame rate (en-route-journey.ts), unless the page holds it (`?fps=hold`, the e2e sw and live lanes' software GL, e2e/support/lanes.ts). */
   private readonly frameWatch = new FrameWatch();
   /** Told when the 3D view gives way to Map by itself, with the notice to show. */
   private onFallback: ((notice: string) => void) | null = null;
@@ -89,6 +89,8 @@ export class EnRouteController {
   constructor(
     private readonly host: EnRouteHost,
     private readonly holdFrameRate: boolean,
+    /** Whether the graphics' Auto can still step down a tier, which the slow-frame fallback waits for (FrameWatch). */
+    private readonly autoCanStepDown: () => boolean = () => false,
   ) {
     const { map } = host;
     // A lost WebGL context in the 3D view: back to Map at once (nothing draws to ease through), which the map
@@ -97,6 +99,13 @@ export class EnRouteController {
       if (!this.on3D) return;
       this.fallBack("webgl");
       this.drop();
+    });
+    // Given back, MapLibre rebuilds the style from its snapshot taken as the context was lost: the 3D view's
+    // (terrain, the relief, the flight's flat marks hidden), which drop's apply could not take off with no style
+    // there. Once that style has loaded it is brought to the camera the view has now (Map, after the loss).
+    map.on("webglcontextrestored", () => {
+      if (map.isStyleLoaded()) this.apply();
+      else map.once("style.load", () => this.apply());
     });
     // In a 3D camera a drag (mouse or touch) peeks round the aircraft, rather than moving the map.
     const canvas = map.getCanvasContainer();
@@ -203,8 +212,9 @@ export class EnRouteController {
       this.frameWatch.reset();
       this.apply();
     }
-    // Software GL, or a device the terrain is too much for: back to Map once it has stayed slow a few seconds.
-    if (!this.holdFrameRate && this.frameWatch.frame(now)) this.fallBack("slow");
+    // Software GL, or a device the terrain is too much for: back to Map once it has stayed slow a few seconds,
+    // counted from when the graphics' Auto has no lower tier left to try.
+    if (!this.holdFrameRate && this.frameWatch.frame(now, this.autoCanStepDown())) this.fallBack("slow");
     const [slat, slon] = toGeo(frame, mapShot.target[0], mapShot.target[1]);
     this.shot = groundView({ ...mapShot, target: toLocal(this.host.airport(), slat, slon) });
     const ground = map.queryTerrainElevation([fix.longitude, fix.latitude]) ?? 0;
@@ -381,8 +391,9 @@ export class EnRouteController {
 
   /** The 3D view off at once, the camera brought down flat where it is. */
   private drop(): void {
-    // A fresh ease starts at its first target.
-    this.shareEase = new ShareEase();
+    // A fresh ease starts where the view now is, flat: a 3D camera whose target is all 3D (a flight handed out of
+    // the origin's Diorama past the band's inner edge) eases in from it rather than snapping in on the next frame.
+    this.shareEase = new ShareEase(0);
     this.share = 0;
     // Brought down before the 3D view goes, so the flat map's tilt limit then finds it within.
     if (this.on3D) this.host.place({ elevation: 0, pitch: Math.min(this.host.map.getPitch(), 60) });

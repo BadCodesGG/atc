@@ -1,4 +1,4 @@
-/** What the smoke scripts share to drive the Sheet: where it stands, what raises it, and the menu and its parts. */
+/** What the e2e specs share to drive the Sheet (e2e/chrome/sheet.spec.ts and others): where it stands, what raises it, and the menu and its parts. */
 
 import { sleep, waitForTruthy } from "./page.mjs";
 

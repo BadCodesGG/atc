@@ -162,11 +162,11 @@ export class EnRouteLayer implements CustomLayerInterface {
   private sphere: { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number } | null = null;
   private haze: (Omit<HazeFrame, "colour"> & { colour: [number, number, number] }) | null = null;
   private stencil = false;
-  /** How many shells the layer drew the haze in, last frame: read by the smoke check. */
+  /** How many shells the layer drew the haze in, last frame: read by e2e/support/fiber.ts (e2e/follow/en-route-journey.spec.ts). */
   hazeDrawn = 0;
-  /** How many frames the layer has drawn the aircraft in: read by the smoke check. */
+  /** How many frames the layer has drawn the aircraft in: read by e2e/support/fiber.ts (e2e/follow/en-route-journey.spec.ts). */
   drawnFrames = 0;
-  /** Where it last drew the aircraft's origin, in normalised device coordinates (x right, y up, -1 to 1 across the map): read by the smoke check. */
+  /** Where it last drew the aircraft's origin, in normalised device coordinates (x right, y up, -1 to 1 across the map): read by e2e/support/fiber.ts (e2e/follow/en-route-journey.spec.ts). */
   drawnAt: { x: number; y: number } | null = null;
   private failed = false;
 

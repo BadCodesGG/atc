@@ -19,7 +19,11 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:smoke": "node scripts/smoke.mjs",
+    "test:e2e": "playwright test --project=sw",
+    "test:e2e:gpu": "playwright test --project=gpu --workers=1",
+    "test:e2e:live": "playwright test --project=live",
+    "test:e2e:gpu-live": "playwright test --project=gpu-live --workers=1",
+    "test:e2e:all": "npm run test:e2e && npm run test:e2e:gpu && npm run test:e2e:live && npm run test:e2e:gpu-live",
     "airports": "node scripts/airports.mjs",
     "procedures": "node scripts/procedures.mjs",
     "postinstall": "node scripts/maplibre-worker.mjs"
@@ -33,6 +37,7 @@
   },
   "devDependencies": {
     "@maplibre/maplibre-gl-style-spec": "^27.0.0",
+    "@playwright/test": "1.65",
     "@tailwindcss/postcss": "^4",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.19.4",

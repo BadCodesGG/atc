@@ -1,5 +1,5 @@
 /**
- * The journey smoke's rule for the 3D camera's tilt between drawn frames (smoke-en-route-journey.mjs): no step
+ * The En-route journey's rule for the 3D camera's tilt between drawn frames (e2e/follow/en-route-journey.spec.ts): no step
  * like the old snap back to Map (75 to 60 degrees at once). Frame-rate aware: the share eases by the time
  * between drawn frames, so a slow frame may move it far, but never faster than the ease's own pace.
  */

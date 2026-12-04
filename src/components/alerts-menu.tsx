@@ -25,7 +25,7 @@ export function AlertsMenu({ alerts }: { alerts: AlertsControl }) {
         {alertsMessage(state)}
       </p>
       {(state === "on" || state === "off") && (
-        <button type="button" onClick={alerts.toggle} className={`min-h-[44px] rounded-xl px-4 text-[15px] font-semibold ${state === "on" ? "bg-well text-ink" : "bg-accent text-on-accent"}`}>
+        <button type="button" onClick={alerts.toggle} className={`min-h-[44px] rounded-full px-4 text-[15px] font-semibold ${state === "on" ? "bg-well text-ink" : "bg-accent text-on-accent"}`}>
           {state === "on" ? "Turn off alerts" : "Turn on alerts"}
         </button>
       )}

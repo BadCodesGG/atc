@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toGeo, toLocal } from "./geo";
+import { arcRad, bearingRad, EARTH_RADIUS_M, onLeg, toGeo, toLocal } from "./geo";
 
 const ATL = { latitude: 33.6367, longitude: -84.4281 };
 
@@ -17,5 +17,29 @@ describe("geo", () => {
       expect(la).toBeCloseTo(lat, 9);
       expect(lo).toBeCloseTo(lon, 9);
     }
+  });
+});
+
+describe("great circles", () => {
+  const EQ = { latitude: 0, longitude: 0 };
+  const quarter = (Math.PI / 2) * EARTH_RADIUS_M;
+
+  it("bearingRad: north is 0 and east a quarter turn, in radians", () => {
+    expect(bearingRad(EQ, { latitude: 1, longitude: 0 })).toBeCloseTo(0, 12);
+    expect(bearingRad(EQ, { latitude: 0, longitude: 1 })).toBeCloseTo(Math.PI / 2, 12);
+    expect(bearingRad(EQ, { latitude: 0, longitude: -1 })).toBeCloseTo(-Math.PI / 2, 12);
+  });
+
+  it("arcRad: a quarter of the equator is a quarter turn of arc; one minute of latitude about a nautical mile", () => {
+    expect(arcRad(EQ, { latitude: 0, longitude: 90 })).toBeCloseTo(Math.PI / 2, 12);
+    expect(arcRad(ATL, { latitude: ATL.latitude + 1 / 60, longitude: ATL.longitude }) * EARTH_RADIUS_M).toBeCloseTo(1853, -1);
+  });
+
+  it("onLeg: off, along and the length, metres, negative short of the start", () => {
+    const leg = onLeg(EQ, { latitude: 0, longitude: 90 }, { latitude: 1, longitude: 45 });
+    expect(leg.lengthM).toBeCloseTo(quarter, 3);
+    expect(leg.offM).toBeCloseTo((Math.PI / 180) * EARTH_RADIUS_M, 3);
+    expect(leg.alongM).toBeCloseTo(quarter / 2, 0);
+    expect(onLeg(EQ, { latitude: 0, longitude: 90 }, { latitude: 0, longitude: -10 }).alongM).toBeCloseTo(-(quarter / 9), 3);
   });
 });

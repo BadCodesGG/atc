@@ -64,7 +64,7 @@ export function NoticeStrip({ notices }: { notices: readonly Dismissable[] }) {
   return (
     <div ref={stripRef} role="status">
       {notice && (
-        <div data-notice={notice.kind} className={`mt-2 flex items-center gap-1 rounded-2xl pl-4 pr-1 shadow-[0_0_0_1px_var(--color-hairline)] ${notice.kind === "emergency" ? "bg-[#a3201c] text-white" : "bg-surface text-ink"}`}>
+        <div data-notice={notice.kind} className={`mt-2 flex items-center gap-1 rounded-lg pl-4 pr-1 shadow-[0_0_0_1px_var(--color-hairline)] ${notice.kind === "emergency" ? "bg-[#a3201c] text-white" : "bg-surface text-ink"}`}>
           <p data-en-route-notice={notice.kind === "camera" || undefined} className="min-w-0 flex-1 py-3 text-sm leading-[1.35]">
             {notice.text}
           </p>

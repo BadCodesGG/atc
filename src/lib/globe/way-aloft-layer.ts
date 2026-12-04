@@ -262,10 +262,10 @@ export class WayAloftLayer implements CustomLayerInterface {
   private pixelsAlong: Float32Array = new Float32Array(0);
   /** The matrix the pixels along were last counted for: unchanged, the buffer stands. */
   private countedFor: number[] | null = null;
-  /** How many frames it has drawn the way in, and the way it was last given: read by the smoke check. */
+  /** How many frames it has drawn the way in, and the way it was last given: read by e2e/support/fiber.ts (e2e/follow/path-card.spec.ts). */
   drawnFrames = 0;
   way: WayAloft | null = null;
-  /** The theme's colours of each part, as CSS: read by the smoke check. */
+  /** The theme's colours of each part, as CSS. */
   partColours: Record<Part, string> = wayColours("light").parts;
 
   /** `onFail` is told, once, if drawing fails; the layer then draws nothing. */

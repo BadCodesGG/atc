@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FlightCard } from "./traffic-view";
-import { arrivedCard, landing, landingLine, lineMetres, selectedOf } from "./journey-card";
+import { arrivedCard, heldDrawn, landing, landingLine, lineMetres, selectedOf } from "./journey-card";
 
 const entry = (id: string) => ({ aircraft: { id } });
 const [a, b, c] = [entry("aaaaaa"), entry("bbbbbb"), entry("cccccc")];
@@ -30,6 +30,30 @@ describe("selectedOf", () => {
     expect(selectedOf({ entries: [b, c], picked: "aaaaaa", featured: c, journey: { hex: "aaaaaa" }, held: b })).toBeNull();
     // Nor does a held flight outlast its journey.
     expect(selectedOf({ entries: [b, c], picked: "aaaaaa", featured: c, journey: null, held: a })).toBe(c);
+  });
+});
+
+describe("heldDrawn", () => {
+  const journey = { hex: "aaaaaa" };
+
+  it("keeps the journey's flight as a diorama last drew it while the feed has lost it", () => {
+    const held = heldDrawn(null, { airport: "clt", journey, drawn: a });
+    expect(held).toEqual({ airport: "clt", entry: a });
+    expect(heldDrawn(held, { airport: "clt", journey, drawn: null })).toBe(held);
+  });
+
+  it("keeps it through the airport's scene rebuilt while the flight is lost (a theme switch), so its card stays", () => {
+    // The rebuilt scene draws nothing of the flight, still absent from the feed: what the airport held before goes on.
+    const before = heldDrawn(null, { airport: "clt", journey, drawn: a });
+    const rebuilt = heldDrawn(before, { airport: "clt", journey, drawn: null });
+    expect(selectedOf({ entries: [b, c], picked: "aaaaaa", featured: c, journey, held: rebuilt?.entry ?? null })).toBe(a);
+  });
+
+  it("never carries one airport's drawing into another's diorama, to another journey's flight, or past the journey", () => {
+    const held = heldDrawn(null, { airport: "atl", journey, drawn: a });
+    expect(heldDrawn(held, { airport: "clt", journey, drawn: null })).toBeNull();
+    expect(heldDrawn(held, { airport: "atl", journey: { hex: "bbbbbb" }, drawn: null })).toBeNull();
+    expect(heldDrawn(held, { airport: "atl", journey: null, drawn: null })).toBeNull();
   });
 });
 

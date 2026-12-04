@@ -10,7 +10,7 @@ export const ROUTERS = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: "p
 /**
  * A browser's history and, once `router()` is called, Next 16.4's router over it, as far as the page's address is
  * concerned: its patched replaceState and pushState, its popstate listener and its refresh (read in Next's
- * app-router.js, and checked against the real ones by scripts/smoke-back.mjs). A traversal is asynchronous, as in a
+ * app-router.js, and checked against the real ones by e2e/chrome/back.spec.ts). A traversal is asynchronous, as in a
  * browser: `arrive()` lets the ones asked for happen.
  */
 export class FakeBrowser implements AddressWindow {

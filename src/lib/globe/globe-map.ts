@@ -12,6 +12,7 @@ import { withMapHash } from "../share-link";
 import { drawnPixelRatio } from "../pixel-ratio";
 import type { RadarFrame } from "../radar";
 import type { FlightRoute } from "../routes";
+import { fittingRoute } from "../route-fit";
 import type { OrbitView } from "../scene/orbit";
 import type { ThemeKey } from "../scene/theme";
 import { type MapFeed, REGION_RECKON, type SharedSky, trackerFeed } from "../shared-sky";
@@ -33,7 +34,7 @@ import { pickAircraft, REACH_PX } from "./pick";
 import { isEstimated, selectedPath, selectionFeatures } from "./selected-path";
 import { TrackHistory } from "./track-history";
 import { WayAloftControl } from "./way-aloft";
-import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skySubject, subjectsInView } from "./map-traffic";
+import { classify as skyKind, countInView, MAP_ORIGIN, mergeRegions, type SkyFeatures, skyFeatures, militaryInView, skyPoint, skySubject, subjectsInView } from "./map-traffic";
 
 /**
  * The world map under the diorama: MapLibre on OpenFreeMap's tiles, with every built airport and its
@@ -116,16 +117,25 @@ function aircraftIcon(): ImageData {
   return ctx.getImageData(0, 0, size, size);
 }
 
-/** The airport chip, as the page's own chips are: a rounded panel with a hairline ring, stretched to fit its text. */
+/**
+ * The airport chip, as the page's labels are: a panel with a hairline ring and the corner of the radius scale's
+ * --radius-sm (globals.css), stretched to fit its text. `radius` is the stretch zones' margin, which holds the corner.
+ */
 function chipImage(key: ThemeKey): { data: ImageData; radius: number; size: number } {
   const p = PALETTES[key];
   const size = 48;
   const radius = 16;
+  // Drawn at the pixel ratio the map is given it at, the ring's path `inset` in from the edge. The token is always
+  // there (globals.css sets it static); were it not, the corner would fill the stretch margin rather than vanish.
+  const pixelRatio = 2;
+  const inset = 1.5;
+  const token = pixelRatio * parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-sm"));
+  const corner = (Number.isFinite(token) ? Math.min(radius, token) : radius) - inset;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   ctx.beginPath();
-  ctx.roundRect(1.5, 1.5, size - 3, size - 3, radius - 2);
+  ctx.roundRect(inset, inset, size - 2 * inset, size - 2 * inset, corner);
   ctx.fillStyle = p.chip;
   ctx.fill();
   ctx.lineWidth = 2;
@@ -140,8 +150,10 @@ export interface GlobeOptions {
   airport: Airport;
   /** Read the recorded regions and routes instead of the live feed. */
   fixture: boolean;
-  /** Keep a 3D camera whatever its frame rate (the smokes' software GL draws a few frames a second); a WebGL failure still returns to Map. */
+  /** Keep a 3D camera whatever its frame rate (the e2e sw lane's software GL draws a few frames a second); a WebGL failure still returns to Map. */
   holdFrameRate?: boolean;
+  /** Whether the graphics' Auto can still step down a tier: a 3D camera's slow-frame fallback waits for it. */
+  autoCanStepDown?: () => boolean;
   /** The graphics tier's cap on the pixel ratio, read every frame. */
   pixelCap: () => number;
 }
@@ -190,7 +202,7 @@ export class GlobeMap {
   private traffic: MapFeed;
   /**
    * The map's own tracker, behind `traffic` with the fixture (and live until setSky): the recorded regions as
-   * one moment. Kept as a field, not only in `traffic`'s closure, so scripts/smoke-map-select.mjs can take an
+   * one moment. Kept as a field, not only in `traffic`'s closure, so e2e/follow/map-select.spec.ts can take an
    * aircraft out of the fixture's sky.
    */
   private readonly ownTracker: Tracker;
@@ -358,6 +370,7 @@ export class GlobeMap {
         padding: () => this.anchorPadding,
       },
       options.holdFrameRate ?? false,
+      options.autoCanStepDown,
     );
     this.map.on("click", (e) => this.pick(e.point, e.originalEvent));
     this.map.on("mousemove", (e) => this.hover(e.point));
@@ -680,8 +693,9 @@ export class GlobeMap {
   }
 
   /**
-   * How much of a 3D camera the Handover leaves the view, this frame (enRouteShare): 1 between the two ends,
-   * easing to 0 at the Handover band, so the 3D camera eases into the journey's own shot there.
+   * How much of a 3D camera the Handover leaves the view, this frame (enRouteShare): 1 between the two ends
+   * and through the Handover band's outer stretch, 0 where the Diorama covers the map, so the 3D camera eases
+   * into the journey's own shot there.
    */
   setEnRouteShare(share: number): void {
     this.enRoute.setShare(share);
@@ -1303,7 +1317,8 @@ export class GlobeMap {
     }
     const a = tracked[found];
     const at = aircraft.features[found].geometry.coordinates;
-    const route = this.routeOf(a.callsign);
+    // A route that does not fit what the aircraft is doing (its next leg, say) is none (route-fit.ts).
+    const route = fittingRoute(this.routeOf(a.callsign), skyPoint({ latitude: at[1], longitude: at[0] }, a), AIRPORTS);
     const path = selectedPath(this.history.track(a.id), at, route);
     this.selectionData = selectionFeatures(path, at, a.headingDeg, a.altitudeFt, false, labelled ? this.subjectLabel(a, at, "selected") : null);
     this.map.getSource<GeoJSONSource>("selected")?.setData(this.selectionData);

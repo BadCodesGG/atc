@@ -140,7 +140,7 @@ it, with no second canvas.
   look in its world, and `mapCamera` gives the zoom in MapLibre's metres, so the eye, the aircraft and the
   centre are on one line in the map's own maths and the aircraft is drawn on the framing point (the middle
   of the padded view) at every height, track and ground (`en-route.test.ts` projects it with MapLibre's
-  camera, 1,000 to 51,000 ft, within half a pixel; `smoke-en-route-journey.mjs` checks it at FL390 on
+  camera, 1,000 to 51,000 ft, within half a pixel; `e2e/follow/en-route-journey.spec.ts` checks it at FL390 on
   track 020 at every size).
 - **The far ground fades into the horizon's haze, drawn by the layer.** MapLibre's own fog cannot do it on
   a look near level: its fog starts at its fog matrix's near plane, the map centre's height over sea level
@@ -212,23 +212,28 @@ it, with no second canvas.
 - **The 3D camera eases into the journey's own shot at both ends** (`src/lib/globe/en-route-journey.ts`,
   ticket #23). The Diorama is drawn on the flat map's camera, so the Handover's crossfade needs the map flat
   and on the journey's own Map shot. The view is therefore the 3D camera's framing blended into that shot
-  (`blendPlacement`) by a share: none of the 3D camera inside the Handover band of the Diorama at that end
-  of the journey, all of it from 2.5 times the band's outer edge out, even in log distance between
-  (`enRouteShare`, the share's target). The share is moved toward that target at an even pace in time
+  (`blendPlacement`) by a share: all of the 3D camera until the journey's own shot reaches the inner edge of
+  the Handover band of the Diorama at that end of the journey, where the Diorama covers the map, and none of
+  it inside (`enRouteShare`, the share's target). An end whose Diorama cannot take the flight (the
+  destination's feed does not have it yet) gives no band, so the 3D camera holds there (`handoverBand`).
+  Until 2026-12 the share was none of it inside the whole band and all of it only from 2.5 times the band's
+  outer edge out; a flight minutes from landing then showed only the flat map with a 3D camera picked. The share is moved toward that target at an even pace in time
   (`ShareEase`, all the way in 1.2 s), so a band that changes with the airport never steps the camera, and
   smoothed once at both ends where it is used (`shareBlend`, in `EnRouteController`: the camera's blend and
-  the Handover's crossfade both read it), which eases it in log distance and in time alike. The ease runs
+  the Handover's crossfade both read it). The crossfade into the Diorama therefore runs over that ease
+  (`SHARE_EASE_S`), the Diorama faded in by as much as the camera has come down to the flat shot. The ease runs
   on real elapsed time however far apart the frames are; a gap
   between frames is never taken as a pause by its length alone, only the page being hidden (its
   `visibilitychange`) is, and the first frame after it is shown again does not move it. Leaving the origin,
   a 3D camera chosen in its Diorama (offered on the flight card there) is held until the map has the flight
-  and takes over once the flight is out of the band; arriving, it eases into the journey's shot, the terrain
-  and the layer come off at a share of nothing, and the usual Handover follows. The Diorama then opens in its
+  and eases in from the flat shot (`ShareEase` started at a share of nothing) once the journey's shot is past
+  the band's inner edge; arriving, it holds through the band's outer stretch, then eases into the journey's
+  shot as the Handover takes the flight, the terrain and the layer coming off at a share of nothing. The Diorama then opens in its
   Approach camera when it has one for the flight, else Orbit. Map eases out the same way, and takes the
   terrain off only once the camera is the flat shot, so the map never shows a frame of tiles it has not
   loaded (the half second of blank map a cut to Map showed). A return to Map (picked, or a fallback) the
   frames have not finished 1.6 s after it began (`RETURN_TO_MAP_S`: a device drawing a frame every few
-  seconds, as the smokes' software GL does in Top over terrain) is finished by a timer, which puts the camera
+  seconds, as the end-to-end suite's software GL does in Top over terrain) is finished by a timer, which puts the camera
   on the journey's flat shot as it takes the terrain off, so Map is back in under 2 s of wall-clock time
   whatever the frame rate. The arrival ease has no timer: it follows the flight.
 - **The way left is drawn in the air in a 3D camera, by a layer of its own under the aircraft's** (owner's decision,
@@ -256,8 +261,13 @@ it, with no second canvas.
   not loading, the layer or the terrain throwing as they are added or drawn, a lost context) or the frame rate
   stays under 20 a second for 3 seconds (`FrameWatch`, which forgives a shorter stutter or one long stall, and
   still trips on a device drawing one frame every few seconds; the page resets it when it is shown again
-  after being hidden, so a hidden tab's pause is not counted as slow). `?fps=hold` keeps a 3D camera whatever
-  its frame rate: the smokes' software GL draws it at a few frames a second.
+  after being hidden, so a hidden tab's pause is not counted as slow). With the Graphics choice on Auto, the
+  slow frames step the Graphics tier down first: the 3 seconds are counted only once Auto has no lower tier
+  left (`GraphicsControl.canStepDown`, src/lib/graphics.ts), so a lower tier gets its chance to keep the camera
+  up. Each step takes Auto's 3 s settling and 2.5 s of slow frames, so from High a slow camera rides up to
+  about 14 s before it gives way to Map; the owner approved that order on 2026-12-03 (it was a drop after
+  about 4 s, before Auto had settled). `?fps=hold` keeps a 3D camera whatever
+  its frame rate: the end-to-end suite's software GL draws it at a few frames a second.
 
 The Diorama stays as it is: a separate overlay canvas on the same camera, crossfading during the Handover.
 
@@ -280,8 +290,8 @@ The Diorama stays as it is: a separate overlay canvas on the same camera, crossf
   through the rig's ease from the flat shot), `src/lib/globe/en-route-journey.test.ts` (the share at both ends,
   its ease, the blend, the camera held in the origin's Diorama, Approach else Orbit, the fallback rule and
   its notice), `src/lib/journey-aloft.test.ts`, `src/lib/globe/way-aloft-layer.test.ts` and `src/lib/globe/way-aloft.test.ts` (the way left's heights, its ribbon, pieces, dashes counted on screen and colours; the layer in place of the ground lines in a 3D camera, and the ground lines back on Map or when it fails), `src/lib/globe/map-style.test.ts` (terrain, hillshade and sky only when asked, the flat
-  sky unchanged, the relief's strength and Dark's light by zoom and by a level look, the haze's start in eye heights); smoke: `scripts/smoke-en-route-chase.mjs`, `scripts/smoke-en-route-cameras.mjs` and
-  `scripts/smoke-en-route-journey.mjs` (gate to gate in Chase, phone and tablet, the aircraft in the band
+  sky unchanged, the relief's strength and Dark's light by zoom and by a level look, the haze's start in eye heights); e2e: `e2e/follow/en-route-chase.spec.ts`, `e2e/follow/en-route-cameras.spec.ts` and
+  `e2e/follow/en-route-journey.spec.ts` (gate to gate in Chase, phone and tablet, the aircraft in the band
   below the card, the switch on one row, hillshade and sky in 3D only, the same band and the wide Chase
   framing at FL390 on track 020, the fallback).
 

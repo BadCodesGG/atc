@@ -11,33 +11,38 @@ import type { Band } from "./handover";
  * tested on its own; the map (globe-map.ts) and the page (atc-app.tsx) only carry them out.
  */
 
-/** The 3D camera is all there from this many times the Handover band's outer distance out. */
-export const SHARE_FROM = 2.5;
-
 /**
- * How much of the chosen 3D camera the view is to take (0 to 1), by the distance of the Journey's own Map
- * shot (the camera the Handover reads): none of it inside the Handover `band`, where the flat map and the
- * Diorama crossfade on one camera; all of it from SHARE_FROM times the band's outer edge out; even in log
- * distance between, as the band itself is. So leaving the origin the 3D camera takes over once the flight is
- * out of the Diorama, and arriving it eases into the Journey's own shot before the Handover begins. With no
- * band (no Diorama at this end) it is all 3D. It is the target ShareEase moves the share toward; the view
- * then takes shareBlend of that share, so the one smoothing eases it in log distance and in time alike.
+ * How much of the chosen 3D camera the view is to take (0 or 1), by the distance of the Journey's own Map
+ * shot (the camera the Handover reads): all of it until that shot is inside the Handover `band`'s inner edge,
+ * where the Diorama covers the map, and none of it there. A flight minutes from landing is still in the band's
+ * outer stretch, the Diorama only fading in; a 3D camera picked then is the view, not the flat map. So leaving
+ * the origin the 3D camera takes over once the flight is out of the Diorama, and arriving it holds until the
+ * Diorama would cover the map, then eases into the Journey's own shot as the Handover takes the flight. With
+ * no band (no Diorama at this end) it is all 3D. It is the target ShareEase moves the share toward, at an even
+ * pace in time, so the step never steps the camera; the view then takes shareBlend of that share.
  */
 export function enRouteShare(distanceM: number, band: Band | null): number {
   if (!band) return 1;
-  return Math.min(1, Math.max(0, Math.log(distanceM / band.far) / Math.log(SHARE_FROM)));
+  return distanceM > band.near ? 1 : 0;
+}
+
+/**
+ * The band a 3D camera gives way in at this Diorama (enRouteShare's), or null for none: the Diorama's own
+ * `band` where it is at an end of the journey (`atEnd`), the journey's shot over its field (`overField`), and
+ * it can take the flight (`takes`: a destination's only once its feed has the flight, else its Diorama stays
+ * half over the map and never covers it). Anywhere else the 3D camera holds.
+ */
+export function handoverBand(band: Band, at: { atEnd: boolean; overField: boolean; takes: boolean }): Band | null {
+  return at.atEnd && at.overField && at.takes ? band : null;
 }
 
 /**
  * How far the view is into the 3D camera for a share (0 to 1): the share smoothed at both ends. The share is
- * even in log distance (enRouteShare) and moved at an even pace in time (ShareEase), and this is the one
+ * moved at an even pace in time (ShareEase), and this is the one
  * smoothing on top, in both places the view reads it (the camera's blendPlacement and the Handover's
  * crossfade, both through EnRouteController.blend).
  */
 export const shareBlend = (share: number): number => share * share * (3 - 2 * share);
-
-/** The stretch round an airport where its Handover band reaches the 3D camera: out to SHARE_FROM times the band's outer edge. */
-export const shareReach = (band: Band): Band => ({ near: band.near, far: band.far * SHARE_FROM });
 
 /**
  * The camera the World map shows for the one chosen on the Journey card: a 3D camera chosen while the flight
@@ -67,18 +72,22 @@ export const RETURN_TO_MAP_S = 1.6;
  * arrives exactly. Only the time a page was hidden (resume) is not counted: its first frame back does not move.
  */
 export class ShareEase {
-  private value: number | null = null;
-  private at = 0;
+  private value = 0;
+  /** When it last stepped (ms); null before its first step. */
+  private at: number | null = null;
   private resumed = false;
 
-  /** The share at `now` (ms), moved toward `target`; the first step starts at the target. */
+  /** `from`: the share its first step starts at (the view as it is: flat after a drop); with none, its first target. */
+  constructor(private readonly from: number | null = null) {}
+
+  /** The share at `now` (ms), moved toward `target`; the first step starts at `from`, else at the target. */
   step(target: number, now: number): number {
     const skip = this.resumed;
     this.resumed = false;
-    if (this.value === null) {
-      this.value = target;
+    if (this.at === null) {
+      this.value = this.from ?? target;
       this.at = now;
-      return target;
+      return this.value;
     }
     const dt = skip ? 0 : Math.max(0, (now - this.at) / 1000);
     this.at = now;
@@ -113,15 +122,19 @@ export class FrameWatch {
   private started: number | null = null;
   private lowSince: number | null = null;
 
-  /** A frame drawn at `now` (ms); true when the 3D camera should give way to Map. */
-  frame(now: number): boolean {
+  /**
+   * A frame drawn at `now` (ms); true when the 3D camera should give way to Map. `autoMayStepDown` while the graphics'
+   * Auto can still step down a tier (GraphicsControl.canStepDown): the slow time is counted only from when it
+   * cannot, so a lower tier gets its chance to keep the camera up before the camera is dropped.
+   */
+  frame(now: number, autoMayStepDown = false): boolean {
     this.started ??= now;
     this.frames.push(now);
     while (this.frames[0] <= now - RATE_WINDOW_MS) this.frames.shift();
     // Judged only once a whole window has been watched.
     if (now - this.started < RATE_WINDOW_MS) return false;
     const fps = (this.frames.length * 1000) / RATE_WINDOW_MS;
-    if (fps >= SLOW_FPS) {
+    if (fps >= SLOW_FPS || autoMayStepDown) {
       this.lowSince = null;
       return false;
     }

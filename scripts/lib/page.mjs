@@ -1,5 +1,5 @@
 /**
- * What the smoke scripts share to drive a page: a pause, a wait for an expression, the page's own objects
+ * What e2e/support/fiber.ts and scripts/measure-relief.mjs share to drive a page: a pause, a wait for an expression, the page's own objects
  * reached through React's fiber (the page exposes no handle on its map, journey or Diorama), and a flight
  * selected on the map with a click.
  */
@@ -57,6 +57,10 @@ const SELECT_CLICKS = 3;
  * `forgetRoute` (a callsign) the map forgets the route it learned for that flight before each click, so the
  * flight is one first met on the map with no route. Throws, saying what the map had, when the aircraft is
  * never drawn and still, or no click takes it.
+ *
+ * @param {import("playwright").Page} page
+ * @param {string} hex
+ * @param {{ forgetRoute?: string | null }} [options]
  */
 export async function selectOnMap(page, hex, { forgetRoute = null } = {}) {
   const id = JSON.stringify(hex);

@@ -27,9 +27,9 @@ export function TopBar({ airport, onAirport, focusPicker, onMap, sheet, filtersO
   const on = [filtersOn && "filters on", alertsOn && "alerts on"].filter(Boolean).join(", ");
   return (
     <div data-top-chrome data-panel-hidden={sheet.hidden || undefined} className="top-chrome">
-      {/* Read out, and found by the smokes by its class. */}
+      {/* Read out, and found by the e2e specs by its class (e2e/chrome/sheet.spec.ts). */}
       <h1 className="atc-title sr-only">{onMap ? `Live map, ${AIRPORTS.length} airports` : `${airport.code.toUpperCase()} Live, ${airport.name}`}</h1>
-      <div data-top-bar className={`flex items-center gap-[4px] rounded-[26px] bg-surface p-[4px] ${RAISED}`}>
+      <div data-top-bar className={`flex items-center gap-[4px] rounded-lg bg-surface p-[4px] ${RAISED}`}>
         <AirportPicker airport={airport} onPick={onAirport} focusOnMount={focusPicker} onMap={onMap} />
         <button
           type="button"
@@ -98,7 +98,7 @@ export function Credits({ radar, onMap }: { radar: RadarControl; onMap: boolean 
     <div className="credits">
       {/* Credited while it loads or draws; down, the notice strip says so and there is nothing to credit. */}
       {onMap && (radar.status === "loading" || radar.status === "ready") && (
-        <p data-radar-credit className="whitespace-nowrap rounded bg-surface px-1.5 text-[10px] leading-3 text-label">
+        <p data-radar-credit className="whitespace-nowrap rounded-xs bg-surface px-1.5 text-[10px] leading-3 text-label">
           {radar.age ? `Radar · ${radar.age} · ` : "Loading radar · "}
           <a href={RADAR_CREDIT.href} target="_blank" rel="noopener" className="relative underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']">
             {RADAR_CREDIT.text}
