@@ -34,13 +34,15 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
 
 ## Layout
 
-- `support/test.ts`: the `test` to import (`lane`, `app`, `consoleProblems`, the gpu renderer check).
+- `support/test.ts`: the `test` to import (`lane`, `app`, `consoleProblems`, `offlineMap`, `offlineWeather`, the gpu renderer check).
 - `support/app.ts`: `AppPage`, the page object (DOM, role, aria and URL first), `poll`, `parseMapHash`.
 - `support/fiber.ts`: the only file that reaches React's fiber (the map's camera, the journey, the Diorama's rig).
 - `support/stubs.ts`: `/api/*` stubs by bare canonical path, the en-route flight, flat terrain tiles.
 - `support/map-stubs.ts`: the map's third-party hosts (OpenFreeMap's tiles and glyphs, the USGS imagery, the terrain)
   made locally; `test.ts` answers every sw test's map from it (live and gpu keep the real hosts). The legacy smokes
   launch their own Chrome and are not covered.
+- `support/weather.ts`: `stubWeather` and `weatherFor`, a whole METAR for `/api/weather/<airport>`; `test.ts` answers every
+  sw and gpu test's weather from it (a spec's own route on its page wins; live keeps the real feed).
 - `support/clock.ts`: `shiftWallClock` (Date only, time still running); Playwright's `page.clock` for stepping.
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
 - `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`, shared with the smokes).

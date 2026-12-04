@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Filters, NO_FILTERS } from "./filters";
+import { mapHashCamera, MAX_PITCH } from "./globe/camera";
 import { formatMapHash, mapHashOf, parseMapHash, readShareView, shareLink, type ShareView, withMapHash } from "./share-link";
 
 const BASE = "http://atc.test/";
@@ -21,6 +22,23 @@ describe("parseMapHash", () => {
     for (const hash of ["", "#", "#top", "#map=", "#map=NaN/NaN/NaN", "#map=7/NaN/-84", "#map=7/33.6", "#map=7/91/0", "#map=7/0/361", "#map=-1/0/0", "#map=99/0/0", "#map=7/0/0/0/90", "#map=7/0/0/x", "#map=Infinity/0/0", "#map=7/0/0/0/0/0"]) {
       expect(parseMapHash(hash), hash).toBeNull();
     }
+  });
+});
+
+describe("a #map= hash, read for a share link and by the map", () => {
+  it("names a view exactly when the map would open on its tilt: both read one limit", () => {
+    for (const pitch of [0, 50, MAX_PITCH, MAX_PITCH + 1, 79, 85, 86, 90]) {
+      const hash = `#map=8/40.7/-80.1/20/${pitch}`;
+      expect(parseMapHash(hash) !== null, hash).toBe(mapHashCamera(hash) !== null);
+    }
+  });
+
+  it("names no view for a tilt past the map's limit (79 to 85 included), so a share link never leads to a map that opens on the world", () => {
+    expect(parseMapHash(`#map=8/40.7/-80.1/20/${MAX_PITCH}`)).toMatchObject({ pitch: MAX_PITCH });
+    // 85 was share-link.ts's own limit before it read the map's: 79 to 85 named a view the map drops.
+    const OLD_LIMIT = 85;
+    for (const pitch of [MAX_PITCH + 1, OLD_LIMIT, OLD_LIMIT + 1]) expect(parseMapHash(`#map=8/40.7/-80.1/20/${pitch}`), String(pitch)).toBeNull();
+    expect(readShareView(`${BASE}?airport=atl#map=8/40.7/-80.1/20/80`).map).toBeNull();
   });
 });
 

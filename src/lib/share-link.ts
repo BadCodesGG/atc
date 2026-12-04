@@ -2,6 +2,7 @@ import type { Airport } from "./airports";
 import { airportFromParam, withAirport } from "./airport-url";
 import { type Filters, readFilters, withFilters } from "./filters";
 import { asksToFollow, FLIGHT_PARAM, FOLLOW_PARAM, followCamera } from "./follow-link";
+import { MAX_PITCH } from "./globe/camera";
 import type { EnRouteCamera } from "./globe/en-route";
 import { type CameraMode, MODES } from "./scene/cameras";
 import { type ThemeKey, themeKey } from "./scene/theme";
@@ -38,11 +39,11 @@ export interface ShareView {
 }
 
 const MAX_ZOOM = 24;
-const MAX_PITCH = 85;
 
 /**
  * Reads the map's view out of an address hash. Defensive: a hash the map wrote with a NaN in it, or one
- * made by hand, is read as no view at all rather than handed to the map, which would throw on it.
+ * made by hand, is read as no view at all rather than handed to the map, which would throw on it; so is a
+ * tilt past the map's own limit (camera.ts MAX_PITCH), which the map refuses and opens on the world instead.
  */
 export function parseMapHash(hash: string): MapHash | null {
   const raw = /(?:^#|&)map=([^&]*)/.exec(hash)?.[1];

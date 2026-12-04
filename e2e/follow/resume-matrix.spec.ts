@@ -4,7 +4,6 @@ import { drawnLonLat, journeyShown, lookAtDrawn, rideFraming, rideSample, select
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { type Camera, expectFramed, LABEL } from "./en-route-camera-framing";
-import { stubWeather } from "./weather";
 
 /**
  * The Resume matrix (CONTEXT.md, Resume; src/lib/follow-link.ts):
@@ -70,7 +69,6 @@ async function followOnMap(app: AppPage, route: typeof ROUTE | null = null): Pro
   const page = app.page;
   let at = { latitude: 33.7, longitude: -85.4 };
   await answerFlight(page, () => at, route);
-  await stubWeather(page, 270);
   await app.open("fixture=1", { hash: "#map=7/33.6/-84.4" });
   await app.waitForMap();
   await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });

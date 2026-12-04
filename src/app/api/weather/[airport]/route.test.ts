@@ -53,12 +53,13 @@ describe("GET /api/weather/[airport]", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("answers 502 when the upstream fails, has no report, or sends something else", async () => {
-    for (const answer of [async () => new Response("down", { status: 503 }), async () => new Response(null, { status: 204 }), async () => Response.json([])]) {
+  it("answers a 200 `{ unavailable: true }`, held 30 s, when the upstream fails, has no report, or sends something else, so the page logs no error for its decoration", async () => {
+    for (const answer of [async () => new Response("down", { status: 503 }), async () => new Response(null, { status: 204 }), async () => Response.json([]), async () => Promise.reject(new TypeError("fetch failed"))]) {
       const { get } = await route(answer);
       const res = await get("atl");
-      expect(res.status).toBe(502);
+      expect(res.status).toBe(200);
       expect(res.headers.get("Cache-Control")).toBe("public, s-maxage=30");
+      expect(await res.json()).toEqual({ unavailable: true });
     }
   });
 });

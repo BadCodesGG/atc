@@ -3,6 +3,7 @@ import { AppPage } from "./app";
 import { older, PATCHED_CHROME } from "../../scripts/lib/chrome.mjs";
 import { watchConsole } from "./console";
 import { stubMap } from "./map-stubs";
+import { stubWeather } from "./weather";
 import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
 
 /**
@@ -13,10 +14,11 @@ import { type Lane, laneOf, SOFTWARE_RENDERER } from "./lanes";
  * - `consoleProblems`: the page's console errors and warnings and uncaught errors (console.ts's allow-list);
  *   the test fails at its end when any came, unless it sets `cleanConsole: false` (test.use).
  * - `offlineMap`: on sw, the map's third-party hosts answered from map-stubs.ts (no network for tiles, glyphs or imagery).
+ * - `offlineWeather`: on sw and gpu, every `/api/weather/<airport>` answered from weather.ts (a spec's own route on its page wins).
  * - before every test, the lane's own Chrome checked against the CVE-patched build; on gpu, a check that the page's WebGL renderer is the GPU's, not SwiftShader or another
  *   software one: a run that fell back to software would pass the 3D specs for the wrong reason.
  */
-export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; offlineMap: void; gpuRenderer: void }>({
+export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; offlineMap: void; offlineWeather: void; gpuRenderer: void }>({
   cleanConsole: [true, { option: true }],
   lane: async ({}, provide, testInfo) => {
     await provide(laneOf(testInfo.project.name));
@@ -32,6 +34,16 @@ export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: str
       // imagery, the terrain) are answered from map-stubs.ts for every page of the test's context, so a host that
       // drops a connection never reddens a run. The live lane, and the gpu lane's real drawing, keep the real hosts.
       if (lane === "sw") await stubMap(context);
+      await provide();
+    },
+    { auto: true },
+  ],
+  offlineWeather: [
+    async ({ context, lane }, provide) => {
+      // The airport's METAR comes through the page's own server from aviationweather.gov, which has no report for
+      // some fields and drops out now and then: on sw and gpu it is answered from weather.ts for every page of the
+      // context, so a run never hangs on it. The live lane keeps the real feed.
+      if (lane !== "live") await stubWeather(context);
       await provide();
     },
     { auto: true },
