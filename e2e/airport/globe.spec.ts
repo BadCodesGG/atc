@@ -80,7 +80,9 @@ test.describe("the globe @gpu-only", () => {
     const GLOBE_VIEW = { zoom: 4.5, lat: at.lat, lon: at.lon };
     const address = new URL(page.url());
     address.hash = `map=${GLOBE_VIEW.zoom}/${GLOBE_VIEW.lat.toFixed(4)}/${GLOBE_VIEW.lon.toFixed(4)}`;
+    // A goto that changes only the hash is no load: the page is reloaded on it.
     await page.goto(address.href);
+    await page.reload();
     await app.waitForMap();
     const resumed = await app.waitForMapState((s) => s.stage === "map" && s.camera === "map", { timeout: 120_000, what: "the flight followed again in Map" }).then(
       () => true,
