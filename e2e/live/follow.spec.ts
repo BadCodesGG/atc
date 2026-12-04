@@ -13,8 +13,8 @@ import { expect, test } from "../support/test";
  *
  * The map opens over eastern Kentucky, under the jet routes between the Southeast and the Midwest and Northeast, and
  * the aircraft is one cruising more than 150 km from every built airport (mapFollowOrigin's LAND_NEAR_M), so Follow
- * keeps it on the map rather than landing on a Diorama. Retried by the lane (2 retries) for an empty sky or upstream
- * trouble; a red says which precondition failed.
+ * keeps it on the map rather than landing on a Diorama. Not retried (a 502/503 read is asked again instead, test.ts
+ * upstreamRetry); a red says which precondition failed.
  */
 
 const VIEW = "#map=7.5/37.3/-83.6";

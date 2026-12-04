@@ -8,9 +8,15 @@ Playwright Test (`@playwright/test`) against a local production build. Local onl
 | --- | --- | --- | --- | --- |
 | sw | `sw` | Chrome, headless, SwiftShader | fixtures and stubs | every spec not tagged `@gpu-only` or `@live` |
 | gpu | `gpu` | Chrome, headed (opens windows), this PC's GPU, motion on, no `fps=hold` | fixtures and stubs | specs tagged `@gpu` (also run on sw) or `@gpu-only` |
-| live | `live` | Chrome, headless, SwiftShader | the real feed, no fixture | specs tagged `@live`, invariants only, 2 retries |
+| live | `live` | Chrome, headless, SwiftShader | the real feed, no fixture | specs tagged `@live`, invariants only, no test retries |
+| gpu-live | `gpu-live` | Chrome, headed, this PC's GPU, no `fps=hold` | the real feed, no fixture | specs tagged `@gpu-live` (an arrival into ATL followed in every camera) |
 
-The gpu lane fails a test before it starts when the page's WebGL renderer is SwiftShader or another software one.
+The live feed's lanes (live, gpu-live) never retry a test, so a real regression is red at once. What they retry is
+one read: an `/api/*` answer of 502 or 503 (the server's upstream down for a moment) is asked again, up to three
+tries three seconds apart, before the page sees it (`upstreamRetry` in `support/test.ts`); each repeat is noted on the
+test as an "upstream retry" annotation. A feed that stays down past that reaches the page and fails the test.
+
+The gpu and gpu-live lanes fail a test before it starts when the page's WebGL renderer is SwiftShader or another software one.
 Every lane refuses a Chrome older than the CVE-patched build (`scripts/lib/chrome.mjs`, in `support/global-setup.ts`).
 
 ## Commands
@@ -23,7 +29,8 @@ load-check.mjs -- npm run build
 load-check.mjs -- npm run test:e2e          # sw
 load-check.mjs -- npm run test:e2e:gpu      # gpu, one worker
 load-check.mjs -- npm run test:e2e:live     # live
-load-check.mjs -- npm run test:e2e:all      # the three, one after another
+load-check.mjs -- npm run test:e2e:gpu-live # gpu-live, one worker
+load-check.mjs -- npm run test:e2e:all      # the four, one after another
 ```
 
 - `webServer` starts `next start` on `E2E_PORT` (3417), never reusing a server already there.
@@ -48,13 +55,14 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
 - `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`).
 - `regressions/`: the gate, one spec per bug the owner met.
-- `live/`: the live lane's invariants.
+- `live/`: the live feed's invariants (live and gpu-live).
+- `support/base-map.ts`: what the World map's base map has drawn (features counted against `MIN_FEATURES`).
 
 ## Adding a journey spec
 
 1. Put it in `e2e/<area>/<journey>.spec.ts` and import `{ test, expect }` from `../support/test`.
 2. Tag the describe: `@gpu` to run on sw and gpu (anything with a 3D camera, the globe or motion), `@gpu-only` for
-   what SwiftShader cannot show, `@live` for the live lane.
+   what SwiftShader cannot show, `@live` for the live lane, `@gpu-live` for the real GPU on the live feed.
 3. Open the page with `app.open(query, { hash })`: it adds `fps=hold` on sw and live and never on gpu. Pass
    `{ hold: false }` to test the fallback, or call `throttleFrames(page, 8)` before `open`.
 4. Assert on the DOM, roles, aria and the URL; reach the map's or journey's state only through `fiber.ts`. Never

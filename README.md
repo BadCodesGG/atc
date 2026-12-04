@@ -44,14 +44,15 @@ src/lib/scene/        The three.js side: the airport diorama, aircraft models, c
 src/data/airports/    One JSON per airport (runways, taxiways, aprons, buildings), committed
 src/data/procedures/  One JSON per airport (approaches and departures from the FAA CIFP), committed
 public/fixtures/      A recorded ATL sequence for the ?fixture=sequence demo mode
-scripts/              Data builders, the end-to-end smoke tests and the MapLibre worker copy
+scripts/              Data builders, the MapLibre worker copy and helpers the e2e suite shares
+e2e/                  The end-to-end suite (Playwright Test; e2e/README.md)
 ```
 
 **Rendering.** The world map is MapLibre GL with OpenFreeMap vector tiles (or USGS satellite imagery). The airport is a three.js scene drawn in a canvas of its own over the map and kept on the map's camera (the two converted into each other's terms every frame), so the zoom from a continent to a gate is continuous, with no page change: during the Handover the diorama crossfades over the map. A followed flight's en-route 3D view is the one MapLibre custom layer: the aircraft's model drawn in the map's own WebGL context over 3D terrain, sharing its depth buffer (see `docs/adr/0002-en-route-custom-layer.md`). Each airport's OpenStreetMap geometry is turned into ground, pavement, markings and extruded buildings by `src/lib/airport-map.ts`, and aircraft are placed on it with models chosen by type.
 
 **Live feed.** The API routes read adsb.lol first and fall back to adsb.fi when it cannot answer, each with its own back-off. The traffic route serves its last good answer through upstream rate limits, so a short outage shows as slightly stale data rather than an empty airport. Routes (origin and destination) come from adsbdb.com, weather from aviationweather.gov, and ground stops and delays from the FAA's NAS status feed. Every upstream failure is an ordinary state the UI shows, not an error page.
 
-**Fallbacks.** If the radar, the photo API or a route lookup is unavailable, that one panel is left out and the rest carries on. `?fixture=1` freezes the page on a recorded snapshot and `?fixture=sequence` replays a recorded ATL run, which is how the smoke tests stay independent of what is in the sky.
+**Fallbacks.** If the radar, the photo API or a route lookup is unavailable, that one panel is left out and the rest carries on. `?fixture=1` freezes the page on a recorded snapshot and `?fixture=sequence` replays a recorded ATL run, which is how the end-to-end suite stays independent of what is in the sky.
 
 ## Running it
 
@@ -72,7 +73,7 @@ npm run dev            # http://localhost:3000
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `next typegen` then `tsc --noEmit` |
 | `npm test` | Vitest unit tests (feeds, tracker, routing, parsers, scene maths) |
-| `npm run test:e2e` | End-to-end suite (Playwright Test, `e2e/README.md`) in headless Chrome on SwiftShader; needs a production build first. `test:e2e:gpu` runs the real-GPU lane, `test:e2e:live` the live feed, `test:e2e:all` the three |
+| `npm run test:e2e` | End-to-end suite (Playwright Test, `e2e/README.md`) in headless Chrome on SwiftShader; needs a production build first. `test:e2e:gpu` runs the real-GPU lane, `test:e2e:live` the live feed, `test:e2e:gpu-live` the real GPU on the live feed, `test:e2e:all` the four |
 
 The end-to-end suite starts `next start` on port 3417 (`E2E_PORT`) and drives the page with Playwright Test, so run `npm run build` first and have Google Chrome 156.0.8078.73 or later installed: the suite runs the installed Chrome (`channel: "chrome"`), not Playwright's bundled Chromium, so an older `npx playwright install chromium` setup is not enough. Without Chrome, `npx playwright install chrome` installs it (it needs an administrator shell on Windows and sudo on Linux). The suite's setup refuses a Chrome older than that, the first build patched for CVE-2026-118306 et al. The sw lane uses the frozen fixture and stubs. To test a server that is already running, set `E2E_BASE_URL`:
 

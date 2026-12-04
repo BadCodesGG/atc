@@ -1,4 +1,4 @@
-import { GLOBE } from "../support/fiber";
+import { baseMapDrawn } from "../support/base-map";
 import { expect, test } from "../support/test";
 
 /**
@@ -15,14 +15,6 @@ const SIZES = [
 /** The share of the map's pixels unlike its commonest colour once drawn: an empty map is about 0. */
 const DRAWN = 0.05;
 
-/** The fewest base-map features (roads, water, places) on screen that count as a drawn base map. */
-const MIN_FEATURES = 20;
-
-/**
- * What the map has drawn: whether its tiles are loaded, how many features of its base map (OpenFreeMap's tiles, not the
- * app's own airports and aircraft) are on screen, and whether that is at least MIN_FEATURES.
- */
-const DRAWN_STATE = `(() => { const g = ${GLOBE}; if (!g) return null; const m = g.map; const features = m.queryRenderedFeatures().filter((f) => f.source === "openfreemap").length; return { loaded: m.areTilesLoaded(), features, enough: features >= ${MIN_FEATURES} }; })()`;
 
 for (const lane of [
   { tag: "", query: "fixture=1" },
@@ -42,7 +34,7 @@ for (const lane of [
         // for a tile, areTilesLoaded() is already true (nothing is loading) with no feature drawn; a read then saw 0
         // on a map that drew 400 and more a second or two later (gap 11, diagnosed in 10 loops on the live feed).
         await expect
-          .poll(() => page.evaluate(DRAWN_STATE) as Promise<{ loaded: boolean; features: number; enough: boolean } | null>, {
+          .poll(() => baseMapDrawn(page), {
             message: "the map's tiles load and its base map has features on screen (roads, water, places)",
             timeout: 60_000,
             intervals: [1_000],

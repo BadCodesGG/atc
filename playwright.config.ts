@@ -8,8 +8,10 @@ import { GPU_ARGS, SWIFTSHADER_ARGS } from "./e2e/support/lanes";
  *   `@gpu-only` or `@live` runs here.
  * - gpu: headed Chrome on this PC's GPU (visible windows), no `fps=hold`, motion on. Runs specs tagged
  *   `@gpu` (also run on sw) or `@gpu-only`; one worker (npm run test:e2e:gpu).
- * - live: headless Chrome on the real feed, no fixture, invariant assertions only, retried for upstream 5xx.
- *   Runs specs tagged `@live`.
+ * - live: headless Chrome on the real feed, no fixture, invariant assertions only. No test retries: a read the
+ *   server answers 502/503 is asked again instead (test.ts upstreamRetry). Runs specs tagged `@live`.
+ * - gpu-live: headed Chrome on this PC's GPU, on the real feed, no `fps=hold`, the same read retry. Runs specs
+ *   tagged `@gpu-live` (npm run test:e2e:gpu-live).
  *
  * The server is `next start` on a build made beforehand (npm run build), on E2E_PORT (3417: unusual, so it
  * never attaches to another checkout's server). E2E_BASE_URL points the suite at a server already running
@@ -50,19 +52,25 @@ export default defineConfig({
   projects: [
     {
       name: "sw",
-      grepInvert: /@gpu-only|@live/,
+      grepInvert: /@gpu-only|@live|@gpu-live/,
       use: { headless: true, launchOptions: { args: SWIFTSHADER_ARGS } },
     },
     {
       name: "gpu",
-      grep: /@gpu/,
+      grep: /@gpu(?!-live)/,
       use: { headless: false, reducedMotion: "no-preference", launchOptions: { args: GPU_ARGS } },
     },
     {
       name: "live",
       grep: /@live/,
-      retries: 2,
+      retries: 0,
       use: { headless: true, launchOptions: { args: SWIFTSHADER_ARGS } },
+    },
+    {
+      name: "gpu-live",
+      grep: /@gpu-live/,
+      retries: 0,
+      use: { headless: false, reducedMotion: "no-preference", launchOptions: { args: GPU_ARGS } },
     },
   ],
 });

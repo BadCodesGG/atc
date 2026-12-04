@@ -1,9 +1,11 @@
+import { baseMapDrawn } from "../support/base-map";
 import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
 
 /**
  * The live lane's first invariants, on the real feed with no fixture: a page opened straight on the
- * World map draws its base map (not an empty canvas) and shows the reader's own clock. Only what
+ * World map draws its base map (its tiles loaded and at least MIN_FEATURES of its roads, water and places on screen,
+ * support/base-map.ts, and not an empty canvas) and shows the reader's own clock. Only what
  * holds whatever is in the sky is asserted.
  */
 
@@ -17,7 +19,10 @@ test.describe("a map-first load on the live feed @live", () => {
     await app.waitForMap();
     const canvas = page.getByRole("region", { name: "World map of live air traffic" }).locator("canvas").first();
     await expect(canvas).toBeVisible();
-    // Tiles stream in: the map draws once they have, so its detail is polled rather than read once.
+    // Tiles stream in: what the map has drawn is polled rather than read once (airport/map-first.spec.ts says why).
+    await expect
+      .poll(() => baseMapDrawn(page), { message: "the map's tiles load and its base map has features on screen (roads, water, places)", timeout: 60_000, intervals: [1_000] })
+      .toMatchObject({ loaded: true, enough: true });
     await expect.poll(() => app.detail(canvas), { timeout: 60_000, intervals: [2_000] }).toBeGreaterThan(DRAWN);
     await expect.poll(async () => (await app.map())?.zoom ?? 0, { timeout: 10_000 }).toBeGreaterThan(7);
     await expect(app.clock).toHaveAttribute("title", /^Your local time/);
