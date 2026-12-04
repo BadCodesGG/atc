@@ -1,3 +1,4 @@
+import { SETTLE_MS } from "../../src/components/card-photo";
 import { expect, test } from "../support/test";
 import { LOADED } from "./smoke-helpers";
 
@@ -12,6 +13,12 @@ import { LOADED } from "./smoke-helpers";
 test.use({ actionTimeout: 30_000 });
 
 const API = "/api/photo/";
+/** Our photo route's bare canonical path, as a stub matches it (a glob would also take a query string's redirect). */
+const photoRoute = (url: URL) => url.pathname.startsWith(API);
+/** A window past the photo's settle (card-photo.tsx SETTLE_MS) in which nothing more may be asked, ms. */
+const PAST_SETTLE_MS = SETTLE_MS + 1_100;
+/** A shorter one, past the settle of a card already settled once, ms. */
+const PAST_ANOTHER_SETTLE_MS = SETTLE_MS + 600;
 const PIC = "https://t.plnspttrs.net/00000/stub_280.svg";
 const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api";
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
@@ -19,7 +26,7 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><r
 test.describe("aircraft photos on the flight card", () => {
   test("a fixture asks for none; with photos=1 the card shows one, credited, asked once by hex; none means no box", async ({ app, page }) => {
     // The route's answer (src/app/api/photo/[hex]/route.ts): `{ photo }`, the five fields the card shows, or null for none.
-    const stub = (photo: Record<string, unknown> | null) => page.route(`**${API}*`, (route) => route.fulfill({ json: { photo } }));
+    const stub = (photo: Record<string, unknown> | null) => page.route(photoRoute, (route) => route.fulfill({ json: { photo } }));
     const asked: string[] = [];
     page.on("request", (r) => {
       if (new URL(r.url()).pathname.startsWith(API) || r.url().includes("api.planespotters.net")) asked.push(r.url());
@@ -38,8 +45,8 @@ test.describe("aircraft photos on the flight card", () => {
     // A fixture does not ask a third party unless `&photos=1` says so.
     await app.open("fixture=1");
     await pickRow();
-    // Measures time: a window past the photo's settle (card-photo.tsx SETTLE_MS) in which nothing may be asked.
-    await page.waitForTimeout(1_500);
+    // Measures time: a window past the photo's settle in which nothing may be asked.
+    await page.waitForTimeout(PAST_SETTLE_MS);
     {
       const name = "a fixture page asks Planespotters for nothing and draws no photo";
       expect.soft([...asked], name).toEqual([]);
@@ -69,7 +76,7 @@ test.describe("aircraft photos on the flight card", () => {
     }
 
     // No photo: no figure, and no gap where one would go.
-    await page.unroute(`**${API}*`);
+    await page.unroute(photoRoute);
     await stub(null);
     const before = await card.boundingBox();
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith(API), { timeout: 30_000 }).catch(() => null);
@@ -92,12 +99,12 @@ test.describe("aircraft photos on the flight card", () => {
     page.on("request", (r) => {
       if (new URL(r.url()).pathname.startsWith(API)) asked.push(new URL(r.url()).pathname.slice(API.length));
     });
-    await page.route(`**${API}*`, (route) => route.fulfill({ json: { photo: { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" } } }));
+    await page.route(photoRoute, (route) => route.fulfill({ json: { photo: { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" } } }));
     await page.route(PIC, (route) => route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }));
     await app.open("fixture=1&photos=1");
     await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
     await expect(page.locator("#movements-rows button").nth(3), "four rows to sweep through").toBeAttached({ timeout: 30_000 });
-    // Four rows picked in one task, each card closed as soon as it shows (card-photo.tsx SETTLE_MS is 400): a picked
+    // Four rows picked in one task, each card closed as soon as it shows (card-photo.tsx SETTLE_MS): a picked
     // flight's card takes the list's place (the list stays under a card only for a followed flight), so the reader closes
     // each card for the next row, and that closing, like a new pick, ends the photo's wait (usePhoto's cleanup).
     const sweep: { id: string; callsign: string; shown: number; closed: number | null }[] = await page.evaluate(async () => {
@@ -132,7 +139,7 @@ test.describe("aircraft photos on the flight card", () => {
       return seen;
     });
     const held = sweep.slice(0, 3).map((s) => Math.round(s.closed! - s.shown));
-    expect(Math.max(...held), `each of the first three cards was gone under 400 ms after it showed (${held.join(", ")} ms)`).toBeLessThan(400);
+    expect(Math.max(...held), `each of the first three cards was gone under SETTLE_MS (${SETTLE_MS} ms) after it showed (${held.join(", ")} ms)`).toBeLessThan(SETTLE_MS);
     const callsigns = sweep.map((s) => s.callsign);
     expect(new Set(callsigns).size, `the sweep opened four flights' cards (${callsigns.join(", ")})`).toBe(4);
     const last = callsigns.at(-1)!;
@@ -141,7 +148,7 @@ test.describe("aircraft photos on the flight card", () => {
     await expect(page.locator("section[aria-label^='Selected flight'] h2"), "the card is still the last row's").toHaveText(last);
     const hex = ((await img.getAttribute("alt")) ?? "").replace("Photo of aircraft ", "").toLowerCase();
     // Measures time: a window past another settle in which no other photo may be asked for.
-    await page.waitForTimeout(1_000);
+    await page.waitForTimeout(PAST_ANOTHER_SETTLE_MS);
     expect(asked, `one photo asked for, the last row's (${last}, ${hex}; the sweep's rows ${sweep.map((s) => `${s.callsign} ${s.id} held ${s.closed === null ? "-" : Math.round(s.closed - s.shown)} ms`).join(", ")})`).toEqual([hex]);
   });
 });

@@ -4,6 +4,9 @@ import { CALLSIGN, HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { CAMERAS, CARD, closeMenu, FOLLOW, GLOBE, HANDLE, heightIs, heightOf, layersAre, MENU, openMenu, PHONE, press, ROWS, SCENE, SEARCH, searchFor, settled, sheetTo, steady, waitForTraffic, waitForTruthy } from "./chrome";
 
+/** How long a dismissed stale-feed strip is watched for coming back while the feed is still stale, ms. */
+const STALE_HOLD_MS = 1_500;
+
 /**
  * The Sheet (CONTEXT.md), on the frozen fixture: its three heights on a phone, by its handle, the keyboard, a drag and
  * a flick; that a drag is its transform alone; what a tap on the map, a pick and a 3D camera do to it; the home of
@@ -602,6 +605,6 @@ async function noticeChecks(page: Page, baseURL: string, name: string, feed: str
   await strip.getByRole("button", { name: "Dismiss" }).click();
   await expect(strip).toHaveCount(0);
   // Measures time: gone at once, it must not come back while the feed is still stale, so this waits out a span.
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(STALE_HOLD_MS);
   expect.soft(await strip.count(), `${name}: dismissed, it stays gone while it is still so`).toBe(0);
 }

@@ -4,6 +4,9 @@ import { CALLSIGN, HEX, stubApi, stubEnRouteFlight, stubFlightLookup } from "../
 import { expect, test } from "../support/test";
 import { CARD, FOLLOW, pageErrors, searchFor } from "./chrome";
 
+/** How long digits typed in search are watched for switching the camera (a camera key acts within a frame), ms. */
+const NO_SWITCH_MS = 1_500;
+
 /**
  * Search (J3): flights, gates and airports at the airport on show, its messages when nothing matches, a flight
  * elsewhere looked up on the feed (found, not airborne, the lookup failing), Enter and Shift+Enter, and digits typed
@@ -119,7 +122,7 @@ test.describe("search during a Journey @gpu", () => {
     await page.locator("[data-open-search]").click();
     await page.locator("#atc-search").pressSequentially("2345");
     // Measures time: a camera key acts within a frame, so nothing switching over 1.5 s is the check.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(NO_SWITCH_MS);
     expect((await app.map())?.camera, "digits typed in search leave the camera on Map").toBe("map");
     await expect(page.locator("#atc-search"), "and are typed into the box").toHaveValue("2345");
     await page.keyboard.press("Escape");

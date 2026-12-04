@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { closeMenu, MENU, openMenu } from "../../scripts/lib/sheet.mjs";
 import { type AppPage, poll, steady } from "../support/app";
-import { DIORAMA, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
+import { DIORAMA, dioramaFramesPerSecond, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "../support/layout-sweep";
@@ -45,6 +45,9 @@ interface Spent {
   tilt: boolean;
   camera: string;
 }
+
+/** How long a count of the Diorama's frames or shadow passes runs, ms: long enough for a 30 fps tier's jitter to average out. */
+const COUNT_MS = 4_000;
 
 /** What the Diorama spends, and where its camera is. */
 const SPENT = `(() => {
@@ -572,7 +575,7 @@ test.describe("what a still airfield costs a frame, on a phone", () => {
         let passes = 0;
         const due = s.shadows.due;
         s.shadows.due = function (...a) { const on = due.apply(this, a); if (on) passes++; return on; };
-        setTimeout(() => { delete s.shadows.due; resolve({ passes, ms: performance.now() - started }); }, 4000);
+        setTimeout(() => { delete s.shadows.due; resolve({ passes, ms: performance.now() - started }); }, ${COUNT_MS});
       })`);
       expect.soft(passes.passes, `${name}: in a wind the shadow map is rendered, at most once in ${ms} ms`).toBeGreaterThan(0);
       expect.soft(passes.passes, `${name}: in a wind the shadow map is rendered, at most once in ${ms} ms`).toBeLessThanOrEqual(passes.ms / ms + 1);
@@ -594,17 +597,6 @@ const FLOOR = 0.75;
 /** And this far over it: a frame timer's own jitter. */
 const OVER = 1.1;
 
-/** How many frames the Diorama draws a second, counted over `ms` from its own render calls. */
-const framesPerSecond = (page: Page, ms: number): Promise<number> =>
-  page.evaluate(`new Promise((resolve) => {
-    const s = ${DIORAMA};
-    const render = s.render;
-    let frames = 0;
-    s.render = function (...a) { frames++; return render.apply(this, a); };
-    const started = performance.now();
-    setTimeout(() => { delete s.render; resolve((frames * 1000) / (performance.now() - started)); }, ${ms});
-  })`);
-
 test.describe("the frame rate each tier draws at @gpu-only", () => {
   test.use(WIDE);
 
@@ -618,8 +610,8 @@ test.describe("the frame rate each tier draws at @gpu-only", () => {
     for (const name of ["Low", "Medium"] as const) {
       await choose(page, name);
       await steady(() => spent(page), `${name}: the Diorama to hold still`);
-      // Measures time: frames counted over 4 s.
-      const fps = await framesPerSecond(page, 4_000);
+      // Measures time: frames counted over COUNT_MS.
+      const fps = await dioramaFramesPerSecond(page, COUNT_MS);
       seen[name] = Math.round(fps * 10) / 10;
       expect.soft(fps, `${name}: at most ${CAP[name]} frames a second (${fps.toFixed(1)})`).toBeLessThanOrEqual(CAP[name] * OVER);
       expect.soft(fps, `${name}: at least ${CAP[name] * FLOOR} frames a second on this GPU (${fps.toFixed(1)})`).toBeGreaterThanOrEqual(CAP[name] * FLOOR);

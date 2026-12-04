@@ -330,6 +330,22 @@ const JOURNEY_SHOWN = `(() => {
 /** What the page shows of the followed flight now. */
 export const journeyShown = (page: Page): Promise<JourneyShown> => page.evaluate(JOURNEY_SHOWN);
 
+/** The id (the hex, as the movements list's `data-row` has it) of the flight the Diorama's camera follows, or null with none. */
+export const dioramaFollowId = (page: Page): Promise<string | null> => page.evaluate(`(() => { const f = ${DIORAMA_FOLLOW}; return f ? f.id : null; })()`);
+
+/**
+ * The airport the journey set out from as it holds it (journey-follow.ts Journey.origin: the route's, or a built
+ * stand-in), its code and whether the route named it; null with no journey. Throws when the journey no longer
+ * carries those fields, so a rename fails here, by name.
+ */
+export const journeyOrigin = (page: Page): Promise<{ code: string; known: boolean } | null> =>
+  page.evaluate(`(() => {
+    const j = ${JOURNEY};
+    if (!j) return null;
+    if (!j.origin || typeof j.origin.code !== "string" || typeof j.originKnown !== "boolean") throw new Error("the journey has no origin or originKnown (journey-follow.ts Journey)");
+    return { code: j.origin.code, known: j.originKnown };
+  })()`);
+
 /** Whether there is a journey, and whether the Diorama's camera follows a flight. */
 export const journeyAndFollow = (page: Page): Promise<{ journey: boolean; follow: boolean }> => page.evaluate(`({ journey: !!(${JOURNEY}), follow: !!(${DIORAMA_FOLLOW}) })`);
 
@@ -914,6 +930,20 @@ export const motionFrames = (page: Page): Promise<MotionFrame[]> => page.evaluat
 export { GLOBE, STATE as EN_ROUTE, fiber as fiberFind };
 export const DIORAMA = fiber(`c.composer && c.renderer && c.canvas instanceof HTMLCanvasElement`, { from: "[role='application']" });
 export const JOURNEY_EXPR = JOURNEY;
+
+/**
+ * How many frames the Diorama draws a second, counted over `ms` from its own render calls: its scene's render is
+ * wrapped for the span and put back after.
+ */
+export const dioramaFramesPerSecond = (page: Page, ms: number): Promise<number> =>
+  page.evaluate(`new Promise((resolve) => {
+    const s = ${DIORAMA};
+    const render = s.render;
+    let frames = 0;
+    s.render = function (...a) { frames++; return render.apply(this, a); };
+    const started = performance.now();
+    setTimeout(() => { delete s.render; resolve((frames * 1000) / (performance.now() - started)); }, ${ms});
+  })`);
 
 /** Evaluates `expression` in the page until it is truthy (scripts/lib/page.mjs waitForTruthy); true, or false after `timeout` ms. */
 export function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {

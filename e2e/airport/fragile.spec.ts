@@ -1,13 +1,18 @@
+import { anyApi, makeAircraft } from "../support/aircraft";
+import { poll } from "../support/app";
 import { shiftWallClock } from "../support/clock";
+import { drawnLonLat, selectOnMap } from "../support/fiber";
+import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup } from "../support/stubs";
 import { expect, test } from "../support/test";
 
 /**
  * Fragile spots, each a bug the app could quietly bring back, on the frozen fixture:
  *
  * - midnight: a clock built with `hour12: false` reads "24:05" in some engines; the TimeBar must read 00:05
- *   (clock.ts names the hour cycle), on the map in the reader's zone and in a Diorama in the airport's;
- * - `#map=` with a pitch past the map's 78 degrees (79 to 110): read as no view at all (camera.ts MAX_PITCH,
- *   mapHashCamera, as the page opens), never handed to the map, which would throw or tilt under the ground;
+ *   (clock.ts names the hour cycle), on the map in the reader's zone and in a Diorama in the airport's, and the
+ *   Journey card's ETA in its destination's zone (journey-view.ts);
+ * - `#map=` with a pitch past the map's 78 degrees (79 to 110): refused as the page opens (camera.ts MAX_PITCH,
+ *   mapHashCamera), never handed to the map, which would throw or tilt under the ground: the Diorama shows;
  * - the address written before the router patches the history (page-address.ts write): a parameter the page
  *   drops at load (`camera=`) stays dropped through a later navigation and Back.
  *
@@ -42,9 +47,8 @@ test.describe("midnight on the TimeBar", () => {
       await shiftWallClock(page, MIDNIGHT);
       const from = Date.parse(MIDNIGHT) / 1000;
       const t0 = Date.now() / 1000;
-      // A whole Aircraft as /api/traffic answers it (src/lib/traffic.ts), as diorama-cameras.spec.ts stubs it.
-      const aircraft = { id: "a1b2c3", callsign: "TST123", registration: null, typeCode: "A320", military: false, category: "A3", latitude: 33.6405, longitude: -84.4277, x: 37, y: 423, altitudeFt: 0, onGround: true, groundSpeedKt: 12, trackDeg: 90, verticalRateFpm: 0, positionAge: 0, source: "adsb_icao", squawk: null };
-      await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
+      const aircraft = makeAircraft();
+      await page.context().route(anyApi, (route) => route.fulfill({ status: 503, json: { error: "stubbed" } }));
       await page.route(
         (url) => url.pathname === "/api/traffic/atl",
         (route) => {
@@ -60,29 +64,57 @@ test.describe("midnight on the TimeBar", () => {
       await expect(app.clock).not.toContainText(/^24:/);
     });
   });
+
+  // The Journey card's ETA is the feed's time plus the time to go, in the destination's zone (journey-view.ts): the
+  // followed flight's /api/hex reads carry a feed time running from two minutes to midnight at Atlanta, and the flight
+  // is some 50 km out, so it lands a few minutes past midnight there.
+  test("an ETA just past midnight at Atlanta reads 00:xx on the Journey card, never 24:xx", async ({ app, page }) => {
+    test.setTimeout(240_000);
+    // 03:58 UTC on a summer night is 23:58 EDT, Atlanta's time and the device's.
+    const LATE = "2026-07-15T03:58:00Z";
+    await shiftWallClock(page, LATE);
+    const from = Date.parse(LATE) / 1000;
+    const t0 = Date.now() / 1000;
+    const INTO_ATL = {
+      origin: { code: "MEM", city: "Memphis", country: "US", latitude: 35.0424, longitude: -89.9767 },
+      destination: { code: "ATL", city: "Atlanta", country: "US", latitude: 33.6367, longitude: -84.4281 },
+    };
+    /** West of Atlanta at 6,000 ft, east at 250 kt (about 0.0013 degrees of longitude a second there), descending. */
+    const START = { latitude: 33.66, longitude: -84.98 };
+    const EAST_DEG_S = (250 * 1852) / 3600 / (111_320 * Math.cos((START.latitude * Math.PI) / 180));
+    await flatTerrainTiles(page);
+    await stubFlightLookup(page, CALLSIGN, { hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", ...START, altitudeFt: 6_000, groundSpeedKt: 250, route: INTO_ATL });
+    await app.open("fixture=1", { hash: "#map=7/33.7/-85.3" });
+    await app.waitForMap();
+    await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
+    await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+    await expect(app.selectedCard.locator("h2"), `the map picked ${CALLSIGN}`).toHaveText(CALLSIGN, { timeout: 15_000 });
+    const followed = Date.now() / 1000;
+    await stubApi(page, `/api/hex/${HEX}`, (r) => {
+      const now = Date.now() / 1000;
+      const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, latitude: START.latitude, longitude: START.longitude + (now - followed) * EAST_DEG_S, altitudeFt: 6_000, onGround: false, groundSpeedKt: 250, trackDeg: 90, verticalRateFpm: -700 };
+      return r.fulfill({ json: { hex: HEX, time: from + (now - t0), aircraft } });
+    });
+    await app.follow();
+    await expect(app.journeyCard, "Follow starts the journey on the map").toBeVisible({ timeout: 30_000 });
+    const eta = app.journeyCard.locator("dl > div").filter({ has: page.locator("dt", { hasText: /^ETA$/ }) }).locator("dd").first();
+    await expect(eta, "the Journey card gives an ETA, Atlanta's time just past midnight").toHaveText(/^00:\d\d$/, { timeout: 90_000 });
+    await expect(eta).not.toHaveText(/^24:/);
+  });
 });
 
 test.describe("a #map= pitch the map cannot show", () => {
   for (const pitch of [79, 86, 110]) {
-    test(`pitch ${pitch} is read as no view: no error, and the map never tilted past 78`, async ({ app, page, consoleProblems }) => {
+    test(`pitch ${pitch} is refused: the page opens on the Diorama, drawn, with no error and no pitch past 78 in the address`, async ({ app, page, consoleProblems }) => {
       await app.open("fixture=1", { hash: `#map=8/33.64/-84.43/20/${pitch}` });
-      // Either the page opens on the map or on the airport's Diorama; whichever it is decides once it has drawn.
       await page.locator("main[data-on-map], #movements-rows li").first().waitFor({ state: "attached", timeout: 60_000 });
-      const onMap = await app.onMap();
-      if (pitch >= 86) {
-        // Past the map's 78 the page drops the address's view as it opens (camera.ts mapHashCamera, withoutBadMapHash; share-link.ts's
-        // own limit of 85 is never reached on a load): from 86 on no map is made from it, and the Diorama shows, drawn.
-        expect.soft(onMap, `pitch ${pitch}: the address's view is dropped, the page opens on the Diorama`).toBe(false);
-        await app.waitForDiorama();
-        const detail = await app.drawn(page.getByRole("application").locator("canvas").first());
-        expect.soft(detail, `pitch ${pitch}: the Diorama draws the airport, not a flat fill (${detail.toFixed(3)})`).toBeGreaterThan(0.05);
-        await expect.soft(app.pickerButton, `pitch ${pitch}: the Diorama is Atlanta's`).toHaveAccessibleName("ATL, change airport");
-      } else if (onMap) {
-        const s = await app.map();
-        expect.soft(s?.pitch ?? 0, "the map's pitch stays within 78").toBeLessThanOrEqual(78);
-      } else {
-        await app.waitForDiorama();
-      }
+      // Past the map's 78 the page drops the address's view as it opens (camera.ts MAX_PITCH, mapHashCamera,
+      // withoutBadMapHash in map-start.ts): no map is made from it, and the airport's Diorama shows, drawn.
+      expect.soft(await app.onMap(), `pitch ${pitch}: the address's view is refused, the page opens on the Diorama`).toBe(false);
+      await app.waitForDiorama();
+      const detail = await app.drawn(page.getByRole("application").locator("canvas").first());
+      expect.soft(detail, `pitch ${pitch}: the Diorama draws the airport, not a flat fill (${detail.toFixed(3)})`).toBeGreaterThan(0.05);
+      await expect.soft(app.pickerButton, `pitch ${pitch}: the Diorama is Atlanta's`).toHaveAccessibleName("ATL, change airport");
       const hash = await app.mapHash();
       expect.soft(hash?.pitch ?? 0, `the address carries no pitch past 78 (${page.url().split("#")[1] ?? "no hash"})`).toBeLessThanOrEqual(78);
       expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
