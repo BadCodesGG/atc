@@ -35,18 +35,29 @@ const LINK = "https://www.planespotters.net/photo/1/stub-aircraft?utm_source=api
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" fill="#789"/></svg>';
 /** Our photo route's answer for an aircraft with one (src/app/api/photo/[hex]/route.ts): the five fields the card shows. */
 const PHOTO = { src: PIC, width: 420, height: 280, link: LINK, photographer: "Test Photographer" };
-/** How late the picture comes, ms: well after the card has opened and settled. */
+/** How late the picture comes, ms, where it is not held for the measurement (a followed flight's, from the page's cache). */
 const LATE_MS = 2500;
 const SELECTED = "section[aria-label^='Selected flight']";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * The photo route answering `photo` (null for none) for any hex, and its picture answering after `delay` ms (or failing
- * with `broken`); then the page opened at `query` and `hash`, once `ready` is attached. Returns the photo route's
- * requests, as they come.
+ * A picture held back until the test lets it go: photoChecks lets it go once it has measured the card's controls, so
+ * the photo is late by the measurement, not by a guess at how long the card takes to open (a followed flight's
+ * En-route card waits PLAYBACK_DELAY, 12 s, for its first fix under the fixture, which outran a fixed 10 s).
  */
-async function opened(app: AppPage, query: string, { hash = "", photo = PHOTO as typeof PHOTO | null, delay = 0, broken = false, ready = "main[data-on-map]" } = {}): Promise<string[]> {
+function held(): { until: Promise<void>; release: () => void } {
+  let release = () => {};
+  const until = new Promise<void>((done) => (release = done));
+  return { until, release };
+}
+
+/**
+ * The photo route answering `photo` (null for none) for any hex, and its picture answering after `delay` ms, or once
+ * `hold` is let go (or failing with `broken`); then the page opened at `query` and `hash`, once `ready` is attached.
+ * Returns the photo route's requests, as they come.
+ */
+async function opened(app: AppPage, query: string, { hash = "", photo = PHOTO as typeof PHOTO | null, delay = 0, hold = null as Promise<void> | null, broken = false, ready = "main[data-on-map]" } = {}): Promise<string[]> {
   const page = app.page;
   const asked: string[] = [];
   page.on("request", (r) => {
@@ -54,10 +65,12 @@ async function opened(app: AppPage, query: string, { hash = "", photo = PHOTO as
   });
   await page.route((url) => url.pathname.startsWith(API), (route) => route.fulfill({ json: { photo } }));
   await page.route(PIC, async (route) => {
-    // Measures time: the picture is answered `delay` ms late, as a slow CDN's.
+    // Measures time: the picture is answered `delay` ms late, as a slow CDN's, or held until the card is measured
+    // (and let go when the page closes first, so a failed precondition leaves no route waiting).
     if (delay) await sleep(delay);
-    if (broken) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } });
+    if (hold) await Promise.race([hold, new Promise((done) => page.once("close", done))]);
+    if (broken) return route.fulfill({ status: 404, body: "" }).catch(() => {});
+    return route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } }).catch(() => {});
   });
   await app.open(query, { hash });
   await page.locator(ready).first().waitFor({ state: "attached", timeout: 60_000 });
@@ -92,13 +105,15 @@ const controlsOf = (card: Locator): Promise<string> =>
   });
 
 /** The photo shows late without moving a control, credited and linked as given, on top of the type's bold line. */
-async function photoChecks(page: Page, card: Locator, label: string, { asked, late = true }: { asked: string[]; late?: boolean }): Promise<void> {
-  // Measured once the Sheet stands still, and while the photo is still on its way (it comes LATE_MS after the pick).
+async function photoChecks(page: Page, card: Locator, label: string, { asked, late = true, release }: { asked: string[]; late?: boolean; release?: () => void }): Promise<void> {
+  // Measured once the Sheet stands still, and while the photo is still on its way (held until `release`, below).
   await atRest(page).catch(() => {});
   // A followed flight's card may have its photo from the page's cache already, so only a first pick proves "late".
   if (late) expect.soft(await card.locator("[data-photo]").isVisible(), `${label}: the controls are measured before the photo shows`).toBe(false);
   const before = await controlsOf(card);
   const sheetTop = (await page.locator("[data-sheet]").boundingBox())?.y;
+  // Measured: the picture may come now.
+  release?.();
   await card
     .locator("[data-photo]")
     .waitFor({ state: "visible", timeout: LATE_MS + 15_000 })
@@ -141,10 +156,11 @@ for (const [width, height] of SIZES) {
     test.describe.configure({ timeout: 360_000 });
 
     test(`${size}: a pick on the World map shows the photo late, credited, above the type, moving nothing`, async ({ app, page }) => {
-      const asked = await opened(app, "fixture=1&photos=1", { hash: VIEW, delay: LATE_MS });
+      const picture = held();
+      const asked = await opened(app, "fixture=1&photos=1", { hash: VIEW, hold: picture.until });
       const card = await pick(app, `${at}: a pick on the World map opens the card`);
       if ((await heightOf(page)) !== null) expect.soft(await heightOf(page), `${at}: a pick raises the Sheet to Half`).toBe("half");
-      await photoChecks(page, card, `${at} World map`, { asked });
+      await photoChecks(page, card, `${at} World map`, { asked, release: picture.release });
       if ((await heightOf(page)) !== null) {
         await sheetTo(page, "tucked");
         const sub = await card
@@ -157,7 +173,8 @@ for (const [width, height] of SIZES) {
     });
 
     test(`${size}: a pick on the airport's screen shows the photo late, credited, above the type, moving nothing`, async ({ app, page }) => {
-      const asked = await opened(app, "fixture=1&photos=1", { delay: LATE_MS, ready: "#movements-rows button" });
+      const picture = held();
+      const asked = await opened(app, "fixture=1&photos=1", { hold: picture.until, ready: "#movements-rows button" });
       await page
         .locator("#movements-rows button")
         .first()
@@ -165,7 +182,7 @@ for (const [width, height] of SIZES) {
         .catch(() => {});
       const card = page.locator(SELECTED).filter({ visible: true });
       await expect(card, `${at}: a pick on the airport's screen opens the card`).toHaveCount(1, { timeout: 30_000 });
-      await photoChecks(page, card, `${at} airport`, { asked });
+      await photoChecks(page, card, `${at} airport`, { asked, release: picture.release });
     });
 
     test(`${size}: no photo leaves no box and no gap, the type first in the card`, async ({ app }) => {
@@ -272,9 +289,10 @@ test.describe("the En-route card's photo and type, 390x844", () => {
     await flatTerrainTiles(page);
     await stubFlyingHex(page, { hex: EN_ROUTE_HEX, callsign: EN_ROUTE_CALLSIGN, latitude: 33.7, longitude: -85.4, altitudeFt: 11_000, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 });
     await stubFlightLookup(page, EN_ROUTE_CALLSIGN, { callsign: EN_ROUTE_CALLSIGN, route: null });
-    // The picture is asked for at the pick and comes ten seconds later: after Follow, on the En-route card (five was
-    // too few on a busy machine, where Follow and the Sheet's raise took longer than that).
-    const asked = await opened(app, "fixture=1&photos=1", { hash: "#map=7/33.6/-84.4", delay: 4 * LATE_MS });
+    // The picture is asked for at the pick and held until the En-route card's controls are measured: under the fixture
+    // the card waits PLAYBACK_DELAY (12 s) after Follow for its first fix, so no fixed delay is safely late enough.
+    const picture = held();
+    const asked = await opened(app, "fixture=1&photos=1", { hash: "#map=7/33.6/-84.4", hold: picture.until });
     await selectOnMap(page, EN_ROUTE_HEX, { forgetRoute: EN_ROUTE_CALLSIGN });
     await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
     await app.follow();
@@ -286,7 +304,7 @@ test.describe("the En-route card's photo and type, 390x844", () => {
     const counts = { cards: await card.count(), switches: await card.locator("[role='group'][aria-label='En-route camera']").count() };
     expect(counts, `${at}: Follow on the map opens the En-route card, its En-route camera switch on it`).toEqual({ cards: 1, switches: 1 });
     await sheetTo(page, "half");
-    await photoChecks(page, card, at, { asked });
+    await photoChecks(page, card, at, { asked, release: picture.release });
     await sheetTo(page, "tucked");
     const sub = (
       await card
