@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../support/test";
+import { stubApi } from "../support/stubs";
 import { weatherFor } from "../support/weather";
 
 /**
@@ -9,21 +10,17 @@ import { weatherFor } from "../support/weather";
  * 200 `{ unavailable: true }` (route.ts), so the console stays clean; a 502 from in front of it (a proxy, an older
  * server) still leaves the page without weather, the only console line Chrome's own failed load.
  *
- * With no fixture, every other `/api/*` is answered from here: an empty sky, no delay programs, no squawks. One
- * catch-all on the page, rather than stubs.ts's `stubApi` per path, so no read reaches the server's upstreams at all.
+ * With no fixture, the Diorama's other reads are answered from here by their bare canonical paths (stubs.ts
+ * `stubApi`): an empty sky and no delay programs.
  */
 
 const empty = () => ({ time: Date.now() / 1000, aircraft: [], routes: {} });
 
-/** Every `/api/*` answered for a Diorama with nothing moving, the weather by `weather`. */
+/** Atlanta's Diorama reads answered with nothing moving, the weather by `weather`. */
 async function stubApis(page: Page, weather: (route: Route) => Promise<void> | void): Promise<void> {
-  await page.route("**/api/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.startsWith("/api/weather/")) return weather(route);
-    if (path.startsWith("/api/traffic/")) return route.fulfill({ json: empty() });
-    if (path === "/api/status") return route.fulfill({ json: { airports: {} } });
-    return route.fulfill({ json: {} });
-  });
+  await stubApi(page, "/api/weather/atl", weather);
+  await stubApi(page, "/api/traffic/atl", (route) => route.fulfill({ json: empty() }));
+  await stubApi(page, "/api/status", (route) => route.fulfill({ json: { airports: {} } }));
 }
 
 /** Opens Atlanta's Diorama on the live path (no fixture) and waits for its weather read and its (empty) lists. */
@@ -32,7 +29,7 @@ async function openAtlanta(page: Page, open: () => Promise<void>): Promise<void>
   await open();
   await read;
   await page.getByText("No aircraft moving or at the gates.").first().waitFor({ timeout: 60_000 });
-  // The answer is taken on the next tick: give the readout a moment to show, were it going to.
+  // Measures time: a window in which the readout would show, were it going to (the answer is taken on the next tick).
   await page.waitForTimeout(2_000);
 }
 

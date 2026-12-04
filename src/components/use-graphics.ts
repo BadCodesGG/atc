@@ -16,7 +16,7 @@ export function graphics(): GraphicsControl {
       cores: hardwareConcurrency ?? null,
       memoryGb: deviceMemory ?? null,
     },
-    // The smokes draw the fixtures, on software GL at a few frames a second.
+    // The e2e sw lane draws the fixtures on software GL at a few frames a second (e2e/airport/graphics.spec.ts).
     held: params.has("fixture") || params.get("fps") === "hold",
   });
   return made;

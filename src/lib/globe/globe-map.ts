@@ -150,7 +150,7 @@ export interface GlobeOptions {
   airport: Airport;
   /** Read the recorded regions and routes instead of the live feed. */
   fixture: boolean;
-  /** Keep a 3D camera whatever its frame rate (the smokes' software GL draws a few frames a second); a WebGL failure still returns to Map. */
+  /** Keep a 3D camera whatever its frame rate (the e2e sw lane's software GL draws a few frames a second); a WebGL failure still returns to Map. */
   holdFrameRate?: boolean;
   /** Whether the graphics' Auto can still step down a tier: a 3D camera's slow-frame fallback waits for it. */
   autoCanStepDown?: () => boolean;

@@ -5,6 +5,7 @@ import { searchFor } from "../../scripts/lib/sheet.mjs";
 import { DIORAMA, GLOBE, JOURNEY_EXPR, truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 import { poll } from "../support/app";
+import { stubFlightLookup } from "../support/stubs";
 
 /**
  * The page before the World map is made (the start part of scripts/smoke-graphics.mjs, deleted in d686c9d), held there: the two timers that
@@ -116,7 +117,7 @@ test.describe("before the World map is made", () => {
 
   test("search's Follow on map", async ({ app }) => {
     const { page } = app;
-    await page.route("**/api/flight/**", (route) => route.fulfill({ json: FAR }));
+    await stubFlightLookup(page, FAR.callsign, FAR);
     await page.addInitScript(HOLD_MAP);
     await page.goto("/?fixture=1");
     await drawn(page);

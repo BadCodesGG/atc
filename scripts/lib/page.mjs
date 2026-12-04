@@ -1,5 +1,5 @@
 /**
- * What the smoke scripts share to drive a page: a pause, a wait for an expression, the page's own objects
+ * What e2e/support/fiber.ts and scripts/measure-relief.mjs share to drive a page: a pause, a wait for an expression, the page's own objects
  * reached through React's fiber (the page exposes no handle on its map, journey or Diorama), and a flight
  * selected on the map with a click.
  */

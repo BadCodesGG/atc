@@ -63,7 +63,8 @@ async function opened(app: AppPage, query: string, { hash = "", photo = PHOTO as
   page.on("request", (r) => {
     if (new URL(r.url()).pathname.startsWith(API)) asked.push(r.url());
   });
-  await page.route((url) => url.pathname.startsWith(API), (route) => route.fulfill({ json: { photo } }));
+  // The bare canonical path, /api/photo/<hex> (aircraft-photo.ts photoRoute: one lower-case hex), and nothing else.
+  await page.route((url) => /^\/api\/photo\/[0-9a-f]{6}$/.test(url.pathname), (route) => route.fulfill({ json: { photo } }));
   await page.route(PIC, async (route) => {
     // Measures time: the picture is answered `delay` ms late, as a slow CDN's, or held until the card is measured
     // (and let go when the page closes first, so a failed precondition leaves no route waiting).

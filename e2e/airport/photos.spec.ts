@@ -13,8 +13,8 @@ import { LOADED } from "./smoke-helpers";
 test.use({ actionTimeout: 30_000 });
 
 const API = "/api/photo/";
-/** Our photo route's bare canonical path, as a stub matches it (a glob would also take a query string's redirect). */
-const photoRoute = (url: URL) => url.pathname.startsWith(API);
+/** Our photo route's bare canonical path, /api/photo/<hex> (aircraft-photo.ts photoRoute: one lower-case hex), as a stub matches it. */
+const photoRoute = (url: URL) => /^\/api\/photo\/[0-9a-f]{6}$/.test(url.pathname);
 /** A window past the photo's settle (card-photo.tsx SETTLE_MS) in which nothing more may be asked, ms. */
 const PAST_SETTLE_MS = SETTLE_MS + 1_100;
 /** A shorter one, past the settle of a card already settled once, ms. */

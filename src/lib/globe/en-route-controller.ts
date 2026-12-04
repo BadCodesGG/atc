@@ -67,7 +67,7 @@ export class EnRouteController {
   private rigStarted = false;
   /** In the 3D view: the journey's own (Map) shot, in the airport's metres, which the Handover still reads; null in Map. */
   private shot: OrbitView | null = null;
-  /** Watches the 3D view's frame rate (en-route-journey.ts), unless the page holds it (`?fps=hold`, the smokes' software GL). */
+  /** Watches the 3D view's frame rate (en-route-journey.ts), unless the page holds it (`?fps=hold`, the e2e sw and live lanes' software GL, e2e/support/lanes.ts). */
   private readonly frameWatch = new FrameWatch();
   /** Told when the 3D view gives way to Map by itself, with the notice to show. */
   private onFallback: ((notice: string) => void) | null = null;

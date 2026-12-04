@@ -649,7 +649,7 @@ export function AtcApp({ initialTheme, initialAirport, initialFilters }: { initi
       // Read before the map starts: it writes its own view into the address straight away, and from here listens to it itself.
       const named = readHash();
       window.removeEventListener("hashchange", readHash);
-      // `?fps=hold` keeps a 3D camera on software GL, which the smokes draw with at a few frames a second.
+      // `?fps=hold` keeps a 3D camera on software GL, which the e2e sw and live lanes draw with at a few frames a second (e2e/support/lanes.ts holdsFrames).
       globe = new GlobeMap(container, { theme: themeRef.current, airport: airportRef.current, fixture, holdFrameRate: params.get("fps") === "hold", autoCanStepDown: () => graphics().canStepDown, pixelCap: () => graphics().settings.pixelRatio });
       globeRef.current = globe;
       graphics().setBusy("map", true);

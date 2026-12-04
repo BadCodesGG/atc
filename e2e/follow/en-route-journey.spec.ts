@@ -403,11 +403,11 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     });
   });
 
-  test("a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's short-lived notice", async ({ app, page, lane }) => {
+  test("a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's short-lived notice", async ({ app, page }) => {
     test.setTimeout(5 * 60_000);
-    // Software GL draws Chase at a few frames a second: without `fps=hold` the view gives up after a few seconds. A
-    // GPU draws it fast, so there the frames are throttled to that rate (support/frames.ts).
-    const group = await followOnMap(app, { width: 1440, height: 900 }, { hold: false, before: async () => (lane === "gpu" ? throttleFrames(page, 8) : undefined) });
+    // The frame rate is injected (support/frames.ts), in every lane: the fallback is driven by 8 fps, not by how
+    // slowly the lane's GL happens to draw.
+    const group = await followOnMap(app, { width: 1440, height: 900 }, { hold: false, before: async () => throttleFrames(page, 8) });
     // How long Chase stayed on is read from the page's own frames (the ease's clock, the one the frame watch keeps),
     // not from when a poll first saw it: a loaded machine can see Chase on late and so shorten the stay.
     await recordShareFrames(page);
