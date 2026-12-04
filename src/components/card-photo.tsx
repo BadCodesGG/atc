@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { type AircraftPhoto, photos, photosEnabled } from "@/lib/aircraft-photo";
 
 /** A reader sweeping through the flights does not ask Planespotters about each: only the one they stop on. */
-const SETTLE_MS = 400;
+export const SETTLE_MS = 400;
 
 /** "asking" until our photo route has answered; then the photo, or null when there is none or it could not be had. */
 type Answer = "asking" | AircraftPhoto | null;

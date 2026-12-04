@@ -1,5 +1,6 @@
 import { closeMenu, openMenu, pressInMenu } from "../../scripts/lib/sheet.mjs";
-import type { AppPage } from "../support/app";
+import { type AppPage, poll, steady } from "../support/app";
+import { dioramaRig } from "../support/fiber";
 import { expect, test } from "../support/test";
 
 /**
@@ -42,7 +43,7 @@ test.describe("every theme draws, on the fixture", () => {
       await app.open(`fixture=1${theme === "light" ? "" : `&theme=${theme}`}`);
       // The page opens on the airport with nothing picked: its movements' rows are what a load waits for.
       await app.waitForDiorama(30_000);
-      await page.waitForTimeout(1500);
+      await app.drawn(page.locator("[role='application'] canvas").first());
       await expectDraws(app, `${theme}: the WebGL canvas draws`);
       await expect.soft(app.main, `${theme}: page carries the theme`).toHaveAttribute("data-theme", theme);
       expect.soft(consoleProblems, `${theme}: console stays clean`).toEqual([]);
@@ -92,17 +93,8 @@ test.describe("interaction, on the light theme at a wide size", () => {
     // The view buttons still work while following: Zoom in moves the camera, and Follow holds.
     const labelAt = () => page.evaluate(() => document.querySelector<HTMLElement>(".scene-label")?.style.transform ?? "");
     // Wait for Follow's own ease to finish, or the camera moving on its own would pass the check.
-    const settle = async (): Promise<string | null> => {
-      let last = await labelAt();
-      // Readings far enough apart that a frame is drawn between them, even under a software renderer.
-      for (let i = 0; i < 16; i++) {
-        await page.waitForTimeout(2500);
-        const now = await labelAt();
-        if (now === last) return now;
-        last = now;
-      }
-      return null;
-    };
+    // Readings far enough apart that a frame is drawn between them, even under a software renderer.
+    const settle = (): Promise<string | null> => steady(labelAt, "Follow's ease to settle", { timeout: 40_000, every: 2_500 }).catch(() => null);
     const settled = await settle();
     // Docked, zoom is on the map (the Zoom group); a phone's is in the menu.
     await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom in" }).click();
@@ -123,9 +115,10 @@ test.describe("interaction, on the light theme at a wide size", () => {
     await page.mouse.move(600, 450);
     for (let i = 0; i < 12; i++) {
       await page.mouse.wheel(0, -200);
+      // Measures time: the wheel's ticks paced as a hand turns it.
       await page.waitForTimeout(60);
     }
-    await page.waitForTimeout(400);
+    await steady(labelAt, "the wheel's zoom to settle", { every: 300 });
     // Reset view is in the menu's View group, there while the view has moved.
     const reset = page.locator("section[aria-label='Menu']").getByRole("button", { name: "Reset view" });
     await openMenu(page);
@@ -163,7 +156,6 @@ test.describe("interaction, on the light theme at a wide size", () => {
     const map = page.getByRole("application");
     await map.focus();
     await page.keyboard.press("+");
-    await page.waitForTimeout(600);
     const focused = await map.evaluate((el) => el === document.activeElement);
     expect.soft(focused, "the model takes focus and plus zooms in (focus)").toBe(true);
     await openMenu(page);
@@ -176,16 +168,16 @@ test.describe("interaction, on the light theme at a wide size", () => {
     // moves the view; Escape goes back to the orbit.
     const cameraButton = (name: string) => page.getByRole("group", { name: "Camera" }).getByRole("button", { name, exact: true });
     await cameraButton("Drone").click();
-    await page.waitForTimeout(2500);
+    await poll(() => dioramaRig(page), (r) => r?.mode === "drone" && r.eased, { timeout: 20_000, what: "the rig eased into Drone" });
     const droneAt = await labelAt();
     await page.mouse.move(600, 450);
     await page.mouse.down();
     await page.mouse.move(420, 500, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(1500);
     const dragDrone = "a drag in Drone keeps Drone and moves the view";
+    // Until a frame drawn after the drag has moved the label.
+    await soft.poll(labelAt, { message: `${dragDrone} (the view moved)`, timeout: 20_000 }).not.toBe(droneAt);
     await expect.soft(cameraButton("Drone"), `${dragDrone} (Drone kept)`).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
-    expect.soft(await labelAt(), `${dragDrone} (the view moved)`).not.toBe(droneAt);
     // Escape closes the picked flight's card first (Back's order: the card is the layer on top), then the camera.
     await page.keyboard.press("Escape");
     const cardFirst = "Escape closes the picked flight's card first, Drone kept";
@@ -193,14 +185,14 @@ test.describe("interaction, on the light theme at a wide size", () => {
     await expect.soft(cameraButton("Drone"), `${cardFirst} (Drone kept)`).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
     await page.keyboard.press("Escape");
     await expect.soft(cameraButton("Orbit"), "Escape goes back to Orbit").toHaveAttribute("aria-pressed", "true", { timeout: 8_000 });
-    await page.waitForTimeout(1600);
+    await poll(() => dioramaRig(page), (r) => r?.mode === "orbit" && r.eased, { timeout: 20_000, what: "the rig eased back to Orbit" }).catch(() => {});
 
     // The theme switch, in the menu.
     await pressInMenu(page, "Map style", "Dark");
     const themeSwitch = "the theme switch changes the theme and the address";
     await expect.soft(app.main, `${themeSwitch} (the theme)`).toHaveAttribute("data-theme", "dark", { timeout: 5_000 });
     await expect.soft(page, `${themeSwitch} (the address)`).toHaveURL(/theme=dark/, { timeout: 5_000 });
-    await page.waitForTimeout(1200);
+    await app.drawn(page.locator("[role='application'] canvas").first());
     await expectDraws(app, "the switched theme draws");
     expect.soft(consoleProblems, "interaction console stays clean").toEqual([]);
   });

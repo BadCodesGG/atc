@@ -1,9 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
-import { type AppPage, parseMapHash, poll } from "../support/app";
-import { drawnLonLat, journeyShown, lookAtDrawn, rideFraming, rideSample, selectOnMap } from "../support/fiber";
-import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubEnRouteFlight } from "../support/stubs";
+import { type AppPage, parseMapHash, poll, steady } from "../support/app";
+import { journeyShown, lookAtDrawn, rideFraming, rideSample, selectOnMap } from "../support/fiber";
+import { CALLSIGN, HEX, stubEnRouteFlight, stubFlightLookup } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { type Camera, expectFramed, LABEL } from "./en-route-camera-framing";
+import { followOnMap, ROUTE } from "./follow-on-map";
 
 /**
  * The Resume matrix (CONTEXT.md, Resume; src/lib/follow-link.ts):
@@ -32,12 +33,6 @@ const FIXTURE_CALLSIGN = "DAL1947";
 /** Out of Atlanta, played slowly from the pushback, so the journey stays in the origin's Diorama for the whole test (journey-live.spec.ts). */
 const ORIGIN_SLOW_QUERY = `fixture=journey&flight=${FIXTURE_CALLSIGN}&fixtureFrom=76&pace=0.05`;
 
-/** ATL to DFW, its ends placed: JBU1897 climbing west 51 NM out of Atlanta is departing Atlanta and on the leg (routeFits). */
-const ROUTE = {
-  origin: { code: "ATL", city: "Atlanta", country: "US", latitude: 33.6367, longitude: -84.4281 },
-  destination: { code: "DFW", city: "Dallas-Fort Worth", country: "US", latitude: 32.8968, longitude: -97.038 },
-};
-
 /** resume-follow.spec.ts's console rule: what support/console.ts counts, but for a resource that failed to load (a stubbed 404). */
 const counted = (problems: string[]) => problems.filter((p) => !/Failed to load resource/.test(p));
 
@@ -46,40 +41,6 @@ const followParams = (page: Page) => {
   const url = new URL(page.url());
   return { flight: url.searchParams.get("flight"), follow: url.searchParams.get("follow") };
 };
-
-/**
- * Answers JBU1897's hex reads (cruising west at 11,000 ft from `at()`, climbing 800 ft a minute), its lookup (at
- * `at()`, where the map draws it, with `route`) and the terrain tiles: resume-follow.spec.ts's answerFlight, with a
- * route to give.
- */
-async function answerFlight(page: Page, at: () => { latitude: number; longitude: number }, route: typeof ROUTE | null = null): Promise<void> {
-  await flatTerrainTiles(page);
-  const t0 = Date.now() / 1000;
-  const where = () => ({ latitude: at().latitude, longitude: at().longitude - (Date.now() / 1000 - t0) * 0.0021 });
-  await stubApi(page, `/api/hex/${HEX}`, (r) => {
-    const now = Date.now() / 1000;
-    const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, ...where(), altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 };
-    return r.fulfill({ json: { hex: HEX, time: now, aircraft } });
-  });
-  await stubFlightLookup(page, CALLSIGN, () => ({ hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", ...at(), altitudeFt: 11000, groundSpeedKt: 420, route }));
-}
-
-/** Opens the map with JBU1897 answered (with `route`), selects it and follows it: returns the Journey card's camera switch. */
-async function followOnMap(app: AppPage, route: typeof ROUTE | null = null): Promise<Locator> {
-  const page = app.page;
-  let at = { latitude: 33.7, longitude: -85.4 };
-  await answerFlight(page, () => at, route);
-  await app.open("fixture=1", { hash: "#map=7/33.6/-84.4" });
-  await app.waitForMap();
-  await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
-  // The lookup a Resume makes answers with where the fixture draws the flight, known only once the map draws it.
-  const drawn = await drawnLonLat(page, HEX);
-  if (drawn) at = { latitude: drawn[1], longitude: drawn[0] };
-  await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
-  await app.follow();
-  await expect(app.enRouteCameras).toBeVisible({ timeout: 30_000 });
-  return app.enRouteCameras;
-}
 
 const button = (group: Locator, camera: Camera) => group.getByRole("button", { name: LABEL[camera], exact: true });
 
@@ -156,6 +117,29 @@ test.describe("the Resume of a routed flight @gpu", () => {
     await expect.soft(app.journeyCard, "routed resume: the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: JOURNEY_CARD_MS });
     await expect.soft(app.journeyCard.locator("[data-journey] p").first(), "routed resume: after the reload the Journey card shows the route again, Atlanta to Dallas-Fort Worth").toHaveText(/ATL[\s\S]*DFW/, { timeout: 60_000 });
   });
+
+  for (const camera of ["chase", "cockpit", "side", "top"] as const) {
+    test(`${LABEL[camera]}: a routed flight ridden in ${LABEL[camera]} is followed again in ${LABEL[camera]} on a reload, with its route`, async ({ app, page }) => {
+      test.setTimeout(10 * 60_000);
+      const group = await followOnMap(app, ROUTE);
+      const way = app.journeyCard.locator("[data-journey] p").first();
+      await expect(way, `routed resume (${LABEL[camera]}): before the reload the Journey card shows the route, Atlanta to Dallas-Fort Worth`).toHaveText(/ATL[\s\S]*DFW/, { timeout: 60_000 });
+      await button(group, camera).click();
+      await app.waitForMapState((s) => s.stage === "map" && s.camera === camera && s.terrain, { timeout: 60_000, what: `riding in ${LABEL[camera]} before the reload` });
+      await expect.poll(() => followParams(page), { message: `routed resume (${LABEL[camera]}): the address names the followed flight and ${LABEL[camera]}`, timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: camera });
+
+      await page.reload();
+      await app.waitForMap();
+      const resumed = await app.waitForMapState((s) => s.stage === "map" && s.camera === camera && s.terrain && s.layer === "custom", { timeout: 120_000, what: `the routed flight followed again in ${LABEL[camera]}` }).then(
+        () => true,
+        () => false,
+      );
+      expect.soft(resumed, `routed resume (${LABEL[camera]}): a reload follows the flight again in ${LABEL[camera]} (${JSON.stringify(await app.map())})`).toBe(true);
+      await expect.soft(button(app.enRouteCameras, camera), `routed resume (${LABEL[camera]}): ${LABEL[camera]} is pressed on the Journey card after the reload`).toHaveAttribute("aria-pressed", "true", { timeout: JOURNEY_CARD_MS });
+      await expect.soft(app.journeyCard.locator("[data-journey] p").first(), `routed resume (${LABEL[camera]}): after the reload the Journey card shows the route again, Atlanta to Dallas-Fort Worth`).toHaveText(/ATL[\s\S]*DFW/, { timeout: 60_000 });
+      await expect.soft.poll(() => followParams(page), { message: `routed resume (${LABEL[camera]}): the address still names the flight and ${LABEL[camera]}`, timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: camera });
+    });
+  }
 });
 
 test.describe("Stop, then Follow again, starts in Map @gpu", () => {
@@ -192,8 +176,12 @@ test.describe("Stop, then Follow again, starts in Map @gpu", () => {
       await app.follow();
       await expect(app.journeyCard, `stop and follow (${LABEL[camera]}): Follow starts the journey again`).toBeVisible({ timeout: 30_000 });
       await expect.soft(button(app.enRouteCameras, "map"), `stop and follow (${LABEL[camera]}): Map is pressed on the new journey's card, not ${LABEL[camera]}`).toHaveAttribute("aria-pressed", "true");
-      await sleep(3_000);
-      const s = await app.map();
+      // The new journey on the map, and its camera, terrain and layer holding still.
+      await app.waitForMapState((m) => m.stage === "map", { timeout: 15_000, what: "the new journey on the map" }).catch(() => {});
+      const s = await steady(async () => {
+        const m = await app.map();
+        return { stage: m?.stage, camera: m?.camera, terrain: m?.terrain, layer: m?.layer };
+      }, `stop and follow (${LABEL[camera]}): the new journey's camera to hold`).catch(() => app.map());
       expect.soft({ stage: s?.stage, camera: s?.camera, terrain: s?.terrain, layer: s?.layer }, `stop and follow (${LABEL[camera]}): the new journey rides in Map, flat`).toEqual({ stage: "map", camera: "map", terrain: false, layer: null });
       await expect.soft.poll(() => followParams(page), { message: `stop and follow (${LABEL[camera]}): the address names the flight in Map`, timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
     }
@@ -251,6 +239,7 @@ test.describe("a malformed Resume address", () => {
     await app.open("follow=chase&fixture=1", { hash: "#map=9/33.7/-85.4" });
     await app.waitForMap();
     // The Resume is read once the map can take the camera: give it the time a lookup would take.
+    // Measures time: five seconds, a lookup's time, in which nothing may be followed.
     await sleep(5_000);
     await followsNothing(app, "malformed (no flight)");
     await expect.soft(resumeNotices(page), "malformed (no flight): no Resume notice (there is no flight to name)").toHaveCount(0);
@@ -280,6 +269,7 @@ test.describe("a malformed Resume address", () => {
   test("?flight=&follow=side: an empty flight names nothing, so nothing is followed, no notice, and the address lets go of both", async ({ app, page, consoleProblems }) => {
     await app.open("flight=&follow=side&fixture=1", { hash: "#map=9/33.7/-85.4" });
     await app.waitForMap();
+    // Measures time: five seconds, a lookup's time, in which nothing may be followed.
     await sleep(5_000);
     await followsNothing(app, "malformed (empty flight)");
     await expect.soft(resumeNotices(page), "malformed (empty flight): no Resume notice (there is no flight to name)").toHaveCount(0);
@@ -321,6 +311,7 @@ test.describe("a reload in the origin's Diorama @gpu", () => {
     expect.soft(inDiorama, "origin reload: the page ends in a Diorama, not on the World map").toBe(true);
     await expect.soft(app.pickerButton, "origin reload: the Diorama is Atlanta's").toHaveAccessibleName("ATL, change airport");
     // Long enough for a Resume's lookup and the Diorama's own `?flight=` wait, had either been asked.
+    // Measures time: ten seconds in which neither a Resume nor the Diorama's `?flight=` wait may take the flight.
     await sleep(10_000);
     const after = await journeyShown(page);
     expect.soft({ stage: after.stage, followed: after.followed, selected: after.selected }, "origin reload: nothing is followed or selected after the reload").toEqual({ stage: null, followed: null, selected: null });

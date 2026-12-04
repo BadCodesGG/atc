@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { CARD } from "../../scripts/lib/sheet.mjs";
 import { holdsFrames, type Lane } from "./lanes";
 import { mapState, type MapState } from "./fiber";
 
@@ -59,6 +60,69 @@ export async function poll<T>(read: () => Promise<T>, ok: (value: T) => boolean,
     if (Date.now() >= end) throw new Error(`timed out after ${timeout} ms waiting for ${what}; last read: ${failed ? `threw ${String(failed)}` : JSON.stringify(last)}`);
     await new Promise((r) => setTimeout(r, every));
   }
+}
+
+/**
+ * What the reader sees of the chrome, as one string: the address's path and query and the history entry (its layers), the Sheet's
+ * height and whether it moves, what is open (every control with aria-expanded true), what has focus, the card shown,
+ * and whether the World map or the Diorama is on show. Not the map's view (nor the `#map=` that carries it), which a
+ * followed flight keeps moving.
+ */
+const CHROME_NOW = `(() => {
+  const sheet = document.querySelector("[data-sheet]");
+  const main = document.querySelector("main");
+  const active = document.activeElement;
+  return JSON.stringify([
+    // Not the hash: a followed flight's map rewrites its view there as it moves.
+    location.pathname + location.search,
+    history.length,
+    history.state && history.state.atcLayers,
+    sheet && sheet.dataset.height,
+    sheet && sheet.dataset.moving,
+    [...document.querySelectorAll("[aria-expanded='true']")].map((el) => el.getAttribute("aria-label") || el.id || el.tagName),
+    active && (active.id || active.getAttribute("aria-label") || active.tagName),
+    document.querySelector("${CARD} h2")?.textContent ?? null,
+    main && main.hasAttribute("data-on-map"),
+    document.querySelectorAll("[role='dialog'], section[aria-label='Menu'], #atc-search").length,
+  ]);
+})()`;
+
+/**
+ * Once the chrome is at rest after a press, a Back or a tap: the same on three reads (CHROME_NOW) 200 ms apart, after
+ * at least two of the page's frames. What the press changes lands within a frame or two, and a Sheet eases to its
+ * height, which a loaded software GL draws late: this waits for both, where a fixed sleep guessed. Throws, with the
+ * last read, if the chrome never comes to rest within `timeout` ms.
+ */
+export async function settled(page: Page, timeout = 15_000): Promise<void> {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))).catch(() => {});
+  const seen: string[] = [];
+  await poll(
+    async () => {
+      seen.push((await page.evaluate(CHROME_NOW).catch(() => "")) as string);
+      return seen.slice(-3);
+    },
+    (last) => last.length === 3 && last[0] !== "" && last.every((v) => v === last[0]),
+    { timeout, every: 200, what: "the chrome to come to rest" },
+  );
+}
+
+/**
+ * What `read` gives once it holds still: the same on three reads `every` ms apart (a list's scroll after a drag's
+ * momentum, a count the page stops adding to). Throws, naming `what` and the last reads, after `timeout` ms.
+ */
+export async function steady<T>(read: () => Promise<T>, what: string, { timeout = 15_000, every = 200 }: { timeout?: number; every?: number } = {}): Promise<T> {
+  const seen: string[] = [];
+  let value: T | undefined;
+  await poll(
+    async () => {
+      value = await read();
+      seen.push(JSON.stringify(value));
+      return seen.slice(-3);
+    },
+    (last) => last.length === 3 && last.every((v) => v === last[0]),
+    { timeout, every, what },
+  );
+  return value as T;
 }
 
 /**
@@ -195,6 +259,20 @@ export class AppPage {
       const common = Math.max(...counts.values());
       return 1 - common / (d.length / 4);
     }, shot.toString("base64"));
+  }
+
+  /**
+   * Waits until `target` (a canvas, or the page) shows a picture: its `detail` above `min`, read again every second.
+   * Returns the detail that held, or the last one read once `timeout` ms pass (the caller's assertion says what failed).
+   */
+  async drawn(target: Locator | null = null, { min = 0.05, timeout = 30_000 }: { min?: number; timeout?: number } = {}): Promise<number> {
+    let last = 0;
+    await poll(
+      async () => (last = await this.detail(target)),
+      (d) => d > min,
+      { timeout, every: 1_000, what: `a picture drawn (detail above ${min})` },
+    ).catch(() => {});
+    return last;
   }
 
   /**

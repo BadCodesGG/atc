@@ -1,5 +1,6 @@
 import { closeMenu, openMenu } from "../../scripts/lib/sheet.mjs";
-import { AppPage } from "../support/app";
+import { AppPage, poll } from "../support/app";
+import { dioramaRigModeNow } from "../support/fiber";
 import { watchConsole } from "../support/console";
 import { expect, test } from "../support/test";
 
@@ -27,8 +28,10 @@ test.describe("share links", () => {
     await row.click();
     const carries = "share: the link carries the theme, the filters, the selected flight and the camera";
     await expect.soft(page.locator(`${CARD} h2`), `${carries} (${callsign} selected before the share)`).toHaveText(callsign, { timeout: 20_000 });
-    await page.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Tower" }).click();
-    await page.waitForTimeout(800);
+    const towerButton = page.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Tower" });
+    await towerButton.click();
+    await expect.soft(towerButton, `${carries} (Tower pressed before the share)`).toHaveAttribute("aria-pressed", "true", { timeout: 5_000 });
+    await poll(() => dioramaRigModeNow(page), (m) => m === "tower", { timeout: 10_000, what: "the rig in Tower" }).catch(() => {});
     await page.getByRole("button", { name: "Share this view" }).click();
     const share = page.locator("section[aria-label='Share this view']");
     const copies = "share: the button copies the link and shows it, selected";
@@ -87,7 +90,8 @@ test.describe("share links", () => {
     // On the map: the position, in the hash, and nothing of the diorama.
     await app.open("fixture=1&airline=DAL", { hash: "#map=6.5/33.5/-84.4" });
     await app.waitForMap(30_000).catch(() => {});
-    await page.waitForTimeout(1500);
+    // Shared once the map's view is in the address.
+    await poll(() => app.mapHash(), (h) => !!h, { timeout: 15_000, what: "the map's view in the address" }).catch(() => {});
     await page.getByRole("button", { name: "Share this view" }).click();
     const mapLink = new URL(await page.locator("section[aria-label='Share this view']").getByLabel("Link to this view").inputValue());
     const hash = /^#map=(\d+(\.\d+)?)\/(-?\d+(\.\d+)?)\/(-?\d+(\.\d+)?)/.exec(mapLink.hash);
@@ -137,8 +141,8 @@ test.describe("share links", () => {
     await app.open("fixture=sequence");
     await app.waitForDiorama(30_000);
     await page.getByRole("button", { name: "10x" }).click();
-    await page.waitForTimeout(800);
     await page.getByRole("button", { name: "Share this view" }).click();
-    await expect.soft(page.locator("[data-share-replay]"), "share: while replaying, the panel says replay time can't be shared").toContainText("Replay time can't be shared", { useInnerText: true });
+    // The panel follows the replay as it starts (share-control.tsx `replaying`).
+    await expect.soft(page.locator("[data-share-replay]"), "share: while replaying, the panel says replay time can't be shared").toContainText("Replay time can't be shared", { useInnerText: true, timeout: 10_000 });
   });
 });

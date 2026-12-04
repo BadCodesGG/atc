@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { press, SEARCH } from "../../scripts/lib/sheet.mjs";
 import { cameraState, type CameraState, mapMiddle, selectOnMap, touchDrag, touchUp } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup } from "../support/stubs";
+import { poll, steady } from "../support/app";
 import { expect, test } from "../support/test";
 import { CAMERAS, expectFramed, KEY, LABEL, turn } from "./en-route-camera-framing";
 
@@ -14,38 +15,36 @@ import { CAMERAS, expectFramed, KEY, LABEL, turn } from "./en-route-camera-frami
  * script is here; the framing checks run for each camera and each entry, as the script's did.
  */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const read = (page: Page) => cameraState(page) as Promise<CameraState>;
 
 /** Side's framing for the westbound flight: bearing 0, pitch 90. */
 const sideFramed = (s: CameraState, tol = 2) => Math.abs(turn(0, s.bearing)) < tol && Math.abs(s.pitch - 90) < 1.5;
 
 /** The camera while a drag is held, once `turned` holds or after 6 s: software GL draws Side about once a second. */
-async function heldTurn(page: Page, turned: (s: CameraState) => boolean): Promise<CameraState> {
-  await sleep(600);
-  let s = await read(page);
-  for (let i = 0; i < 11 && !turned(s); i++) {
-    await sleep(500);
-    s = await read(page);
-  }
-  return s;
-}
+const heldTurn = (page: Page, turned: (s: CameraState) => boolean): Promise<CameraState> =>
+  poll(() => read(page), turned, { timeout: 6_000, every: 500, what: "the held drag to turn the camera" }).catch(() => read(page));
+
+/** The camera's switch and pressed button, once three reads agree: a key or a press lands within a frame or two. */
+const cameraAtRest = (page: Page) => steady(async () => { const s = await read(page); return { camera: s.camera, pressed: s.pressed }; }, "the camera and its pressed button to hold");
 
 /**
  * Waits for Side's framing again, or for the camera to stop moving (unchanged for 6 s), at most 40 s: the ease back
  * runs on the map's frames, about 14 s on software GL (2.6 s on hardware).
  */
 async function easedBack(page: Page): Promise<CameraState> {
-  const until = Date.now() + 40_000;
   let s = await read(page);
   let moved = Date.now();
-  while (!sideFramed(s) && Date.now() - moved < 6_000 && Date.now() < until) {
-    await sleep(500);
-    const next = await read(page);
-    if (Math.abs(turn(s.bearing, next.bearing)) > 0.01 || Math.abs(next.pitch - s.pitch) > 0.01) moved = Date.now();
-    s = next;
-  }
-  return s;
+  // Measures time: "stopped" is six seconds with the bearing and pitch unchanged.
+  return poll(
+    async () => {
+      const next = await read(page);
+      if (Math.abs(turn(s.bearing, next.bearing)) > 0.01 || Math.abs(next.pitch - s.pitch) > 0.01) moved = Date.now();
+      s = next;
+      return next;
+    },
+    (next) => sideFramed(next) || Date.now() - moved >= 6_000,
+    { timeout: 40_000, every: 500, what: "the camera to ease back to Side or stop" },
+  ).catch(() => s);
 }
 
 test.describe("the En-route view's cameras @gpu", () => {
@@ -68,9 +67,7 @@ test.describe("the En-route view's cameras @gpu", () => {
     await app.follow();
     const group = app.enRouteCameras;
     await expect(group).toBeVisible({ timeout: 30_000 });
-    await sleep(2_000);
-
-    expect.soft((await group.getByRole("button").allTextContents()).map((b) => b.trim()), "the Journey card offers Map, Chase, Cockpit, Side and Top, in that order").toEqual(["Map", "Chase", "Cockpit", "Side", "Top"]);
+    await expect.soft(group.getByRole("button"), "the Journey card offers Map, Chase, Cockpit, Side and Top, in that order").toHaveText(["Map", "Chase", "Cockpit", "Side", "Top"], { timeout: 10_000 });
 
     // With the buttons.
     for (const camera of [...CAMERAS.slice(1), "map" as const]) {
@@ -92,21 +89,20 @@ test.describe("the En-route view's cameras @gpu", () => {
     const search = page.locator("#atc-search");
     await search.click();
     await search.press("3");
-    await sleep(500);
-    const typed = await read(page);
+    await expect(search).toHaveValue("3");
+    const typed = await cameraAtRest(page);
     await search.press("Backspace");
     await search.press("Escape");
     // Search stands over the card, so its camera buttons are read once it has closed.
     await search.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
-    await sleep(300);
-    const after = await read(page);
+    const after = await cameraAtRest(page);
     expect.soft({ typed: typed.camera, after: after.camera, pressed: after.pressed }, "a 3 typed in the search box leaves the camera in Side").toEqual({ typed: "side", after: "side", pressed: "Side" });
     await app.blurFocus();
 
     // The camera holds across feed reads.
     const readsFrom = reads;
-    for (let i = 0; i < 60 && reads < readsFrom + 2; i++) await sleep(500);
-    await sleep(500);
+    await poll(async () => reads, (n) => n >= readsFrom + 2, { timeout: 30_000, every: 500, what: "two feed reads" }).catch(() => reads);
+    await cameraAtRest(page);
     const held = await read(page);
     expect.soft(reads - readsFrom, "two feed reads came").toBeGreaterThanOrEqual(2);
     expect.soft({ camera: held.camera, pressed: held.pressed, framed: sideFramed(held, 3) }, "Side holds across two feed reads, still framing the track").toEqual({ camera: "side", pressed: "Side", framed: true });

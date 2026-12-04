@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN as JBU, HEX as JBU_HEX, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { addressOf, back, CAMERAS, CARD, depthOf, escape, forward, GLOBE, HANDLE, heightOf, PHONE, SCENE, SETTLE, settledView, sheetTo, sleep, viewOf, waitForTruthy } from "./chrome";
+import { addressOf, back, CAMERAS, CARD, depthOf, escape, forward, GLOBE, HANDLE, heightOf, JOURNEY, PHONE, SCENE, settled, settledView, sheetTo, steady, viewOf, waitForTruthy } from "./chrome";
 
 /**
  * Back, Forward, Escape and the address (J18), on the frozen fixture at a phone's size: each open layer (search, a
@@ -16,7 +16,6 @@ const MAP = "/?fixture=1#map=7/32.3/-97.1";
 /** AAL972, in the air over Texas in the fixture's sky. */
 const HEX = "adacfd";
 const CALLSIGN = "AAL972";
-const JOURNEY = `(() => { const el = document.querySelector("main"); const key = el && Object.keys(el).find((k) => k.startsWith("__reactFiber$")); if (!key) return null; for (let f = el[key]; f; f = f.return) for (let h = f.memoizedState; h; h = h.next) { const c = h.memoizedState && h.memoizedState.current; if (c && typeof c === "object" && typeof c.stage === "string" && typeof c.hex === "string" && c.origin) return c; } return null; })()`;
 
 const shows = (page: Page, selector: string) => page.locator(selector).locator("visible=true").count().then((n) => n > 0);
 const expanded = (page: Page, selector: string) => page.locator(selector).locator("visible=true").first().getAttribute("aria-expanded").then((v) => v === "true");
@@ -50,13 +49,13 @@ const raise = async (page: Page) => {
 const centreOf = async (page: Page) => ((await evaluate(page, `(() => { const c = ${GLOBE}.map.getCenter(); return [c.lng, c.lat]; })()`)) as number[] | null) ?? [0, 0];
 const pan = async (page: Page) => {
   await page.evaluate(`(${GLOBE}.map.panBy([130, 70], { duration: 0 }), 0)`);
-  await sleep(SETTLE);
+  await settled(page);
 };
 const refresh = async (page: Page) => {
   const answered = page.waitForResponse((r) => r.url().includes("_rsc="), { timeout: 15_000 });
   await page.evaluate("window.next.router.refresh()");
   await answered.catch(() => {});
-  await sleep(SETTLE);
+  await settled(page);
 };
 const BOTH: [string, (page: Page) => Promise<void>][] = [
   ["Back", back],
@@ -70,7 +69,7 @@ const pickFromList = async (page: Page) => {
   await raise(page);
   await page.locator("#movements-rows button").first().click();
   await waitForTruthy(page, `!!document.querySelector("${CARD} h2")`, 10_000);
-  await sleep(SETTLE);
+  await settled(page);
   return cardName(page);
 };
 
@@ -87,7 +86,9 @@ test.describe("Back, Forward, Escape and the address", () => {
       await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
       await waitForTruthy(page, `!!${GLOBE}`, 60_000);
     } else await waitForTruthy(page, `!!${SCENE} && !!document.querySelector("#movements-rows li")`, 60_000);
-    await sleep(2500);
+    // The chrome at rest and, once the map is made, its view still: what the checks after compare against.
+    await settled(page, 30_000);
+    if (await evaluate(page, `!!${GLOBE}`)) await settledView(page);
     // Gone if the page is loaded again.
     await page.evaluate("(window.__same = true, 0)");
   };
@@ -106,7 +107,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     await open(page, MAP);
     await page.evaluate(`(window.__globe = ${GLOBE}, 0)`);
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     expect.soft(await depthOf(page), "a menu opened adds one entry").toBe(1);
     await pan(page);
     const before = { view: await viewOf(page), address: await addressOf(page) };
@@ -121,21 +122,23 @@ test.describe("Back, Forward, Escape and the address", () => {
 
     // Mid-ease: Back leaves the map to arrive where it was going.
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     const goal = (await page.evaluate(`(() => { const m = ${GLOBE}.map; const c = m.getCenter(); const to = [c.lng + 0.6, c.lat]; m.easeTo({ center: to, duration: 2500 }); return to; })()`)) as number[];
-    await sleep(900);
+    // Back pressed once the map is under way, a tenth of the way or more and not yet there.
+    const start = goal[0] - 0.6;
+    await expect.poll(async () => { const lng = (await centreOf(page))[0]; return lng - start > 0.06 && lng < goal[0] - 1e-6; }, { message: "the map is under way to its goal", timeout: 10_000, intervals: [50] }).toBe(true);
     await back(page);
-    await sleep(3500);
-    const at = await centreOf(page);
-    expect.soft(Math.abs(at[0] - goal[0]) < 1e-6 && Math.abs(at[1] - goal[1]) < 1e-6, `Back while the map is easing does not stop it: ${JSON.stringify({ at, goal })}`).toBe(true);
+    await expect
+      .soft.poll(async () => { const at = await centreOf(page); return Math.abs(at[0] - goal[0]) < 1e-6 && Math.abs(at[1] - goal[1]) < 1e-6 ? true : JSON.stringify({ at, goal }); }, { message: "Back while the map is easing does not stop it", timeout: 15_000 })
+      .toBe(true);
 
     // The other writers, the map style and the filters, by the same refresh.
     await OVER.menu.open(page);
     await page.getByRole("group", { name: "Map style" }).getByRole("button", { name: "Dark", exact: true }).click();
-    await sleep(SETTLE);
+    await settled(page);
     await tap(page, "button[aria-label^='Filters']");
     await page.locator("[aria-label='Filters']:not(button) button[aria-pressed]").first().click();
-    await sleep(SETTLE);
+    await settled(page);
     const styled = await addressOf(page);
     await refresh(page);
     expect.soft(/theme=dark&\w+=/.test(styled) && (await addressOf(page)) === styled, `a map style and a filter outlive a refresh, in the address: ${styled} ${await addressOf(page)}`).toBe(true);
@@ -157,7 +160,7 @@ test.describe("Back, Forward, Escape and the address", () => {
       const under = (await depthOf(page))!;
       for (const [how, act] of BOTH) {
         await layer.open(page);
-        await sleep(SETTLE);
+        await settled(page);
         const was = await layer.isOpen(page);
         expect.soft(was && (await depthOf(page)) === under + 1, `${name} open is one entry`).toBe(true);
         await act(page);
@@ -172,10 +175,10 @@ test.describe("Back, Forward, Escape and the address", () => {
       }
       // Closed by its own control, it leaves no entry behind.
       await layer.open(page);
-      await sleep(SETTLE);
+      await settled(page);
       const was = await layer.isOpen(page);
       await (name === "search" ? tap(page, "button[aria-label='Close']") : name === "the airport picker" ? page.keyboard.press("Tab") : tap(page, layer.button));
-      await sleep(SETTLE);
+      await settled(page);
       expect.soft(was && !(await layer.isOpen(page)) && (await evaluate(page, "history.state?.atcLayers")) === under, `${name} closed by its own control leaves no entry`).toBe(true);
       if (under) await back(page);
       expect.soft(await evaluate(page, "window.__same === true"), "the page was not loaded again").toBe(true);
@@ -187,7 +190,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     await open(page, "/?fixture=1");
     await OVER.menu.open(page);
     await OVER.search.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     const placed = { search: await OVER.search.isOpen(page), menu: await OVER.menu.isOpen(page), depth: await depthOf(page) };
     expect.soft(placed.search && !placed.menu && placed.depth === 1, `search opened over a menu takes its place and its entry: ${JSON.stringify(placed)}`).toBe(true);
     await back(page);
@@ -195,9 +198,9 @@ test.describe("Back, Forward, Escape and the address", () => {
     expect(onSite(page) && !searchClosed.search, `... and Back closes it: ${JSON.stringify(searchClosed)}`).toBe(true);
     // Closed and another opened before the browser has gone back for the first.
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     await page.evaluate(`(() => { document.querySelector("${OVER.menu.button}").click(); return new Promise((r) => setTimeout(r, 0)).then(() => { document.querySelector("${OVER["the airport picker"].button}").click(); }); })()`);
-    await sleep(SETTLE);
+    await settled(page);
     const swapped = { picker: await OVER["the airport picker"].isOpen(page), menu: await OVER.menu.isOpen(page), depth: await depthOf(page) };
     expect.soft(swapped.picker && !swapped.menu && swapped.depth === 1, `a menu closed and another opened at once leave the second open, at one entry: ${JSON.stringify(swapped)}`).toBe(true);
     await back(page);
@@ -210,7 +213,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     test(`sheet: ${how} tucks the raised Sheet, and lets go of a picked flight first`, async ({ page }) => {
       await open(page, "/?fixture=1");
       await tap(page, HANDLE);
-      await sleep(SETTLE);
+      await settled(page);
       const was = (await heightOf(page)) === "half";
       const raisedEntry = { was, depth: await depthOf(page) };
       expect.soft(was && raisedEntry.depth === 1, `the raised Sheet is one entry: ${JSON.stringify(raisedEntry)}`).toBe(true);
@@ -231,7 +234,7 @@ test.describe("Back, Forward, Escape and the address", () => {
       await open(page, "/?fixture=1");
       await pickFromList(page);
       await tap(page, HANDLE);
-      await sleep(SETTLE);
+      await settled(page);
       const was = (await heightOf(page)) === "full";
       const cardAtFull = { was, depth: await depthOf(page) };
       expect.soft(was && cardAtFull.depth === 2, `a card at Full is two entries still: ${JSON.stringify(cardAtFull)}`).toBe(true);
@@ -246,7 +249,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     test(`sheet: ${how} closes a flight's card on the map, then tucks the Sheet, the map still`, async ({ page }) => {
       await open(page, MAP);
       await selectOnMap(page, HEX);
-      await sleep(2500);
+      await settled(page);
       const view = await settledView(page);
       const was = await shows(page, CARD);
       const mapPicked = { was, height: await heightOf(page), depth: await depthOf(page) };
@@ -265,7 +268,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     await open(page, "/?fixture=1");
     const picked = await pickFromList(page);
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     expect.soft(await depthOf(page), "the height, a card and a menu are an entry each").toBe(3);
     await back(page);
     const menuBacked = { url: page.url(), menu: await OVER.menu.isOpen(page), card: await cardName(page), picked };
@@ -284,7 +287,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     test(`forward: ${name} opens nothing again, and moves neither the map nor the address`, async ({ page }) => {
       await open(page, MAP);
       await OVER.menu.open(page);
-      await sleep(SETTLE);
+      await settled(page);
       if (dropped) {
         await refresh(page);
         expect.soft(await evaluate(page, "history.state?.atcLayers === undefined"), "the refresh did take the depth from the entry").toBe(true);
@@ -306,13 +309,16 @@ test.describe("Back, Forward, Escape and the address", () => {
     await selectOnMap(page, JBU_HEX, { forgetRoute: JBU });
     await page.getByRole("button", { name: "Follow this flight" }).locator("visible=true").first().click();
     await page.locator("[data-journey]").first().waitFor({ timeout: 30_000 });
-    await sleep(6000);
+    // Riding on the map, and the map's fly-in to the flight over: its view moving no faster than the follow's own drift.
+    await waitForTruthy(page, `(() => { const j = ${JOURNEY}; return !!j && j.hex === "${JBU_HEX}" && j.stage === "map"; })()`, 60_000);
+    await steady(async () => { const v = await viewOf(page); return v ? (JSON.parse(v) as number[]).slice(2).map((x) => Math.round(x * 10)) : null; }, "the map's zoom, bearing and pitch after the fly-in", { timeout: 30_000, every: 400 });
+    await settled(page);
     expect.soft(await depthOf(page), "a followed flight's card is no entry: only the Sheet's height is").toBe(1);
     const riding = async () => (await evaluate(page, `(() => { const j = ${JOURNEY}; return j && j.hex === "${JBU_HEX}" ? j.stage : null; })()`)) === "map";
     await page.evaluate(`(() => { const m = ${GLOBE}.map; window.__moves = []; m.on("move", () => window.__moves.push([m.getZoom(), m.getPitch() / 10, m.getCenter().lng, m.getCenter().lat])); })()`);
     for (const [how, act] of BOTH) {
       await OVER.menu.open(page);
-      await sleep(SETTLE);
+      await settled(page);
       const was = await OVER.menu.isOpen(page);
       await evaluate(page, "(window.__moves.length = 0, 0)");
       await act(page);
@@ -327,7 +333,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     await escape(page);
     expect.soft(await riding(), "Escape with nothing open keeps the Journey").toBe(true);
     await page.evaluate(`(() => { const g = ${GLOBE}; const other = g.drawn.find((f) => f.properties.id !== "${JBU_HEX}"); g.select(other.properties.id); })()`);
-    await sleep(SETTLE);
+    await settled(page);
     const pickedJourney = { depth: await depthOf(page), riding: await riding() };
     expect.soft(pickedJourney.depth === 0 && pickedJourney.riding, `another flight picked during a Journey shows no card, and is no entry: ${JSON.stringify(pickedJourney)}`).toBe(true);
     await leaves(page, "with a Journey and nothing open");
@@ -344,7 +350,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     expect.soft(followed.on && followed.layers === 1, `following the picked flight takes its card's entry away: ${JSON.stringify(followed)}`).toBe(true);
     for (const [how, act] of BOTH) {
       await OVER.menu.open(page);
-      await sleep(SETTLE);
+      await settled(page);
       const was = await OVER.menu.isOpen(page);
       await act(page);
       expect(was && onSite(page) && !(await OVER.menu.isOpen(page)) && (await on()), `${how} closes a menu and keeps the Diorama's follow`).toBe(true);
@@ -362,18 +368,17 @@ test.describe("Back, Forward, Escape and the address", () => {
     const drone = async () => {
       await raise(page);
       await page.locator(CAMERAS).getByRole("button", { name: "Drone", exact: true }).click();
-      await sleep(2500);
+      await expect.poll(named, { message: "Drone is pressed", timeout: 15_000 }).toContain("Drone");
     };
     await drone();
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     await escape(page);
     expect.soft(!(await OVER.menu.isOpen(page)) && (await named())!.includes("Drone"), `Escape closes a menu first and keeps Drone: ${await named()}`).toBe(true);
     await escape(page);
     expect.soft((await heightOf(page)) === "tucked" && (await named())!.includes("Drone"), `... then tucks the Sheet, and keeps Drone: ${await named()}`).toBe(true);
     await escape(page);
-    await sleep(1500);
-    expect.soft(await named(), "Escape with nothing open returns Drone to Orbit").toContain("Orbit");
+    await expect.soft.poll(named, { message: "Escape with nothing open returns Drone to Orbit", timeout: 10_000 }).toContain("Orbit");
     // Picked, then Drone: the card first, as Back closes it, then the camera.
     await pickFromList(page);
     await drone();
@@ -382,19 +387,18 @@ test.describe("Back, Forward, Escape and the address", () => {
     expect.soft(await gone(page), "Escape lets go of the picked flight first").toBe(true);
     await escape(page);
     await escape(page);
-    await sleep(1500);
-    expect.soft(await named(), "... and then returns to Orbit").toContain("Orbit");
+    await expect.soft.poll(named, { message: "... and then returns to Orbit", timeout: 10_000 }).toContain("Orbit");
     const entries = await page.evaluate("history.length");
     for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
-    await sleep(SETTLE);
+    await settled(page);
     const stayedOnSite = { url: page.url(), length: await page.evaluate("history.length"), entries, same: await page.evaluate("window.__same === true") };
     expect.soft(onSite(page) && stayedOnSite.length === entries && stayedOnSite.same, `Escape never leaves the site, nor adds an entry: ${JSON.stringify(stayedOnSite)}`).toBe(true);
     // A row of Escapes over open layers closes them and stops there.
     await pickFromList(page);
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
-    await sleep(SETTLE);
+    await settled(page);
     const allClosed = { url: page.url(), menu: await OVER.menu.isOpen(page), gone: await gone(page), height: await heightOf(page) };
     expect.soft(onSite(page) && !allClosed.menu && allClosed.gone && allClosed.height === "tucked", `a row of Escapes closes every layer and stays on the site: ${JSON.stringify(allClosed)}`).toBe(true);
     await leaves(page, "after them");
@@ -412,7 +416,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     ] as [string, string, string | null][]) {
       await open(page, path);
       if (shown) await waitForTruthy(page, `document.querySelector("${CARD} h2")?.textContent.trim() === "${shown}" && !location.search.includes("flight=")`, 30_000).catch(() => {});
-      await sleep(1500);
+      await settled(page);
       const length = await page.evaluate("history.length");
       // Each open() here goes about:blank, then the link: the entries before the link are this test's own.
       expect.soft(shown === null || (await cardName(page)) === shown, `a link to ${name} shows its flight: ${await cardName(page)}`).toBe(true);
@@ -430,7 +434,7 @@ test.describe("Back, Forward, Escape and the address", () => {
     // A link's camera, taken up before the router listens: the entry is still the router's, so Back does not load the page again.
     await open(page, "/?fixture=1&camera=orbit");
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     await back(page);
     const notReloaded = { url: page.url(), menu: await OVER.menu.isOpen(page), same: await evaluate(page, "window.__same === true") };
     expect.soft(onSite(page) && !notReloaded.menu && notReloaded.same === true, `Back over a link's own entry does not load the page again: ${JSON.stringify(notReloaded)}`).toBe(true);
@@ -439,12 +443,12 @@ test.describe("Back, Forward, Escape and the address", () => {
   test("entries: a reload with a layer open, an airport switched under one, an address edited by hand", async ({ page }) => {
     await open(page, MAP);
     await OVER.menu.open(page);
-    await sleep(SETTLE);
+    await settled(page);
     await pan(page);
     const address = await addressOf(page);
     await page.reload();
     await page.locator("main[data-on-map]").waitFor({ timeout: 60_000 });
-    await sleep(3000);
+    await settled(page, 30_000);
     expect.soft(await addressOf(page), "a reload with a layer open opens on the same address").toBe(address);
     await leaves(page, "after a reload with a layer open");
 
@@ -453,16 +457,20 @@ test.describe("Back, Forward, Escape and the address", () => {
     await OVER["the airport picker"].open(page);
     await page.getByRole("combobox").locator("visible=true").last().fill("dfw");
     await page.keyboard.press("Enter");
-    await sleep(6000);
-    expect.soft((await addressOf(page)).includes("airport=dfw") && (await evaluate(page, "history.state?.atcLayers")) === 0, `another airport closes the card and the picker, with no entry left and its own address: ${await addressOf(page)}`).toBe(true);
+    await expect
+      .soft.poll(async () => { const address = await addressOf(page); return address.includes("airport=dfw") && (await evaluate(page, "history.state?.atcLayers")) === 0 && !(await shows(page, CARD)) ? true : address; }, { message: "another airport closes the card and the picker, with no entry left and its own address", timeout: 30_000 })
+      .toBe(true);
+    await settled(page);
     await leaves(page, "at another airport");
 
     await open(page, MAP);
     await page.evaluate("(location.hash = '#map=7/33.6/-84.4', 0)");
-    await sleep(SETTLE);
+    await settled(page);
+    await settledView(page);
     const at = await centreOf(page);
     expect.soft(Math.hypot(at[0] + 84.4, at[1] - 33.6) < 0.01, `an address edited by hand still takes the map there: ${at}`).toBe(true);
     await back(page);
+    await settledView(page);
     const from = await centreOf(page);
     expect.soft(Math.hypot(from[0] + 97.1, from[1] - 32.3) < 0.01, `... and Back takes it back, as today: ${from}`).toBe(true);
   });

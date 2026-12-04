@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 import { closeMenu, MENU, openMenu } from "../../scripts/lib/sheet.mjs";
-import { type AppPage, poll } from "../support/app";
-import { DIORAMA, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
+import { anyApi } from "../support/aircraft";
+import { type AppPage, poll, steady } from "../support/app";
+import { DIORAMA, dioramaFramesPerSecond, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight } from "../support/stubs";
 import { expect, test } from "../support/test";
-import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "./layout-sweep";
+import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "../support/layout-sweep";
 
 /**
  * The graphics tier (src/lib/graphics.ts, components/use-graphics.ts), ported from scripts/smoke-graphics.mjs (deleted in d686c9d)'s
@@ -12,7 +13,7 @@ import { choicesOff, menuSurface, setSize, SIZES, sweep, THEMES } from "./layout
  * theme and text size; a choice applied live with the camera where it was and remembered; Auto's start and step
  * down; and, by counts, the frame work a still airfield no longer costs. Each smoke check keeps its name, as the
  * message of an expect.soft. Every page opens at the smoke's own address, with no `fps=hold` (which, like any
- * `fixture=`, holds the tier). Plus plan gap 8: Auto's step-down while a 3D camera rides.
+ * `fixture=`, holds the tier). Plus Auto's step-down while a 3D camera rides.
  */
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
@@ -45,6 +46,9 @@ interface Spent {
   tilt: boolean;
   camera: string;
 }
+
+/** How long a count of the Diorama's frames or shadow passes runs, ms: long enough for a 30 fps tier's jitter to average out. */
+const COUNT_MS = 4_000;
 
 /** What the Diorama spends, and where its camera is. */
 const SPENT = `(() => {
@@ -79,7 +83,7 @@ const pageErrors = (problems: string[]) => problems.filter((p) => p.startsWith("
 async function live(page: Page, baseURL: string, { path = "/", init }: { path?: string; init?: () => void } = {}): Promise<void> {
   const origin = new URL(baseURL).origin;
   await page.context().route((url) => url.origin !== origin, (route) => route.abort());
-  await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, body: "{}" }));
+  await page.context().route(anyApi, (route) => route.fulfill({ status: 503, body: "{}" }));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 });
     Object.defineProperty(navigator, "deviceMemory", { get: () => 8 });
@@ -136,7 +140,7 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900
           await page.goto(`/?fixture=1${q}${hash}`);
           const button = menu(page);
           await button.waitFor();
-          await page.waitForTimeout(500);
+          await steady(() => button.boundingBox(), "the menu's button to hold still");
           const found = await page.evaluate(() => {
             const b = document.querySelector("[data-open-menu]")!;
             const r = b.getBoundingClientRect();
@@ -169,8 +173,7 @@ test.describe("a choice, on a phone", () => {
     const { page } = app;
     await page.goto(`/?fixture=1${CALM}`);
     await drawn(page);
-    await page.waitForTimeout(1500);
-    const auto = await spent(page);
+    const auto = await steady(() => spent(page), "the Diorama's settings and camera to hold still", { every: 500 });
     expect.soft({ ratio: auto.ratio, shadow: auto.shadow, samples: auto.samples, ao: auto.ao, tilt: auto.tilt }, "a fixture on a phone: Auto is High, as it was drawn before there were tiers").toEqual({ ratio: 2, shadow: 4096, samples: 4, ao: 16, tilt: true });
     await page.evaluate(() => ((window as unknown as { sameLoad: boolean }).sameLoad = true));
     const WANT: Record<"Low" | "Medium" | "High", Omit<Spent, "camera">> = {
@@ -180,9 +183,8 @@ test.describe("a choice, on a phone", () => {
     };
     for (const [name, want] of Object.entries(WANT) as ["Low" | "Medium" | "High", Omit<Spent, "camera">][]) {
       await choose(page, name);
-      // The model is framed again for the Sheet the menu raised, and back, within a second.
-      await page.waitForTimeout(1500);
-      const { camera, ...now } = await spent(page);
+      // The model is framed again for the Sheet the menu raised, and back: read once that has come to rest.
+      const { camera, ...now } = await steady(() => spent(page), `${name}: the Diorama to hold still`, { every: 500 });
       expect.soft(now, `${name} is applied to the Diorama at once`).toEqual(want);
       const sameLoad = await page.evaluate(() => (window as unknown as { sameLoad?: boolean }).sameLoad === true);
       expect.soft({ camera: camera === auto.camera, sameLoad }, "... with the camera where it was, and no reload").toEqual({ camera: true, sameLoad: true });
@@ -213,8 +215,7 @@ test.describe("a choice, on a phone", () => {
     await drawn(page);
     for (const [name, bloom, shadow] of [["Low", false, 512], ["Medium", true, 1024], ["High", true, 2048]] as const) {
       await choose(page, name);
-      await page.waitForTimeout(200);
-      const now = await spent(page);
+      const now = await steady(() => spent(page), `Dark on ${name}: the Diorama to hold still`);
       expect.soft({ bloom: now.bloom, shadow: now.shadow }, `Dark on ${name}: bloom ${bloom ? "on" : "off"}, shadow map ${shadow}`).toEqual({ bloom, shadow });
     }
   });
@@ -232,8 +233,7 @@ test.describe("a choice, on a phone", () => {
     await page.goto("/?fixture=1");
     await drawn(page);
     await choose(page, "Low");
-    await page.waitForTimeout(200);
-    expect.soft((await spent(page)).ratio, "with the browser's storage blocked a choice still applies").toBe(1);
+    expect.soft((await steady(() => spent(page), "the Diorama to hold still")).ratio, "with the browser's storage blocked a choice still applies").toBe(1);
   });
 });
 
@@ -241,9 +241,8 @@ test.describe("a choice, on a phone", () => {
 async function mapChoices(page: Page, width: number): Promise<void> {
   await page.goto("/?fixture=1#map=5/39/-95");
   expect(await truthy(page, `!!(${GLOBE})`, 60_000), "the World map is made").toBe(true);
-  await page.waitForTimeout(2500);
   const MAP = `(() => { const m = ${GLOBE}.map; return { ratio: m.getPixelRatio(), view: JSON.stringify([m.getCenter(), m.getZoom(), m.getBearing(), m.getPitch()]) }; })()`;
-  const before: { ratio: number; view: string } = await page.evaluate(MAP);
+  const before = await steady(() => page.evaluate(MAP) as Promise<{ ratio: number; view: string }>, "the World map's view to hold still", { every: 500 });
   for (const [name, ratio] of [["Low", 1], ["Medium", 1.5], ["High", 2]] as const) {
     await choose(page, name);
     await truthy(page, `${GLOBE}.map.getPixelRatio() === ${ratio}`, 5_000);
@@ -296,8 +295,7 @@ test.describe("Auto's step-down @gpu", () => {
     const { page } = app;
     await live(page, baseURL!, { init: slow });
     await menu(page).click();
-    const end = Date.now() + 60_000;
-    while (Date.now() < end && !/now Low/.test((await heading(page)) ?? "")) await page.waitForTimeout(300);
+    await poll(() => heading(page), (h) => /now Low/.test(h ?? ""), { timeout: 60_000, every: 300, what: "the heading saying now Low" }).catch(() => {});
     expect.soft(await heading(page), "frames that stay slow step Auto down, to Low").toMatch(/now Low/);
     expect.soft(await stored(page), "... with nothing remembered").toBeNull();
     expect(pageErrors(consoleProblems), "no uncaught page error").toEqual([]);
@@ -309,6 +307,7 @@ test.describe("Auto's step-down @gpu", () => {
     await live(page, baseURL!, { init: slow });
     await menu(page).click();
     await choiceOf(page, "High").click();
+    // Measures time: 15 s of slow frames, in which the choice made by hand must not be stepped down.
     await page.waitForTimeout(15_000);
     await openMenu(page);
     expect.soft({ pressed: await choiceOf(page, "High").getAttribute("aria-pressed"), heading: await heading(page) }, "a choice made by hand is not stepped down by the same frames").toEqual({ pressed: "true", heading: "Graphics" });
@@ -317,7 +316,7 @@ test.describe("Auto's step-down @gpu", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// gap 8: Auto while a 3D camera rides
+// Auto while a 3D camera rides: the tier steps down before the camera gives way
 
 /** FALLBACK_NOTICE.slow (en-route-journey.ts), as the Journey card shows it. */
 const SLOW_NOTICE = "The 3D cameras could not keep up on this device, so you are back on Map.";
@@ -407,6 +406,7 @@ async function rideChaseAt(app: AppPage, baseURL: string, fps: number, done: (s:
   };
   await poll(read, done, { timeout: 120_000, every: 250, what });
   // A few seconds more: nothing undoes it.
+  // Measures time: a 3 s window after the step in which nothing may undo it.
   await page.waitForTimeout(3_000);
   const last = await read();
   return { tierAtChase, samples, last };
@@ -546,7 +546,8 @@ test.describe("what a still airfield costs a frame, on a phone", () => {
       const { page } = app;
       await page.goto(`/?fixture=1${CALM}${theme === "light" ? "" : `&theme=${theme}`}`);
       await drawn(page);
-      await page.waitForTimeout(4000);
+      // Counted once the opening ease is over and the camera holds still.
+      await steady(() => spent(page).then((s) => s.camera), `${theme}: the Diorama's camera to hold still`, { timeout: 30_000, every: 500 });
       const n = await count(page, 20);
       expect.soft(n.shadow, `${theme}: 20 frames of a still airfield render its shadow map not once`).toBe(0);
       expect.soft(n.draws, `${theme}: 20 frames of a still airfield render its shadow map not once`).toBeGreaterThan(0);
@@ -565,17 +566,17 @@ test.describe("what a still airfield costs a frame, on a phone", () => {
     // Wind: the socks flutter, and cast.
     await page.goto("/?fixture=1&metar=KATL%20010052Z%2027018G28KT%2010SM%20CLR%2020/10%20A3000");
     await drawn(page);
-    await page.waitForTimeout(3000);
+    await steady(() => spent(page).then((s) => s.camera), "the Diorama's camera to hold still", { timeout: 30_000, every: 500 });
     for (const [name, ms] of [["Low", 250], ["Medium", 100]] as const) {
       await choose(page, name);
-      await page.waitForTimeout(500);
+      await steady(() => spent(page), `${name}: the Diorama to hold still`);
       const passes: { passes: number; ms: number } = await page.evaluate(`new Promise((resolve) => {
         const s = ${DIORAMA};
         const started = performance.now();
         let passes = 0;
         const due = s.shadows.due;
         s.shadows.due = function (...a) { const on = due.apply(this, a); if (on) passes++; return on; };
-        setTimeout(() => { delete s.shadows.due; resolve({ passes, ms: performance.now() - started }); }, 4000);
+        setTimeout(() => { delete s.shadows.due; resolve({ passes, ms: performance.now() - started }); }, ${COUNT_MS});
       })`);
       expect.soft(passes.passes, `${name}: in a wind the shadow map is rendered, at most once in ${ms} ms`).toBeGreaterThan(0);
       expect.soft(passes.passes, `${name}: in a wind the shadow map is rendered, at most once in ${ms} ms`).toBeLessThanOrEqual(passes.ms / ms + 1);
@@ -584,5 +585,38 @@ test.describe("what a still airfield costs a frame, on a phone", () => {
     const high = await count(page, 4);
     expect.soft(high.shadow, "High: once a frame, not again for the occlusion pass").toBeGreaterThan(0);
     expect.soft(high.shadow / high.frames, "High: once a frame, not again for the occlusion pass").toBeLessThanOrEqual(30);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// frame rate per tier, on this PC's GPU
+
+/** The most frames a second each tier draws (graphics.ts TIERS fps). */
+const CAP = { Low: 30, Medium: 60 } as const;
+/** A tier's rate may sit this far under its cap and no further, on a real GPU drawing a still airfield. */
+const FLOOR = 0.75;
+/** And this far over it: a frame timer's own jitter. */
+const OVER = 1.1;
+
+test.describe("the frame rate each tier draws at @gpu-only", () => {
+  test.use(WIDE);
+
+  test("Low draws near 30 a second and Medium near 60, each over its floor", async ({ app }, testInfo) => {
+    test.setTimeout(180_000);
+    const { page } = app;
+    await page.goto(`/?fixture=1${CALM}`);
+    await drawn(page);
+    await steady(() => spent(page).then((s) => s.camera), "the Diorama's camera to hold still", { timeout: 30_000, every: 500 });
+    const seen: Record<string, number> = {};
+    for (const name of ["Low", "Medium"] as const) {
+      await choose(page, name);
+      await steady(() => spent(page), `${name}: the Diorama to hold still`);
+      // Measures time: frames counted over COUNT_MS.
+      const fps = await dioramaFramesPerSecond(page, COUNT_MS);
+      seen[name] = Math.round(fps * 10) / 10;
+      expect.soft(fps, `${name}: at most ${CAP[name]} frames a second (${fps.toFixed(1)})`).toBeLessThanOrEqual(CAP[name] * OVER);
+      expect.soft(fps, `${name}: at least ${CAP[name] * FLOOR} frames a second on this GPU (${fps.toFixed(1)})`).toBeGreaterThanOrEqual(CAP[name] * FLOOR);
+    }
+    testInfo.annotations.push({ type: "frames a second", description: JSON.stringify(seen) });
   });
 });

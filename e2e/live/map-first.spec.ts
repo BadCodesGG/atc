@@ -2,7 +2,7 @@ import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
 
 /**
- * The live lane's first invariants, on the real feed with no fixture (plan item 11): a page opened straight on the
+ * The live lane's first invariants, on the real feed with no fixture: a page opened straight on the
  * World map draws its base map (not an empty canvas) and shows the reader's own clock. Only what
  * holds whatever is in the sky is asserted.
  */

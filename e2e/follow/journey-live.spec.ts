@@ -60,6 +60,7 @@ test.describe("a journey handed into the airport already on show @gpu", () => {
       const s = await journeyShown(page);
       if (s.stage === "map" && !s.onMap) seen.push(s.callsign);
       if (seen.length >= 20) break;
+      // Measures time: the card is sampled every 150 ms through the hand, twenty samples on the map.
       await sleep(150);
     }
     const others = [...new Set(seen.filter((c) => c !== null && c !== CALLSIGN))];
@@ -113,6 +114,7 @@ test.describe("a transponder that goes quiet @gpu", () => {
         last = await journeyShown(page);
         break;
       }
+      // Measures time: the journey is sampled every 150 ms, gate to gate.
       await sleep(150);
     }
     const missing = (samples: (string | null)[]) => samples.filter((c) => c !== "DAL1947").length;
@@ -149,6 +151,7 @@ test.describe("a transponder that goes quiet @gpu", () => {
       samples.push(s);
       // Lost for longer than the hold, on the feed's clock; then a few more samples.
       if ((s.lostMs ?? 0) > 330_000) past++;
+      // Measures time: the journey is sampled every 200 ms through the loss and past the hold.
       await sleep(200);
     }
     const notHeld = samples.filter((s) => !(s.stage === "origin" && s.callsign === "DAL1947"));
@@ -183,6 +186,7 @@ test.describe("a journey is let go only by the reader @gpu", () => {
       while (Date.now() < end) {
         const s = await journeyShown(page);
         stages.push(s.stage === "origin" && s.callsign === "DAL1947" ? "kept" : `${s.stage}/${s.callsign}`);
+        // Measures time: the journey is sampled every 200 ms for the window `ms`.
         await sleep(200);
       }
       return { samples: stages.length, lost: [...new Set(stages.filter((s) => s !== "kept"))] };

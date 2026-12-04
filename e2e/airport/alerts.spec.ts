@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { AppPage } from "../support/app";
+import { type AppPage, steady } from "../support/app";
 import { truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
 import { openMenu } from "../../scripts/lib/sheet.mjs";
@@ -30,6 +30,7 @@ test.describe("browser alerts", () => {
   // Opt-in: nothing is asked or said on load; the one button asks, and then it is on.
   test("opt-in: nothing asked on load, one button asks and turns them on, one takeoff notified once, off again", async ({ app, page }) => {
     await open(app, "&alerts=takeoff", "default", false);
+    // Measures time: a 3 s window after load in which nothing may be asked or notified.
     await page.waitForTimeout(3_000);
     {
       const name = "alerts: nothing is asked of the browser or notified on load";
@@ -57,6 +58,7 @@ test.describe("browser alerts", () => {
     }
     expect.soft(await dot(page), "alerts: the menu's button carries a dot while they are on").toBe(1);
     await truthy(page, "window.__notes.length > 0", 8_000);
+    // Measures time: the polls that follow the takeoff, in which it must not be notified again.
     await page.waitForTimeout(2_500);
     expect.soft(await notes(page), "alerts: the scripted takeoff is notified once, however many polls follow it").toEqual(["AAL200 has taken off"]);
     await page.getByRole("button", { name: "Turn off alerts" }).click();
@@ -76,6 +78,7 @@ test.describe("browser alerts", () => {
       await open(app, `&alerts=${kind}`, "granted", true);
       // Pushback's script waits out thirty-odd steps before the aircraft moves, which a software GPU can stretch past ten seconds.
       await truthy(page, "window.__notes.length > 0", 30_000);
+      // Measures time: the polls that follow it, in which it must not be notified again.
       await page.waitForTimeout(3_000);
       expect.soft(await notes(page), `alerts: ${kind} is notified exactly once`).toEqual([title]);
     });
@@ -85,6 +88,7 @@ test.describe("browser alerts", () => {
     await open(app, "&alerts=all", "granted", true);
     // Sixty-odd steps a quarter second apart, which a software GPU can stretch past twenty seconds.
     await truthy(page, "window.__notes.length >= 5", 40_000);
+    // Measures time: the polls that follow the fifth, in which none may be notified again.
     await page.waitForTimeout(2_000);
     expect.soft(await notes(page), "alerts: all five kinds, in turn, once each").toHaveLength(5);
   });
@@ -112,8 +116,7 @@ test.describe("browser alerts", () => {
     test("alerts: at 1280 the top bar's picker, search and menu clear each other, and the menu holds the bell", async ({ app, page }) => {
       await app.open("fixture=1&theme=satellite");
       await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
-      await page.waitForTimeout(800);
-      const b = await boxes(page, { picker: "[data-top-bar] > :first-child", search: "[data-open-search]", menu: "[data-open-menu]" });
+      const b = await steady(() => boxes(page, { picker: "[data-top-bar] > :first-child", search: "[data-open-search]", menu: "[data-open-menu]" }), "the top bar's boxes to hold still");
       await openMenu(page);
       const name = "alerts: at 1280 the top bar's picker, search and menu clear each other, and the menu holds the bell";
       expect.soft(Object.keys(b).filter((k) => !b[k as keyof typeof b]), `${name}: missing`).toEqual([]);

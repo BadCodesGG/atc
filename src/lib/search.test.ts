@@ -239,6 +239,15 @@ describe("nearestAirport and remoteSummary", () => {
     expect(remoteSummary({ ...base, latitude: 35.82, longitude: -81.85 }, "clt").opens).toBe("map");
   });
 
+  it("shows no route the aircraft is not on: DAL1350 low near Atlanta is not on its next leg, Memphis to Los Angeles", () => {
+    const end = (code: string, latitude: number, longitude: number) => ({ code, city: code, country: "US", latitude, longitude });
+    const next = { origin: end("MEM", 35.0424, -89.9767), destination: end("LAX", 33.9425, -118.408) };
+    // 40 km west of Atlanta at 9,000 ft: Atlanta lies 500 km past Memphis, the wrong way along that leg.
+    expect(remoteSummary({ ...base, callsign: "DAL1350", latitude: 33.68, longitude: -84.86, altitudeFt: 9_000, route: next }, "atl").route).toBe("");
+    // Between Memphis and Los Angeles, on the leg's way, the same route is shown.
+    expect(remoteSummary({ ...base, callsign: "DAL1350", latitude: 34.8, longitude: -100.0, altitudeFt: 35_000, route: next }, "atl").route).toBe("MEM → LAX");
+  });
+
   it("names what picking it selects: its broadcast callsign, else its hex", () => {
     expect(remoteSummary({ ...base, latitude: 37, longitude: -100 }, "atl").selectBy).toBe("AAL100");
     expect(remoteSummary({ ...base, callsign: null, latitude: 37, longitude: -100 }, "atl").selectBy).toBe("A1B2C3");

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { AIRPORTS } from "../../src/lib/airports";
 import { toGeo } from "../../src/lib/geo";
+import { makeAircraft } from "../support/aircraft";
 import { expect, test } from "../support/test";
 
 /**
@@ -28,12 +29,11 @@ async function stubOne(page: Page, code: string, ref: string, kind: "departure" 
   const [x, y] = [a.x + ux * along, a.y + uy * along];
   const [latitude, longitude] = toGeo(airport, x, y);
   const air = kind === "arrival";
-  const plane = {
-    id: "5eed01", callsign: "SMK1", registration: null, typeCode: "B738", military: false, category: "A3", latitude, longitude, x, y,
+  const plane = makeAircraft({
+    id: "5eed01", callsign: "SMK1", typeCode: "B738", latitude, longitude, x, y,
     altitudeFt: air ? airport.elevationFt + 50 + (6000 * Math.tan(Math.PI / 60)) / 0.3048 : 0,
     onGround: !air, groundSpeedKt: air ? 140 : 0, trackDeg: ((Math.atan2(ux, uy) * 180) / Math.PI + 360) % 360, verticalRateFpm: air ? -700 : 0,
-    positionAge: 0, source: "adsb_icao", squawk: null,
-  };
+  });
   await page.route((u) => u.pathname === `/api/traffic/${code}`, (route) => route.fulfill({ json: { airport: code, time: Math.floor(Date.now() / 1000), aircraft: [plane] } }));
 }
 

@@ -72,18 +72,18 @@ npm run dev            # http://localhost:3000
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `next typegen` then `tsc --noEmit` |
 | `npm test` | Vitest unit tests (feeds, tracker, routing, parsers, scene maths) |
-| `npm run test:smoke` | End-to-end checks in a real browser; needs a production build first |
+| `npm run test:e2e` | End-to-end suite (Playwright Test, `e2e/README.md`) in headless Chrome on SwiftShader; needs a production build first. `test:e2e:gpu` runs the real-GPU lane, `test:e2e:live` the live feed, `test:e2e:all` the three |
 
-The smoke test starts `next start` on port 3119 and drives the page with Playwright, so run `npm run build` first and have Google Chrome 156.0.8078.73 or later installed: the smoke scripts launch the installed Chrome, not Playwright's bundled Chromium, so an older `npx playwright install chromium` setup is not enough. Without Chrome, `npx playwright install chrome` installs it (it needs an administrator shell on Windows and sudo on Linux). Each launch prints the Chrome version and refuses one older than that, the first build patched for CVE-2026-118306 et al. The checks use the frozen fixture (the API checks it once ran are in e2e/airport/routes.spec.ts). To test a server that is already running, set `SMOKE_URL`:
+The end-to-end suite starts `next start` on port 3417 (`E2E_PORT`) and drives the page with Playwright Test, so run `npm run build` first and have Google Chrome 156.0.8078.73 or later installed: the suite runs the installed Chrome (`channel: "chrome"`), not Playwright's bundled Chromium, so an older `npx playwright install chromium` setup is not enough. Without Chrome, `npx playwright install chrome` installs it (it needs an administrator shell on Windows and sudo on Linux). The suite's setup refuses a Chrome older than that, the first build patched for CVE-2026-118306 et al. The sw lane uses the frozen fixture and stubs. To test a server that is already running, set `E2E_BASE_URL`:
 
 ```bash
-npm run build && npm run test:smoke
-SMOKE_URL=http://localhost:3000 npm run test:smoke
+npm run build && npm run test:e2e
+E2E_BASE_URL=http://localhost:3000 npm run test:e2e
 ```
 
 No API keys or environment variables are needed. The `public/maplibre/` folder is generated on install and not committed.
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the build on every push to `main`, not on pull requests; `test:smoke` needs a browser and the live feeds, so it stays local.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and the build on every push to `main`, not on pull requests; the end-to-end suite needs a browser (and, for its live lane, the live feeds), so it stays local.
 
 `package.json` `overrides` force `minimatch` ^11.0.8 under `@typescript-eslint/typescript-estree` (the lint parser) to clear GHSA-g3hv-75wg-m249 (minimatch >=7.0.0 <11.0.1). The parent declares an older major and only calls the named `minimatch()` export, which 11 keeps. Drop the override once it declares a fixed range (`npm view @typescript-eslint/typescript-estree dependencies`), then rerun `npm audit`.
 

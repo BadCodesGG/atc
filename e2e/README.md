@@ -29,7 +29,7 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
 - `webServer` starts `next start` on `E2E_PORT` (3417), never reusing a server already there.
 - `E2E_BASE_URL=http://localhost:3109` runs against a server already running instead (no `webServer`): how a spec is
   proved red on an older build (a `git worktree add` at that SHA, built, `next start`ed).
-- `-- --grep-invert @legacy` leaves out the legacy smokes; `-- e2e/regressions` runs one folder.
+- `-- e2e/regressions` runs one folder; `-- e2e/chrome/back.spec.ts` one file.
 - `E2E_WORKERS` sets the workers (2 by default).
 
 ## Layout
@@ -39,16 +39,16 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
 - `support/fiber.ts`: the only file that reaches React's fiber (the map's camera, the journey, the Diorama's rig).
 - `support/stubs.ts`: `/api/*` stubs by bare canonical path, the en-route flight, flat terrain tiles.
 - `support/map-stubs.ts`: the map's third-party hosts (OpenFreeMap's tiles and glyphs, the USGS imagery, the terrain)
-  made locally; `test.ts` answers every sw test's map from it (live and gpu keep the real hosts). The legacy smokes
-  launch their own Chrome and are not covered.
+  made locally; `test.ts` answers every sw test's map from it (live and gpu keep the real hosts).
 - `support/weather.ts`: `stubWeather` and `weatherFor`, a whole METAR for `/api/weather/<airport>`; `test.ts` answers every
   sw and gpu test's weather from it (a spec's own route on its page wins; live keeps the real feed).
+- `support/layout-sweep.ts`: the phone sizes and Themes, and the in-page sweep of what of the chrome is off the
+  screen, under another or under 44 px.
 - `support/clock.ts`: `shiftWallClock` (Date only, time still running); Playwright's `page.clock` for stepping.
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
-- `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`, shared with the smokes).
+- `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`).
 - `regressions/`: the gate, one spec per bug the owner met.
 - `live/`: the live lane's invariants.
-- `legacy-smokes.spec.ts`: each `scripts/smoke*.mjs` as one test until it is ported.
 
 ## Adding a journey spec
 
@@ -61,5 +61,6 @@ load-check.mjs -- npm run test:e2e:all      # the three, one after another
    `page.waitForFunction` with a string (the CSP has no `unsafe-eval`): use `poll`, `expect.poll` or a locator.
 5. Read every precondition the assertion depends on (where the flight is, which airport is on show) and assert it,
    so a red says which part failed. Use `expect.soft` for independent checks of one state.
-6. When the spec ports a smoke, delete its row from `legacy-smokes.spec.ts` in the same commit and say which checks
-   moved where.
+6. No fixed sleeps: wait for the state the next assertion reads (a locator assertion, `expect.poll`, `poll`). Keep
+   `page.waitForTimeout` only where the test measures time passing (a window in which nothing may happen, a frame
+   count over a span), with a one-line comment saying so.

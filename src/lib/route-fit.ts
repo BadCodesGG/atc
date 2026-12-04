@@ -43,6 +43,15 @@ export function routeFits(route: FlightRoute, a: SkyPoint, airports: readonly Ai
   const settled = phase.judgedBy === "rate";
   if (settled && phase.kind === "arriving" && phase.airport && !names(route.destination, phase.airport)) return false;
   if (settled && phase.kind === "departing" && phase.airport && !names(route.origin, phase.airport)) return false;
+  return onRouteLeg(route, a);
+}
+
+/**
+ * Whether a point is on `route`'s leg, from where it is alone: near the leg's great circle and not far past an end.
+ * True when an end is not placed (nothing to judge by). For a flight known only by where it is (a lookup carries no
+ * heading or climb), this is all of routeFits that can judge it.
+ */
+export function onRouteLeg(route: FlightRoute, a: Origin): boolean {
   const from = placeOf(route.origin);
   const to = placeOf(route.destination);
   if (!from || !to) return true;

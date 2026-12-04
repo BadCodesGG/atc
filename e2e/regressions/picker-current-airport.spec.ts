@@ -2,7 +2,7 @@ import { metresBetween } from "../support/app";
 import { expect, test } from "../support/test";
 
 /**
- * Plan item 10 (a live bug on production): the page opened on the World map with no `?airport=` has Atlanta as
+ * A live bug on production: the page opened on the World map with no `?airport=` has Atlanta as
  * its current airport, so picking ATL in the header's picker did nothing: the picker closed on a pick of the
  * airport it holds. On the map, a pick of that airport now lands on its Diorama, as a pick of any other does.
  */

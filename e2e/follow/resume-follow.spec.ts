@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { poll } from "../support/app";
+import { poll, settled } from "../support/app";
 import { watchConsole } from "../support/console";
 import { drawnLonLat, mapState, selectOnMap } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup } from "../support/stubs";
@@ -21,7 +21,6 @@ import { expectFramed } from "./en-route-camera-framing";
 const GONE = "ZZZ9999";
 const JOURNEY_CARD = "section[aria-label^='Followed flight']";
 const VIEWPORT = { width: 1440, height: 900 };
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The script's console rule: what support/console.ts counts, but for a resource that failed to load (a stubbed 404). */
 const counted = (problems: string[]) => problems.filter((p) => !/Failed to load resource/.test(p));
@@ -76,8 +75,8 @@ test.describe("the Resume: a followed flight comes back after a reload and from 
     const chased = await resumedIn(page, "chase", 30_000);
     expect.soft(chased, `resume: a flight followed on the map goes into Chase (${JSON.stringify(await mapState(page))})`).toBe(true);
 
-    // The address is written at most every ADDRESS_MS.
-    await sleep(2_500);
+    // The address is written at most every ADDRESS_MS: wait for it to name the camera.
+    await poll(async () => new URL(page.url()), (u) => u.searchParams.get("follow") === "chase" && /^#map=/.test(u.hash), { timeout: 10_000, what: "the address to name Chase" }).catch(() => {});
     const address = new URL(page.url());
     const pitch = Number(address.hash.split("/")[4] ?? 0);
     expect
@@ -147,7 +146,9 @@ test.describe("the Resume of a flight gone from the feed", () => {
       .innerText({ timeout: 30_000 })
       .catch(() => "");
     expect.soft({ names: notice.includes(GONE), says: notice.includes("no longer on the feed") }, `resume: a followed flight gone from the feed is said so in the notice strip (${notice || "no notice"})`).toEqual({ names: true, says: true });
-    await sleep(2_500);
+    // The address lets go of the follow once the lookup has said the flight is gone; then the chrome is at rest.
+    await poll(async () => new URL(page.url()), (u) => !u.searchParams.has("follow") && !u.searchParams.has("flight"), { timeout: 10_000, what: "the address to let go of the follow" }).catch(() => {});
+    await settled(page);
     const state = await mapState(page);
     const address = new URL(page.url());
     // MapState's centre is [longitude, latitude].

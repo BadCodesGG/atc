@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../support/test";
 import { CARD, closeMenu, heightIs, isDocked, openMenu, sheetTo } from "../../scripts/lib/sheet.mjs";
 import { type Box, boxes, clashesOf, DATA_CREDIT, LOADED, overlaps } from "./smoke-helpers";
+import { settled, steady } from "../support/app";
 
 /**
  * A phone and a short landscape window, and 320 px reflow, ported from scripts/smoke.mjs (as it was at ee508ba) lines 1083-1211 and
@@ -39,7 +40,7 @@ for (const [width, height, theme] of LAYOUTS) {
     test(`${size}: the Sheet, its card and the menu are on screen and apart`, async ({ app, page }) => {
       await app.open(`fixture=1${theme === "dark" ? "&theme=dark" : ""}`);
       await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
-      await page.waitForTimeout(800);
+      await settled(page);
       const docked = await isDocked(page);
       expect.soft(docked, `${size}: ${short ? "a short landscape window docks the Sheet at the right" : "a phone holds the Sheet at its foot"}`).toBe(short);
       // The traffic starts folded: a phone's Sheet Tucked to its title row; docked, the tabs show under it.
@@ -141,8 +142,7 @@ for (const [width, height, theme] of LAYOUTS) {
       if (await moreRows.count()) {
         const before = await boxOf(page, "#movements-rows");
         await moreRows.click();
-        await page.waitForTimeout(400);
-        const after = await boxOf(page, "#movements-rows");
+        const after = await steady(() => boxOf(page, "#movements-rows"), "the expanded list to hold still");
         const sheetAfter = await boxOf(page, "[data-sheet]");
         {
           const name = `${size}: the expanded list grows inside the Sheet, which stays on screen (${before?.height} -> ${after?.height})`;
@@ -156,8 +156,7 @@ for (const [width, height, theme] of LAYOUTS) {
           }
         }
         await page.getByRole("button", { name: "Show fewer" }).click();
-        await page.waitForTimeout(400);
-        const folded = await boxOf(page, "#movements-rows");
+        const folded = await steady(() => boxOf(page, "#movements-rows"), "the folded list to hold still");
         {
           const name = `${size}: Show fewer folds the list back (${folded?.height} vs ${before?.height})`;
           expect.soft(folded, name).not.toBeNull();
@@ -234,7 +233,7 @@ for (const theme of ["light", "dark", "satellite"]) {
     test(`320 ${theme}: every control is on screen, inside the width, and nothing overlaps; the tabs keep their names`, async ({ app, page }) => {
       await app.open(`fixture=1${theme === "light" ? "" : `&theme=${theme}`}`);
       await page.locator(LOADED).first().waitFor({ state: "attached", timeout: 30_000 });
-      await page.waitForTimeout(800);
+      await settled(page);
       const placed = async (selectors: Record<string, string>) => {
         const b: Record<string, Box | null> = await boxes(page, selectors);
         const names = Object.keys(b).filter((k) => b[k]);

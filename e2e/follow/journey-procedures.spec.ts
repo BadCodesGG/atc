@@ -22,7 +22,6 @@ import { expect, test } from "../support/test";
  * that the feature broke.
  */
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type LonLat = [number, number];
 const CLT: LonLat = [-80.9431, 35.2144];
@@ -99,21 +98,27 @@ async function fly(app: AppPage, page: Page, query: string, done: (s: JourneySam
     let moved = Date.now();
     let seen = "";
     let onMapOnce = false;
-    for (;;) {
-      const s = await journeySample(page);
-      if (s.onMap) onMapOnce = true;
-      if (s.onMap) samples.push(s);
-      // Over: it has come down onto the destination's Diorama, or the caller has what it came for.
-      if ((onMapOnce && !s.onMap) || done(s, samples)) return { samples, stuck: null };
-      const now = Date.now();
-      if (s.sig !== seen) {
-        seen = s.sig;
-        moved = now;
-      }
-      if (now - moved > stallMs) return { samples, stuck: `the page showed nothing new for ${stallMs / 1000} s ${onMapOnce ? "on the map" : "before the flight reached the map"} (${s.sig.slice(0, 160)})` };
-      if (now - begun > CAP_MS) return { samples, stuck: `still going after ${CAP_MS / 60_000} minutes ${onMapOnce ? "on the map" : "without reaching the map"} (${s.sig.slice(0, 160)})` };
-      await sleep(300);
-    }
+    let stuck: string | null = null;
+    await poll(
+      async () => {
+        const s = await journeySample(page);
+        if (s.onMap) onMapOnce = true;
+        if (s.onMap) samples.push(s);
+        // Over: it has come down onto the destination's Diorama, or the caller has what it came for.
+        if ((onMapOnce && !s.onMap) || done(s, samples)) return true;
+        const now = Date.now();
+        if (s.sig !== seen) {
+          seen = s.sig;
+          moved = now;
+        }
+        if (now - moved > stallMs) stuck = `the page showed nothing new for ${stallMs / 1000} s ${onMapOnce ? "on the map" : "before the flight reached the map"} (${s.sig.slice(0, 160)})`;
+        else if (now - begun > CAP_MS) stuck = `still going after ${CAP_MS / 60_000} minutes ${onMapOnce ? "on the map" : "without reaching the map"} (${s.sig.slice(0, 160)})`;
+        return stuck !== null;
+      },
+      (over) => over,
+      { timeout: CAP_MS + 60_000, every: 300, what: "the journey to end or stall" },
+    );
+    return { samples, stuck };
   } catch (error) {
     return { samples, stuck: String(error).split("\n")[0] };
   }

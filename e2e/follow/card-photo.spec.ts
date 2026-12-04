@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { atRest, CAMERAS, heightOf, sheetTo } from "../../scripts/lib/sheet.mjs";
-import type { AppPage } from "../support/app";
+import { type AppPage, poll, steady } from "../support/app";
 import { selectOnMap } from "../support/fiber";
 import { CALLSIGN as EN_ROUTE_CALLSIGN, flatTerrainTiles, HEX as EN_ROUTE_HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -54,6 +54,7 @@ async function opened(app: AppPage, query: string, { hash = "", photo = PHOTO as
   });
   await page.route((url) => url.pathname.startsWith(API), (route) => route.fulfill({ json: { photo } }));
   await page.route(PIC, async (route) => {
+    // Measures time: the picture is answered `delay` ms late, as a slow CDN's.
     if (delay) await sleep(delay);
     if (broken) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ body: SVG, contentType: "image/svg+xml", headers: { "access-control-allow-origin": "*" } });
@@ -102,8 +103,7 @@ async function photoChecks(page: Page, card: Locator, label: string, { asked, la
     .locator("[data-photo]")
     .waitFor({ state: "visible", timeout: LATE_MS + 15_000 })
     .catch(() => {});
-  await sleep(300);
-  const after = await controlsOf(card);
+  const after = await steady(() => controlsOf(card), `${label}: the card's controls to hold still once the photo shows`).catch(() => controlsOf(card));
   const shown = {
     shows: await card.locator("[data-photo]").isVisible(),
     credited: (await card.locator("figcaption").innerText({ timeout: 5_000 }).catch(() => "")).includes("Test Photographer"),
@@ -171,8 +171,9 @@ for (const [width, height] of SIZES) {
     test(`${size}: no photo leaves no box and no gap, the type first in the card`, async ({ app }) => {
       await opened(app, "fixture=1&photos=1", { hash: VIEW, photo: null });
       const card = await pick(app, `${at}: no photo: a pick opens the card`);
-      await sleep(2500);
-      const left = await card.evaluate((el) => ({ room: el.querySelectorAll("[data-photo-room], [data-photo]").length, first: el.querySelector("[data-sheet-content]")?.firstElementChild?.hasAttribute("data-aircraft") ?? false }));
+      const leftOf = () => card.evaluate((el) => ({ room: el.querySelectorAll("[data-photo-room], [data-photo]").length, first: el.querySelector("[data-sheet-content]")?.firstElementChild?.hasAttribute("data-aircraft") ?? false }));
+      // The room is kept from the pick until the photo route's answer (or the picture's failure) is known, then goes.
+      const left = await poll(leftOf, (l) => l.room === 0, { timeout: 15_000, what: "the photo's room to go" }).catch(() => leftOf());
       expect.soft(left, `${at}: no photo leaves no box and no gap: the type is first in the card`).toEqual({ room: 0, first: true });
     });
 
@@ -252,8 +253,9 @@ for (const [width, height] of SIZES) {
     test(`${size}: a broken image leaves no box and no gap, the type first in the card`, async ({ app, consoleProblems }) => {
       await opened(app, "fixture=1&photos=1", { hash: VIEW, broken: true });
       const card = await pick(app, `${at}: a broken image: a pick opens the card`);
-      await sleep(2500);
-      const left = await card.evaluate((el) => ({ room: el.querySelectorAll("[data-photo-room], [data-photo]").length, first: el.querySelector("[data-sheet-content]")?.firstElementChild?.hasAttribute("data-aircraft") ?? false }));
+      const leftOf = () => card.evaluate((el) => ({ room: el.querySelectorAll("[data-photo-room], [data-photo]").length, first: el.querySelector("[data-sheet-content]")?.firstElementChild?.hasAttribute("data-aircraft") ?? false }));
+      // The room is kept from the pick until the photo route's answer (or the picture's failure) is known, then goes.
+      const left = await poll(leftOf, (l) => l.room === 0, { timeout: 15_000, what: "the photo's room to go" }).catch(() => leftOf());
       expect.soft(left, `${at}: a broken image leaves no box and no gap: the type is first in the card`).toEqual({ room: 0, first: true });
       expect.soft(consoleProblems.filter((p) => !/Failed to load resource/.test(p)), "the console stays clean but for the broken picture").toEqual([]);
     });

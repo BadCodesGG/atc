@@ -6,7 +6,7 @@ import { poll } from "./app";
 /**
  * The one place a spec reaches the page's objects through React's fiber: the page exposes no handle on its
  * map, journey or Diorama camera. Everything else in e2e/ asserts on the DOM, roles, aria and the URL. These
- * wrap scripts/lib/page.mjs's fiber() and GLOBE, so the smokes and the specs read the page the same way.
+ * wrap scripts/lib/page.mjs's fiber() and GLOBE (shared with scripts/measure-relief.mjs).
  * Each read is an expression for page.evaluate (the app's CSP has no 'unsafe-eval', so never
  * page.waitForFunction with a string: poll with evaluate, as app.ts's `poll` does).
  */
@@ -283,6 +283,19 @@ export const mapFramingPoint = (page: Page): Promise<{ x: number; y: number }> =
 
 // ---- reads for the journey-live and journey-procedures ports (below this line) ----
 
+/**
+ * The Diorama rig's camera and whether its ease is over (cameras.ts CameraRig: no switch waiting for a frame, no ease
+ * under way), or null with no rig. Throws when the rig no longer carries the fields this reads, so a renamed field
+ * fails here, by name, rather than as a wait that never ends.
+ */
+export const dioramaRig = (page: Page): Promise<{ mode: string; eased: boolean } | null> =>
+  page.evaluate(`(() => {
+    const r = ${JOURNEY_PORT_RIG};
+    if (!r) return null;
+    if (typeof r.pending !== "boolean" || !("from" in r)) throw new Error("the Diorama's rig has no pending or from (cameras.ts CameraRig)");
+    return { mode: r.mode, eased: !r.pending && r.from === null };
+  })()`);
+
 /** The Diorama's follow (the aircraft its camera follows), found from the model's own element: it lives in the Viewer, below `main`. */
 const DIORAMA_FOLLOW_TEST = `typeof c === "object" && typeof c.id === "string" && typeof c.distance === "number" && "angle" in c`;
 const DIORAMA_FOLLOW = fiber(DIORAMA_FOLLOW_TEST, { from: "[role='application']" });
@@ -316,6 +329,22 @@ const JOURNEY_SHOWN = `(() => {
 
 /** What the page shows of the followed flight now. */
 export const journeyShown = (page: Page): Promise<JourneyShown> => page.evaluate(JOURNEY_SHOWN);
+
+/** The id (the hex, as the movements list's `data-row` has it) of the flight the Diorama's camera follows, or null with none. */
+export const dioramaFollowId = (page: Page): Promise<string | null> => page.evaluate(`(() => { const f = ${DIORAMA_FOLLOW}; return f ? f.id : null; })()`);
+
+/**
+ * The airport the journey set out from as it holds it (journey-follow.ts Journey.origin: the route's, or a built
+ * stand-in), its code and whether the route named it; null with no journey. Throws when the journey no longer
+ * carries those fields, so a rename fails here, by name.
+ */
+export const journeyOrigin = (page: Page): Promise<{ code: string; known: boolean } | null> =>
+  page.evaluate(`(() => {
+    const j = ${JOURNEY};
+    if (!j) return null;
+    if (!j.origin || typeof j.origin.code !== "string" || typeof j.originKnown !== "boolean") throw new Error("the journey has no origin or originKnown (journey-follow.ts Journey)");
+    return { code: j.origin.code, known: j.originKnown };
+  })()`);
 
 /** Whether there is a journey, and whether the Diorama's camera follows a flight. */
 export const journeyAndFollow = (page: Page): Promise<{ journey: boolean; follow: boolean }> => page.evaluate(`({ journey: !!(${JOURNEY}), follow: !!(${DIORAMA_FOLLOW}) })`);
@@ -789,6 +818,10 @@ const DIORAMA_TRAFFIC = fiber(`c.tracker && typeof c.tracker.at === "function" &
 /** Whether the journey has a fix for its flight yet. */
 export const journeyHasFix = (page: Page): Promise<boolean> => page.evaluate(`(() => { const j = ${JOURNEY_HELD}; return !!(j && j.fix() !== null); })()`);
 
+/** Where the journey has its followed flight now, [longitude, latitude] (its last fix), or null with no journey or no fix yet: a followed flight is drawn by the journey, not in the map's traffic (drawnLonLat). */
+export const journeyLonLat = (page: Page): Promise<[number, number] | null> =>
+  page.evaluate(`(() => { const j = ${JOURNEY_HELD}; const f = j && j.fix(); return f ? [f.longitude, f.latitude] : null; })()`);
+
 /** A pose as one view has the flight: [latitude, longitude, altitude ft, heading degrees]. */
 export type SharedPose = [number, number, number, number];
 
@@ -897,6 +930,20 @@ export const motionFrames = (page: Page): Promise<MotionFrame[]> => page.evaluat
 export { GLOBE, STATE as EN_ROUTE, fiber as fiberFind };
 export const DIORAMA = fiber(`c.composer && c.renderer && c.canvas instanceof HTMLCanvasElement`, { from: "[role='application']" });
 export const JOURNEY_EXPR = JOURNEY;
+
+/**
+ * How many frames the Diorama draws a second, counted over `ms` from its own render calls: its scene's render is
+ * wrapped for the span and put back after.
+ */
+export const dioramaFramesPerSecond = (page: Page, ms: number): Promise<number> =>
+  page.evaluate(`new Promise((resolve) => {
+    const s = ${DIORAMA};
+    const render = s.render;
+    let frames = 0;
+    s.render = function (...a) { frames++; return render.apply(this, a); };
+    const started = performance.now();
+    setTimeout(() => { delete s.render; resolve((frames * 1000) / (performance.now() - started)); }, ${ms});
+  })`);
 
 /** Evaluates `expression` in the page until it is truthy (scripts/lib/page.mjs waitForTruthy); true, or false after `timeout` ms. */
 export function truthy(page: Page, expression: string, timeout: number): Promise<boolean> {

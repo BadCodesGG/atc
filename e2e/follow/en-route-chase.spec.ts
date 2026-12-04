@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { pressInMenu } from "../../scripts/lib/sheet.mjs";
-import { poll } from "../support/app";
+import { poll, steady } from "../support/app";
 import { cameraState, type CameraState, mapFocus, selectOnMap, setAircraftLayerVisible } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
@@ -16,6 +16,8 @@ import { expect, test } from "../support/test";
  */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Two of the page's frames: what a change to the map's layers waits for before it is on screen. */
+const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
 /** The share of pixels that differ between two screenshots of the same clip, by more than 60 in RGB summed. */
 async function pixelsChanged(page: Page, a: Buffer, b: Buffer): Promise<number> {
@@ -67,6 +69,7 @@ test.describe("the En-route view's Chase camera @gpu", () => {
     await expect(group).toBeVisible({ timeout: 30_000 });
 
     // Let the flat map follow it a while: still no terrain.
+    // Measures time: three seconds of following in Map in which no terrain may be asked for.
     await sleep(3_000);
     const inMap = await camera(page);
     expect.soft({ camera: inMap.camera, pressed: inMap.pressed, source: inMap.source, terrain: inMap.terrain, layer: inMap.layer }, "Following starts in Map, flat, with no terrain source, no terrain and no aircraft layer").toEqual({ camera: "map", pressed: "Map", source: null, terrain: false, layer: null });
@@ -75,8 +78,8 @@ test.describe("the En-route view's Chase camera @gpu", () => {
     await group.getByRole("button", { name: "Chase", exact: true }).click();
     // Software GL draws Chase at about a frame a second: 30 draws can take longer than 30 s.
     await until(page, (s) => s.source === "raster-dem" && s.terrain && s.layer === "custom" && s.drawn > 30, 60_000, "Chase's terrain, layer and 30 frames drawn");
-    // The camera eases in from the flat map's shot: give it time to settle behind the aircraft.
-    await sleep(4_000);
+    // The camera eases in from the flat map's shot: once its pitch holds, it has settled behind the aircraft.
+    await steady(async () => Math.round((await camera(page)).pitch), "Chase's camera to settle", { timeout: 30_000, every: 1_000 }).catch(() => {});
     const inChase = await camera(page);
     expect.soft({ camera: inChase.camera, pressed: inChase.pressed }, "Chase turns on the raster-dem terrain source and the terrain, and adds the aircraft's custom layer, which draws").toEqual({ camera: "chase", pressed: "Chase" });
     expect.soft(inChase.pitch, "Chase tilts the map behind the aircraft").toBeGreaterThan(60);
@@ -93,7 +96,7 @@ test.describe("the En-route view's Chase camera @gpu", () => {
     const clip = { x: Math.round(focus.x - 150), y: Math.round(focus.y - 100), width: 300, height: 200 };
     const shown = await page.screenshot({ clip });
     await setAircraftLayerVisible(page, false);
-    await sleep(400);
+    await twoFrames(page);
     const hidden = await page.screenshot({ clip });
     await setAircraftLayerVisible(page, true);
     expect.soft(await pixelsChanged(page, shown, hidden), "the aircraft's model is drawn where the Chase camera looks (pixels round the centre change with the layer on and off)").toBeGreaterThan(800);
@@ -110,8 +113,8 @@ test.describe("the En-route view's Chase camera @gpu", () => {
 
     await group.getByRole("button", { name: "Map", exact: true }).click();
     await until(page, (s) => s.camera === "map" && s.source === null && !s.terrain && s.layer === null, 10_000, "Map, flat again");
-    await sleep(500);
-    const askedAtMap = terrainAsked.length;
+    const askedAtMap = await steady(async () => terrainAsked.length, "the terrain tiles in flight to land", { every: 500 });
+    // Measures time: four seconds in Map in which no more terrain tile may be asked for.
     await sleep(4_000);
     const back = await camera(page);
     expect.soft(back.pressed, "Map takes the terrain, its source and the aircraft's layer off again").toBe("Map");

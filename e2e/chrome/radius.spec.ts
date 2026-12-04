@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { THEMES } from "../../scripts/lib/sizes.mjs";
+import { THEMES } from "../support/layout-sweep";
 import { expect, test } from "../support/test";
 import { openMenu, sheetTo } from "./chrome";
 

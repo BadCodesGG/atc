@@ -1,5 +1,6 @@
 import { searchFor } from "../../scripts/lib/sheet.mjs";
 import { expect, test } from "../support/test";
+import { settled } from "../support/app";
 
 /**
  * The airport picker and search, ported from scripts/smoke.mjs (as it was at ee508ba) lines 325-377: choosing PIT loads it, keeps the
@@ -42,13 +43,18 @@ test.describe("search", () => {
     const gateNamed = "a gate from the search is named where the camera stops";
     await expect.soft(page.locator("[role='option']", { hasText: "Gate B12" }).first(), `${gateNamed} (the search offers Gate B12)`).toBeVisible({ timeout: 5_000 });
     await box.press("Enter");
-    await page.locator("[data-search-place]").waitFor({ timeout: 5_000 }).catch(() => {});
-    await page.waitForTimeout(2500);
-    const named = await page
-      .locator("[data-search-place]")
-      .evaluate((el: HTMLElement) => ({ text: el.textContent, visible: el.style.visibility !== "hidden" }), undefined, { timeout: 5_000 })
-      .catch(() => null);
-    expect.soft(named, gateNamed).toEqual({ text: "Gate B12", visible: true });
+    // The name shows once the camera has stopped there.
+    await expect
+      .soft
+      .poll(
+        () =>
+          page
+            .locator("[data-search-place]")
+            .evaluate((el: HTMLElement) => ({ text: el.textContent, visible: el.style.visibility !== "hidden" }), undefined, { timeout: 1_000 })
+            .catch(() => null),
+        { message: gateNamed, timeout: 20_000 },
+      )
+      .toEqual({ text: "Gate B12", visible: true });
 
     await app.open("fixture=1&airport=dfw&flight=AAL972");
     await page.locator(".atc-title", { hasText: "DFW" }).waitFor({ timeout: 30_000 });
@@ -60,7 +66,7 @@ test.describe("search", () => {
     // On the map, a gate at the airport already chosen lands on the diorama and goes there.
     await app.open("fixture=1", { hash: "#map=6.5/33.5/-84.4" });
     await app.waitForMap(30_000).catch(() => {});
-    await page.waitForTimeout(3000);
+    await settled(page);
     await searchFor(page, "B12");
     await page.locator("[role='option']", { hasText: "Gate B12" }).first().waitFor({ timeout: 10_000 }).catch(() => {});
     await box.press("Enter");

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fiberFind, truthy } from "../support/fiber";
 import { expect, test } from "../support/test";
+import { steady } from "../support/app";
 
 /**
  * Ports scripts/smoke-runway-visible.mjs (deleted in d686c9d): a small airport's runway reads in its Diorama by day (#17). At BTP and BFT,
@@ -80,10 +81,12 @@ test.describe("a small airport's runway by day", () => {
       await page.locator("[role='application'] canvas").first().waitFor({ timeout: 60_000 });
       // The scene builds, then the camera eases in to its opening framing.
       expect(await truthy(page, `!!${SCENE}`, 30_000), "the Diorama's scene is made").toBe(true);
-      await page.waitForTimeout(4000);
+      // Measured once the opening ease is over: where the runway's ends land holds still.
+      await steady(() => page.evaluate(`(() => { const s = ${SCENE}; return [s.project(0, 0, 0), s.project(1000, 1000, 0)]; })()`), "the Diorama's opening ease to end", { timeout: 30_000, every: 500 });
       // Only the canvases: the labels, the chrome and the panels are drawn over the model.
       await page.addStyleTag({ content: "body * { visibility: hidden !important; } canvas { visibility: visible !important; }" });
-      await page.waitForTimeout(300);
+      // Two frames: the style is applied and painted.
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
       /** Where map points land on screen, through the scene's camera; only those well inside the frame. */
       const project = (points: [number, number][]): Promise<P[]> =>

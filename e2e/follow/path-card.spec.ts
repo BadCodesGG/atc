@@ -93,6 +93,7 @@ async function changesOver(page: Page, ms: number): Promise<{ count: number; gap
       if (!at.length || now - at[at.length - 1] > 50) at.push(now);
     }).observe(document.querySelector(landing)!, { characterData: true, childList: true, subtree: true });
   }, LANDING);
+  // Measures time: the Landing line's changes are counted over `ms`.
   await sleep(ms);
   const at = await page.evaluate(() => (window as unknown as { __landingChanges: number[] }).__landingChanges);
   return { count: at.length, gap: Math.round(Math.min(...at.slice(1).map((t, i) => t - at[i]))) };
@@ -101,14 +102,17 @@ async function changesOver(page: Page, ms: number): Promise<{ count: number; gap
 /** Waits until the camera stops easing toward its shot: its pitch, bearing and zoom the same over a second, at most 60 s. */
 async function cameraAtRest(page: Page): Promise<boolean> {
   let last = await mapPose(page);
-  for (let i = 0; i < 60; i++) {
-    await sleep(1000);
-    const now = await mapPose(page);
-    const turn = Math.abs(((now[1] - last[1] + 540) % 360) - 180);
-    if (Math.abs(now[0] - last[0]) < 0.1 && turn < 0.1 && Math.abs(now[2] - last[2]) < 0.005) return true;
-    last = now;
-  }
-  return false;
+  return poll(
+    async () => {
+      const now = await mapPose(page);
+      const turn = Math.abs(((now[1] - last[1] + 540) % 360) - 180);
+      const still = Math.abs(now[0] - last[0]) < 0.1 && turn < 0.1 && Math.abs(now[2] - last[2]) < 0.005;
+      last = now;
+      return still;
+    },
+    (still) => still,
+    { timeout: 60_000, every: 1_000, what: "the camera to stop easing" },
+  ).catch(() => false);
 }
 
 const shoot = async (page: Page, testInfo: TestInfo, name: string) => testInfo.attach(name, { body: await page.screenshot(), contentType: "image/png" });
@@ -166,8 +170,9 @@ for (const { size, viewport, phone } of SIZES) {
           () => false,
         );
         const still = camera === "map" || (await cameraAtRest(page));
-        await sleep(500);
-        const s = await pathSample(page);
+        // Read from a frame drawn after the camera came to rest; on Map the layer in the air, which counts them, is gone.
+        const restDrawn = (await pathSample(page)).drawn;
+        const s = camera === "map" ? await pathSample(page) : await poll(() => pathSample(page), (p) => p.drawn > restDrawn, { timeout: 10_000, every: 200, what: `${name}: a frame drawn at rest` }).catch(() => pathSample(page));
         if (camera === "map") {
           expect
             .soft({ settled, ground: s.ground }, `path card ${size}: back on Map the way left is on the ground again, the layer in the air gone (${JSON.stringify({ aloft: s.aloft })})`)

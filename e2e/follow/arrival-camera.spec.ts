@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { airportByCode } from "../../src/lib/airports";
 import { toGeo } from "../../src/lib/geo";
+import { makeAircraft } from "../support/aircraft";
 import { type AppPage, poll } from "../support/app";
 import { type ArrivalFrame, arrivalFrames, dioramaNear, dioramaRigModeNow, type MapState, recordArrivalFrames } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
@@ -103,6 +104,7 @@ async function rideIn(app: AppPage): Promise<{ samples: MapState[]; near: number
     }
     if (Date.now() - moved > STALL_MS) throw new Error(`the ride stalled: nothing new for ${STALL_MS / 1000} s at ${JSON.stringify(s)}`);
     if (Date.now() - begun > RIDE_CAP_MS) throw new Error(`the ride was still going after ${RIDE_CAP_MS / 60_000} minutes at ${JSON.stringify(s)}`);
+    // Measures time: the ride is sampled every 300 ms, and a stall is time with nothing new.
     await sleep(300);
   }
 }
@@ -253,7 +255,7 @@ async function stubInboundToCharlotte(page: Page, { inCharlotteFeed }: { inCharl
     if (code !== "clt") return json(r, { airport: code, time: t, aircraft: [], routes: {} });
     charlotte++;
     const p = at(t - 0.5);
-    const listed = inCharlotteFeed ? [{ ...aircraft(t, 0.5), registration: "N264DL", category: "A3", x: p.x, y: p.y, positionAge: 0.5, source: "adsb_icao", squawk: "1200" }] : [];
+    const listed = inCharlotteFeed ? [makeAircraft({ ...aircraft(t, 0.5), registration: "N264DL", x: p.x, y: p.y, positionAge: 0.5, squawk: "1200" })] : [];
     return json(r, { airport: "clt", time: t, aircraft: listed, routes: inCharlotteFeed ? { [STUB_CALLSIGN]: STUB_ROUTE } : {} });
   });
   await page.route((u) => u.pathname === "/api/region", (r) => {
@@ -328,6 +330,7 @@ test.describe("the arrival into a destination's feed, staged on the live code pa
     // A few seconds more inside the edge: the view stays all 3D.
     const later: MapState[] = [];
     for (let i = 0; i < 10; i++) {
+      // Measures time: ten samples 500 ms apart, inside the edge.
       await sleep(500);
       const s = await app.map();
       if (s && s.shotDistance !== null && s.shotDistance < near) later.push(s);
