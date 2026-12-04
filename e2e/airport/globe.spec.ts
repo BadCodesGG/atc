@@ -64,35 +64,35 @@ test.describe("the globe @gpu-only", () => {
     expect.soft(after.zoom < 6 && Math.abs(after.lat - written.lat) < 0.5 && Math.abs(after.lon - written.lon) < 0.5, `the address still holds the globe view (${page.url().split("#")[1]})`).toBe(true);
   });
 
-  test("a flight followed at a globe zoom, reloaded, is followed again with its Journey card, the map still a globe", async ({ app, page }) => {
+  // The map's own zoom, like a drag, hands the camera to the reader and ends a journey on the map (atc-app.tsx
+  // mapLeading): a followed flight comes to a globe zoom by its address, a reload or a share link made at one.
+  test("a followed flight's address opened at a globe zoom follows it again with its Journey card, the map brought in to it", async ({ app, page }) => {
     test.setTimeout(6 * 60_000);
     await followOnMap(app);
     await expect(app.journeyCard, "Follow starts the journey on the map").toBeVisible({ timeout: 30_000 });
-    // Out to a globe zoom with the map's own Zoom out, as a reader would, until the address says so.
-    const zoomOut = page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" });
-    await expect(async () => {
-      await zoomOut.click();
-      expect((await app.mapHash())?.zoom ?? Infinity).toBeLessThan(GLOBE_ZOOM);
-    }).toPass({ timeout: 60_000, intervals: [1_500] });
-    await expect.poll(() => page.evaluate(PROJECTION), { message: "before the reload, the map is a globe", timeout: 30_000 }).toBe("globe");
     const follows = () => {
       const url = new URL(page.url());
       return { flight: url.searchParams.get("flight"), follow: url.searchParams.get("follow") };
     };
     await expect.poll(follows, { message: "the address names the followed flight in Map", timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
-    const written = (await app.mapHash())!;
-
-    await page.reload();
+    // The same address with a view at a globe zoom over the flight, opened as a reload would.
+    const at = (await app.mapHash())!;
+    const GLOBE_VIEW = { zoom: 4.5, lat: at.lat, lon: at.lon };
+    const address = new URL(page.url());
+    address.hash = `map=${GLOBE_VIEW.zoom}/${GLOBE_VIEW.lat.toFixed(4)}/${GLOBE_VIEW.lon.toFixed(4)}`;
+    await page.goto(address.href);
     await app.waitForMap();
     const resumed = await app.waitForMapState((s) => s.stage === "map" && s.camera === "map", { timeout: 120_000, what: "the flight followed again in Map" }).then(
       () => true,
       () => false,
     );
-    expect.soft(resumed, `a reload at a globe zoom follows the flight again (${JSON.stringify(await app.map())})`).toBe(true);
+    expect.soft(resumed, `the address at a globe zoom follows the flight again (${JSON.stringify(await app.map())})`).toBe(true);
     await expect.soft(app.journeyCard, "the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: 60_000 });
-    await expect.soft.poll(() => page.evaluate(PROJECTION), { message: "after the reload, the map is a globe again", timeout: 30_000 }).toBe("globe");
-    const s = await app.map();
-    expect.soft(s && Math.abs(s.zoom - written.zoom), `the reload keeps the globe zoom (${s?.zoom} for ${written.zoom})`).toBeLessThan(0.6);
+    // The Resume follows the flight as a Follow does: the map eases in to frame it, off the globe (the follow holds
+    // no view of its own, CONTEXT.md Resume), rather than leaving it a dot on the globe.
+    const s = await app.waitForMapState((m) => m.zoom >= GLOBE_ZOOM, { timeout: 60_000, what: "the map in to frame the resumed flight" }).catch(() => app.map());
+    expect.soft(s?.zoom ?? 0, `the Resume brings the map in from the globe to the flight (${s?.zoom} from ${GLOBE_VIEW.zoom})`).toBeGreaterThanOrEqual(GLOBE_ZOOM);
+    await expect.soft.poll(() => page.evaluate(PROJECTION), { message: "framing the flight, the map is no longer a globe", timeout: 30_000 }).toBe("mercator");
     await expect.soft.poll(follows, { message: "the address still names the flight in Map", timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
   });
 
