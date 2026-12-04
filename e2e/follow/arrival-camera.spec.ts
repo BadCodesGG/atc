@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { airportByCode } from "../../src/lib/airports";
 import { toGeo } from "../../src/lib/geo";
+import { makeAircraft } from "../support/aircraft";
 import { type AppPage, poll } from "../support/app";
 import { type ArrivalFrame, arrivalFrames, dioramaNear, dioramaRigModeNow, type MapState, recordArrivalFrames } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
@@ -254,7 +255,7 @@ async function stubInboundToCharlotte(page: Page, { inCharlotteFeed }: { inCharl
     if (code !== "clt") return json(r, { airport: code, time: t, aircraft: [], routes: {} });
     charlotte++;
     const p = at(t - 0.5);
-    const listed = inCharlotteFeed ? [{ ...aircraft(t, 0.5), registration: "N264DL", category: "A3", x: p.x, y: p.y, positionAge: 0.5, source: "adsb_icao", squawk: "1200" }] : [];
+    const listed = inCharlotteFeed ? [makeAircraft({ ...aircraft(t, 0.5), registration: "N264DL", x: p.x, y: p.y, positionAge: 0.5, squawk: "1200" })] : [];
     return json(r, { airport: "clt", time: t, aircraft: listed, routes: inCharlotteFeed ? { [STUB_CALLSIGN]: STUB_ROUTE } : {} });
   });
   await page.route((u) => u.pathname === "/api/region", (r) => {

@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { anyApi } from "../support/aircraft";
 import { expect, test } from "../support/test";
 import { poll, settled } from "../support/app";
 
@@ -24,7 +25,7 @@ const unexpected = (problems: string[]) => problems.filter((p) => !/Failed to lo
 
 /** Every `/api/*` a `status` (the base map's own tiles still load), except what `routes` answers. */
 async function stubAll(page: Page, status: number, routes: Record<string, (route: Route) => Promise<void> | void> = {}): Promise<void> {
-  await page.context().route("**/api/**", (route) => route.fulfill({ status, json: { error: "stubbed" } }));
+  await page.context().route(anyApi, (route) => route.fulfill({ status, json: { error: "stubbed" } }));
   for (const [path, handler] of Object.entries(routes)) await page.route((url) => url.pathname === path, handler);
 }
 

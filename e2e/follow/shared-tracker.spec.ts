@@ -1,4 +1,5 @@
 import { toGeo } from "../../src/lib/geo";
+import { makeAircraft } from "../support/aircraft";
 import { poll } from "../support/app";
 import { journeyHasFix, type SharedFrame, sharedFrame } from "../support/fiber";
 import { expect, test } from "../support/test";
@@ -45,7 +46,7 @@ test.describe("one shared tracker for the Diorama, the World map and the Journey
     };
     const trafficAircraft = (t: number, age: number) => {
       const p = flightAt(t - age);
-      return { ...regionAircraft(t, age), registration: "N123DN", category: "A3", x: p.x, y: p.y, positionAge: age, source: "adsb_icao", squawk: "1200" };
+      return makeAircraft({ ...regionAircraft(t, age), registration: "N123DN", x: p.x, y: p.y, positionAge: age, squawk: "1200" });
     };
     // Every route the page reads, answered on the wall's clock: the airport feed lists the fix 0.5 s old, the map's
     // regions 0.7 s ahead of it, the journey's hex 1 s old.

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { closeMenu, MENU, openMenu } from "../../scripts/lib/sheet.mjs";
+import { anyApi } from "../support/aircraft";
 import { type AppPage, poll, steady } from "../support/app";
 import { DIORAMA, dioramaFramesPerSecond, fiberFind, GLOBE, JOURNEY_EXPR, mapState, selectOnMap, truthy } from "../support/fiber";
 import { CALLSIGN, HEX, stubApi, stubEnRouteFlight } from "../support/stubs";
@@ -82,7 +83,7 @@ const pageErrors = (problems: string[]) => problems.filter((p) => p.startsWith("
 async function live(page: Page, baseURL: string, { path = "/", init }: { path?: string; init?: () => void } = {}): Promise<void> {
   const origin = new URL(baseURL).origin;
   await page.context().route((url) => url.origin !== origin, (route) => route.abort());
-  await page.context().route("**/api/**", (route) => route.fulfill({ status: 503, body: "{}" }));
+  await page.context().route(anyApi, (route) => route.fulfill({ status: 503, body: "{}" }));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 });
     Object.defineProperty(navigator, "deviceMemory", { get: () => 8 });
