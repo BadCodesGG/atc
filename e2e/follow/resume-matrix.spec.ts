@@ -1,10 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { type AppPage, parseMapHash, poll, steady } from "../support/app";
-import { drawnLonLat, journeyShown, lookAtDrawn, rideFraming, rideSample, selectOnMap } from "../support/fiber";
-import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubEnRouteFlight } from "../support/stubs";
+import { journeyShown, lookAtDrawn, rideFraming, rideSample, selectOnMap } from "../support/fiber";
+import { CALLSIGN, HEX, stubEnRouteFlight, stubFlightLookup } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { type Camera, expectFramed, LABEL } from "./en-route-camera-framing";
-import { stubWeather } from "./weather";
+import { followOnMap, ROUTE } from "./follow-on-map";
 
 /**
  * The Resume matrix (CONTEXT.md, Resume; src/lib/follow-link.ts):
@@ -33,12 +33,6 @@ const FIXTURE_CALLSIGN = "DAL1947";
 /** Out of Atlanta, played slowly from the pushback, so the journey stays in the origin's Diorama for the whole test (journey-live.spec.ts). */
 const ORIGIN_SLOW_QUERY = `fixture=journey&flight=${FIXTURE_CALLSIGN}&fixtureFrom=76&pace=0.05`;
 
-/** ATL to DFW, its ends placed: JBU1897 climbing west 51 NM out of Atlanta is departing Atlanta and on the leg (routeFits). */
-const ROUTE = {
-  origin: { code: "ATL", city: "Atlanta", country: "US", latitude: 33.6367, longitude: -84.4281 },
-  destination: { code: "DFW", city: "Dallas-Fort Worth", country: "US", latitude: 32.8968, longitude: -97.038 },
-};
-
 /** resume-follow.spec.ts's console rule: what support/console.ts counts, but for a resource that failed to load (a stubbed 404). */
 const counted = (problems: string[]) => problems.filter((p) => !/Failed to load resource/.test(p));
 
@@ -47,41 +41,6 @@ const followParams = (page: Page) => {
   const url = new URL(page.url());
   return { flight: url.searchParams.get("flight"), follow: url.searchParams.get("follow") };
 };
-
-/**
- * Answers JBU1897's hex reads (cruising west at 11,000 ft from `at()`, climbing 800 ft a minute), its lookup (at
- * `at()`, where the map draws it, with `route`) and the terrain tiles: resume-follow.spec.ts's answerFlight, with a
- * route to give.
- */
-async function answerFlight(page: Page, at: () => { latitude: number; longitude: number }, route: typeof ROUTE | null = null): Promise<void> {
-  await flatTerrainTiles(page);
-  const t0 = Date.now() / 1000;
-  const where = () => ({ latitude: at().latitude, longitude: at().longitude - (Date.now() / 1000 - t0) * 0.0021 });
-  await stubApi(page, `/api/hex/${HEX}`, (r) => {
-    const now = Date.now() / 1000;
-    const aircraft = { id: HEX, callsign: CALLSIGN, typeCode: "A320", military: false, ...where(), altitudeFt: 11000, onGround: false, groundSpeedKt: 420, trackDeg: 270, verticalRateFpm: 800 };
-    return r.fulfill({ json: { hex: HEX, time: now, aircraft } });
-  });
-  await stubFlightLookup(page, CALLSIGN, () => ({ hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", ...at(), altitudeFt: 11000, groundSpeedKt: 420, route }));
-}
-
-/** Opens the map with JBU1897 answered (with `route`), selects it and follows it: returns the Journey card's camera switch. */
-async function followOnMap(app: AppPage, route: typeof ROUTE | null = null): Promise<Locator> {
-  const page = app.page;
-  let at = { latitude: 33.7, longitude: -85.4 };
-  await answerFlight(page, () => at, route);
-  await stubWeather(page, 270);
-  await app.open("fixture=1", { hash: "#map=7/33.6/-84.4" });
-  await app.waitForMap();
-  await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
-  // The lookup a Resume makes answers with where the fixture draws the flight, known only once the map draws it.
-  const drawn = await drawnLonLat(page, HEX);
-  if (drawn) at = { latitude: drawn[1], longitude: drawn[0] };
-  await expect(app.selectedCard).toBeVisible({ timeout: 15_000 });
-  await app.follow();
-  await expect(app.enRouteCameras).toBeVisible({ timeout: 30_000 });
-  return app.enRouteCameras;
-}
 
 const button = (group: Locator, camera: Camera) => group.getByRole("button", { name: LABEL[camera], exact: true });
 
@@ -159,7 +118,7 @@ test.describe("the Resume of a routed flight @gpu", () => {
     await expect.soft(app.journeyCard.locator("[data-journey] p").first(), "routed resume: after the reload the Journey card shows the route again, Atlanta to Dallas-Fort Worth").toHaveText(/ATL[\s\S]*DFW/, { timeout: 60_000 });
   });
 
-  for (const camera of ["chase", "cockpit"] as const) {
+  for (const camera of ["chase", "cockpit", "side", "top"] as const) {
     test(`${LABEL[camera]}: a routed flight ridden in ${LABEL[camera]} is followed again in ${LABEL[camera]} on a reload, with its route`, async ({ app, page }) => {
       test.setTimeout(10 * 60_000);
       const group = await followOnMap(app, ROUTE);

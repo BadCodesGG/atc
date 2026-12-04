@@ -1,6 +1,8 @@
-import { GLOBE } from "../support/fiber";
-import { expect, test } from "../support/test";
+import { followOnMap } from "../follow/follow-on-map";
 import { poll } from "../support/app";
+import { GLOBE } from "../support/fiber";
+import { CALLSIGN } from "../support/stubs";
+import { expect, test } from "../support/test";
 
 /**
  * The globe: at zooms below 6 on a real GPU the World map is a globe (globe-map.ts globeCapable;
@@ -9,6 +11,8 @@ import { poll } from "../support/app";
  */
 
 const ATL = { lat: 33.6367, lon: -84.4281 };
+/** Below this zoom the map is a globe on a capable GPU (map-style.ts). */
+const GLOBE_ZOOM = 6;
 /**
  * The map's projection at its zoom now, "globe" or "mercator". The style's (map-style.ts) is "mercator", or on a
  * capable GPU an expression on zoom, "vertical-perspective" (MapLibre's globe) up to 4.5 and Mercator from 6, so
@@ -58,6 +62,38 @@ test.describe("the globe @gpu-only", () => {
     expect.soft(await app.onMap(), "the reload opens on the map, not an airport's Diorama").toBe(true);
     const after = (await poll(() => app.mapHash(), (h) => !!h, { timeout: 15_000, what: "the address after the reload" }))!;
     expect.soft(after.zoom < 6 && Math.abs(after.lat - written.lat) < 0.5 && Math.abs(after.lon - written.lon) < 0.5, `the address still holds the globe view (${page.url().split("#")[1]})`).toBe(true);
+  });
+
+  test("a flight followed at a globe zoom, reloaded, is followed again with its Journey card, the map still a globe", async ({ app, page }) => {
+    test.setTimeout(6 * 60_000);
+    await followOnMap(app);
+    await expect(app.journeyCard, "Follow starts the journey on the map").toBeVisible({ timeout: 30_000 });
+    // Out to a globe zoom with the map's own Zoom out, as a reader would, until the address says so.
+    const zoomOut = page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" });
+    await expect(async () => {
+      await zoomOut.click();
+      expect((await app.mapHash())?.zoom ?? Infinity).toBeLessThan(GLOBE_ZOOM);
+    }).toPass({ timeout: 60_000, intervals: [1_500] });
+    await expect.poll(() => page.evaluate(PROJECTION), { message: "before the reload, the map is a globe", timeout: 30_000 }).toBe("globe");
+    const follows = () => {
+      const url = new URL(page.url());
+      return { flight: url.searchParams.get("flight"), follow: url.searchParams.get("follow") };
+    };
+    await expect.poll(follows, { message: "the address names the followed flight in Map", timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
+    const written = (await app.mapHash())!;
+
+    await page.reload();
+    await app.waitForMap();
+    const resumed = await app.waitForMapState((s) => s.stage === "map" && s.camera === "map", { timeout: 120_000, what: "the flight followed again in Map" }).then(
+      () => true,
+      () => false,
+    );
+    expect.soft(resumed, `a reload at a globe zoom follows the flight again (${JSON.stringify(await app.map())})`).toBe(true);
+    await expect.soft(app.journeyCard, "the Journey card is the followed flight's").toHaveAttribute("aria-label", new RegExp(CALLSIGN), { timeout: 60_000 });
+    await expect.soft.poll(() => page.evaluate(PROJECTION), { message: "after the reload, the map is a globe again", timeout: 30_000 }).toBe("globe");
+    const s = await app.map();
+    expect.soft(s && Math.abs(s.zoom - written.zoom), `the reload keeps the globe zoom (${s?.zoom} for ${written.zoom})`).toBeLessThan(0.6);
+    await expect.soft.poll(follows, { message: "the address still names the flight in Map", timeout: 10_000 }).toEqual({ flight: CALLSIGN, follow: "map" });
   });
 
   test("from the globe, an airport picked flies in to its Diorama, and zooming out hands back to the map", async ({ app, page }) => {
