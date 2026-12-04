@@ -6,8 +6,7 @@ import { AIRPORTS, type Airport } from "./airports";
 import { airlineName, typeName } from "./flight-names";
 import { type FlightAnswer, flightKey, lookupRegistration } from "./flight-lookup";
 import { toLocal } from "./geo";
-import { skyPoint } from "./globe/map-traffic";
-import { fittingRoute } from "./route-fit";
+import { onRouteLeg } from "./route-fit";
 import type { FlightRoute } from "./routes";
 import { RADIUS_NM } from "./traffic";
 import type { TrafficEntry } from "./traffic-view";
@@ -297,7 +296,7 @@ export function remoteSummary(flight: FlightAnswer, here: Airport["code"]): Remo
   const selectBy = flight.callsign ?? flight.hex?.toUpperCase() ?? null;
   // adsbdb files a route under the callsign, which flies several legs a day: one the aircraft is not on (its next
   // leg, say) is none (route-fit.ts). The lookup gives no heading or climb, so only where it is can rule a leg out.
-  const route = fittingRoute(flight.route, skyPoint(flight, { altitudeFt: flight.altitudeFt, onGround: false, verticalRateFpm: null, headingDeg: null }), AIRPORTS);
+  const route = flight.route && onRouteLeg(flight.route, flight) ? flight.route : null;
   return {
     callsign: flight.callsign,
     aircraft: [typeName(flight.typeCode), flight.registration].filter(Boolean).join(" · "),
