@@ -1,5 +1,5 @@
 import { poll, steady } from "../support/app";
-import { drawnLonLat, journeyLonLat, journeyOrigin, selectOnMap } from "../support/fiber";
+import { drawnLonLat, journeyLonLat, journeyOrigin, selectOnMap, setMapRoute } from "../support/fiber";
 import { CALLSIGN, flatTerrainTiles, HEX, stubApi, stubFlightLookup, stubFlyingHex } from "../support/stubs";
 import { expect, test } from "../support/test";
 import { searchFor } from "../chrome/chrome";
@@ -15,8 +15,12 @@ import { searchFor } from "../chrome/chrome";
 const end = (code: string, city: string, latitude: number, longitude: number) => ({ code, city, country: "US", latitude, longitude });
 /** The next leg adsbdb gives: Memphis to Los Angeles, which Atlanta lies 500 km past Memphis the wrong way along. */
 const NEXT_LEG = { origin: end("MEM", "Memphis", 35.0424, -89.9767), destination: end("LAX", "Los Angeles", 33.9425, -118.408) };
-/** A leg from an airport with no Diorama (Mexico City) into one with (Atlanta). */
-const FROM_MEXICO = { origin: { ...end("MEX", "Mexico City", 19.4361, -99.0719), country: "MX" }, destination: end("ATL", "Atlanta", 33.6367, -84.4281) };
+/**
+ * A leg from an airport with no Diorama (Mexico City) into one with (Atlanta). Mexico City is left unplaced, so the
+ * leg is judged by Atlanta alone (route-fit.ts placeOf): the map's card keeps it wherever the fixture draws the
+ * flight (off the line of a placed leg there), as a real arrival's card keeps its route.
+ */
+const FROM_MEXICO = { origin: { code: "MEX", city: "Mexico City", country: "MX" }, destination: end("ATL", "Atlanta", 33.6367, -84.4281) };
 
 test.describe("a callsign's next leg is not the aircraft's route", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -72,25 +76,22 @@ test.describe("a callsign's next leg is not the aircraft's route", () => {
     // placed by its /api/hex reads 15 NM west of Atlanta at 3,800 ft, descending east toward it: on that leg, near its end.
     // MEX is not built, so the Journey needs a stand-in origin (route-fit.ts mapFollowOrigin): never the destination.
     await flatTerrainTiles(page);
-    let lookups = 0;
-    await stubApi(page, `/api/flight/${CALLSIGN}`, (r) => {
-      lookups++;
-      return r.fulfill({ json: { hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, route: FROM_MEXICO } });
-    });
+    // Should the journey look the flight up again, it is given the same leg.
+    await stubFlightLookup(page, CALLSIGN, { hex: HEX, callsign: CALLSIGN, registration: null, typeCode: "A320", latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, route: FROM_MEXICO });
     await app.open("fixture=1", { hash: "#map=7/33.7/-85.3" });
     await app.waitForMap();
     await poll(() => drawnLonLat(page, HEX), (p) => !!p, { timeout: 30_000, what: "the en-route flight drawn" });
-    await selectOnMap(page, HEX, { forgetRoute: CALLSIGN });
+    // The map's own route for the flight, as its feed would have filed it (the map learns routes from its region reads).
+    await setMapRoute(page, CALLSIGN, FROM_MEXICO);
+    await selectOnMap(page, HEX);
     await expect(app.selectedCard.locator("h2"), `the map picked ${CALLSIGN}`).toHaveText(CALLSIGN, { timeout: 15_000 });
     // The precondition: the map's card takes the route (it fits where the map draws the flight), so Follow is given it.
     await expect(app.selectedCard, "the map's card gives the route, Mexico City to Atlanta").toContainText(/MEX[\s\S]*ATL/, { timeout: 15_000 });
     await stubFlyingHex(page, { hex: HEX, callsign: CALLSIGN, latitude: 33.66, longitude: -84.72, altitudeFt: 3_800, groundSpeedKt: 210, trackDeg: 95, verticalRateFpm: -700 });
-    const before = lookups;
     await app.follow();
     const journey = page.locator("[data-journey]").first();
     await expect(journey, `Follow starts ${CALLSIGN}'s journey`).toBeAttached({ timeout: 30_000 });
     await poll(() => journeyLonLat(page), (p) => !!p && Math.abs(p[0] + 84.7) < 0.15 && Math.abs(p[1] - 33.66) < 0.1, { timeout: 30_000, what: "the journey's fix at the stubbed position, west of Atlanta" });
-    await poll(async () => lookups, (n) => n > before, { timeout: 30_000, what: "the journey's route lookup, after Follow" });
     const way = journey.locator("p").first();
     await steady(async () => (await way.innerText()).replace(/\s+/g, " "), "the Journey's way once the lookup has answered");
     const origin = await journeyOrigin(page);
