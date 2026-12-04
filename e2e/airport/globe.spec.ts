@@ -80,9 +80,13 @@ test.describe("the globe @gpu-only", () => {
     const GLOBE_VIEW = { zoom: 4.5, lat: at.lat, lon: at.lon };
     const address = new URL(page.url());
     address.hash = `map=${GLOBE_VIEW.zoom}/${GLOBE_VIEW.lat.toFixed(4)}/${GLOBE_VIEW.lon.toFixed(4)}`;
-    // A goto that changes only the hash is no load: the page is reloaded on it.
+    // Loaded afresh, as a reload or a share link would be. Neither a goto that changes only the hash (no load) nor a
+    // reload after one will do: the followed map lets a hash change go by (globe-map.ts onHashChange) and writes its
+    // own view back to the address, so the reload would open at the follow's zoom, never the globe's.
+    await page.goto("about:blank");
     await page.goto(address.href);
-    await page.reload();
+    const opened = await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.name ?? "");
+    expect(new URL(opened).hash, "the page loads on the address at a globe zoom").toBe(address.hash);
     await app.waitForMap();
     const resumed = await app.waitForMapState((s) => s.stage === "map" && s.camera === "map", { timeout: 120_000, what: "the flight followed again in Map" }).then(
       () => true,
