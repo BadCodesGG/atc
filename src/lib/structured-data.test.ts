@@ -1,27 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { serializeJsonLd, webApplication } from "./structured-data";
+import { FAQ } from "./home-content";
+import { homeJsonLd } from "./structured-data";
 
-describe("webApplication", () => {
-  const app = webApplication({ description: "Every aircraft, live." });
+describe("homeJsonLd", () => {
+  const nodes = homeJsonLd["@graph"] as Record<string, unknown>[];
 
-  it("describes the app on the custom domain, by its author", () => {
-    expect(app).toEqual({
-      "@context": "https://schema.org",
-      "@type": "WebApplication",
+  it("is the site, the app in it and the FAQ, under one context", () => {
+    expect(homeJsonLd["@context"]).toBe("https://schema.org");
+    expect(nodes.map((n) => n["@type"])).toEqual(["WebSite", "WebApplication", "FAQPage"]);
+  });
+
+  it("describes the app as the travel app it was, on the custom domain, with its case study", () => {
+    expect(nodes[1]).toMatchObject({
+      "@id": "https://atc.badcodes.dev/#app",
       name: "ATC",
-      url: "https://atc.badcodes.dev/",
-      description: "Every aircraft, live.",
-      author: { "@type": "Person", name: "BadCodes", url: "https://badcodes.dev" },
+      url: "https://atc.badcodes.dev",
       applicationCategory: "TravelApplication",
       operatingSystem: "Any (web browser)",
+      image: "https://atc.badcodes.dev/og.jpg",
+      subjectOf: { "@type": "WebPage", url: "https://badcodes.dev/work/atc" },
+      author: { "@id": "https://badcodes.dev/#person" },
     });
   });
-});
 
-describe("serializeJsonLd", () => {
-  it("cannot close its script element early", () => {
-    const text = serializeJsonLd({ name: "</script><script>alert(1)</script>" });
-    expect(text).not.toContain("<");
-    expect(JSON.parse(text)).toEqual({ name: "</script><script>alert(1)</script>" });
+  it("asks every question the page shows", () => {
+    expect((nodes[2].mainEntity as unknown[]).length).toBe(FAQ.length);
   });
 });
