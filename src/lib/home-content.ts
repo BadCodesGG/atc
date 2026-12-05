@@ -3,6 +3,7 @@
 // the comment on each names where, and src/app/home-seo.test.tsx holds the figures to it.
 import { AIRPORTS } from "./airports";
 import { EN_ROUTE_OFFERED } from "./globe/en-route";
+import { CELL_DEG } from "./region";
 import { TIMELAPSE_RATE } from "./replay";
 import { EMERGENCY_SQUAWKS } from "./squawk";
 import { PLAYBACK_DELAY } from "./tracker";
@@ -101,12 +102,14 @@ export const FAQ: FaqItem[] = [
   },
   {
     question: "Does ATC keep anything about me?",
-    // docs/adr/0003-my-location-stays-on-the-page.md; localStorage keys atc-graphics (src/lib/graphics.ts) and
-    // atc-alerts (src/lib/notify.ts); the view in the address (src/lib/page-address.ts).
+    // docs/adr/0003-my-location-stays-on-the-page.md and CELL_DEG in src/lib/region.ts; localStorage keys
+    // atc-graphics (src/lib/graphics.ts) and atc-alerts (src/lib/notify.ts); the view in the address
+    // (src/lib/page-address.ts).
     answer:
       "Only in your browser: your graphics choice and whether alerts are on. My location is used on the page while " +
-      "Overhead is open and is never saved or shared. The address carries the airport, flight, camera, theme and " +
-      "filters, so a copied link opens on the same view.",
+      "Overhead is open: it is never written to the address, a share link or storage, and the app asks its own " +
+      `server only for a region about ${CELL_DEG} degrees across. The address carries the view (the map's place, ` +
+      "airport, flight, camera, theme and filters), so a copied link opens on the same view.",
   },
   {
     question: "Can I change how it looks?",

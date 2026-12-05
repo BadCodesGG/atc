@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { SheetBody } from "@/components/sheet";
 import { AIRPORTS } from "@/lib/airports";
 import { ABOUT, FAQ, HOW_IT_WORKS } from "@/lib/home-content";
-import { EN_ROUTE_OFFERED } from "@/lib/globe/en-route";
+import { EN_ROUTE_OFFERED, enRouteShortcut } from "@/lib/globe/en-route";
+import { CELL_DEG } from "@/lib/region";
 import { TIMELAPSE_RATE } from "@/lib/replay";
 import { THEMES } from "@/lib/scene/theme";
 import { EMERGENCY_SQUAWKS } from "@/lib/squawk";
@@ -102,6 +103,17 @@ describe("the copy's claims", () => {
     expect(copy).toContain(EMERGENCY_SQUAWKS.join(", ").replace(/, (\d+)$/, " or $1"));
     expect(copy).toContain(`about ${PLAYBACK_DELAY} seconds`);
     expect(copy).toContain(`10x or ${TIMELAPSE_RATE}x`);
+  });
+
+  it("says what the keys, alerts and stored settings do, as the code does", () => {
+    expect(EN_ROUTE_OFFERED.map(enRouteShortcut)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(copy).toContain("Map, Chase, Cockpit, Side and Top, picked on the Journey card or with the keys 1 to 5");
+    const read = (path: string) => readFileSync(path, "utf8");
+    expect(read("src/lib/notify.ts")).toContain("pushes back, takes off or lands");
+    expect(copy).toContain("pushes back, takes off or lands");
+    expect(read("src/lib/graphics.ts")).toContain(`STORAGE_KEY = "atc-graphics"`);
+    expect(read("src/lib/notify.ts")).toContain(`KEY = "atc-alerts"`);
+    expect(copy).toContain(`a region about ${CELL_DEG} degrees across`);
   });
 
   it("names the feeds the server actually reads", () => {

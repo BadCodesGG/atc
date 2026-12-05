@@ -1,6 +1,6 @@
 import { faqPage, graph, siteNode, webApplication } from "./seo-kit";
 import { FAQ } from "./home-content";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
+import { CASE_STUDY_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
 
 /**
  * The home page's one JSON-LD graph: the atc.badcodes.dev WebSite (part of badcodes.dev and authored by its Person,
@@ -16,7 +16,7 @@ export const homeJsonLd = graph(
     applicationCategory: "TravelApplication",
     operatingSystem: "Any (web browser)",
     image: `${SITE_URL}/og.jpg`,
-    subjectOf: { "@type": "WebPage", url: "https://badcodes.dev/work/atc" },
+    subjectOf: { "@type": "WebPage", url: CASE_STUDY_URL },
   }),
   faqPage(FAQ),
 );

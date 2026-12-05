@@ -1,6 +1,6 @@
 import { ABOUT, FAQ, HOW_IT_WORKS } from "./home-content";
 import { llmsFullTxt, llmsTxt, ROOT_URL } from "./seo-kit";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
+import { CASE_STUDY_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
 
 const details = ABOUT.join("\n\n");
 
@@ -21,7 +21,7 @@ export function llmsIndex(): string {
       {
         title: "About the author",
         links: [
-          { title: "Case study", url: `${ROOT_URL}/work/atc`, description: "how ATC was built" },
+          { title: "Case study", url: CASE_STUDY_URL, description: "how ATC was built" },
           { title: "badcodes.dev", url: ROOT_URL, description: "the other apps by the same author" },
         ],
       },
