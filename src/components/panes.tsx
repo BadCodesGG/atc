@@ -10,6 +10,7 @@ import { AlertsMenu } from "./alerts-menu";
 import { type CameraProps, CameraSwitch } from "./cards";
 import { ColumnPanel, type ColumnProps, type GraphicsProps, GraphicsChoices, Legend, MapStyles, MENU_HEADING, menuOption } from "./chrome";
 import { FilterControl, type FilterReadout } from "./filter-control";
+import { HomeCopy } from "./home-copy";
 import { MAIN, PANE, SheetBody, SheetHead, useInSheet } from "./sheet";
 import { RING } from "./shadows";
 import type { AlertsControl } from "./use-alerts";
@@ -67,7 +68,8 @@ export function AirportPane({ traffic, total, cameras }: { traffic: TrafficProps
           </button>
         )}
       </SheetHead>
-      <SheetBody>
+      {/* The page's About and FAQ follow the airport's traffic, in the server's HTML too (home-copy.tsx). */}
+      <SheetBody after={<HomeCopy />}>
         <AirportTraffic {...traffic} />
         <CameraSwitch {...cameras} />
       </SheetBody>

@@ -376,14 +376,18 @@ export function CamerasButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** Everything under the title row: the Sheet's one list, which scrolls inside it. */
-export function SheetBody({ children }: { children: ReactNode }) {
+/**
+ * Everything under the title row: the Sheet's one list, which scrolls inside it. `after` scrolls with the list but
+ * stands outside `[data-sheet-content]`, so it is not counted in what Half needs.
+ */
+export function SheetBody({ children, after }: { children: ReactNode; after?: ReactNode }) {
   const [ref, moreBelow] = useMoreBelow<HTMLDivElement>();
   return (
     <div ref={ref} data-sheet-body data-more-below={moreBelow || undefined} className={`sheet-rest sheet-body min-h-0 flex-1 overflow-y-auto overscroll-contain ${FADE_BELOW}`}>
       <div data-sheet-content className="flex flex-col gap-3 px-4 pb-4 pt-1 max-[340px]:px-3">
         {children}
       </div>
+      {after}
     </div>
   );
 }

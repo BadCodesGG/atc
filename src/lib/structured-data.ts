@@ -1,23 +1,22 @@
-import { AUTHOR_NAME, PORTFOLIO_URL, SITE_NAME, SITE_URL } from "./site";
+import { faqPage, graph, siteNode, webApplication } from "./seo-kit";
+import { FAQ } from "./home-content";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
 
 /**
- * The schema.org description of the app that search engines read from the page's one JSON-LD
- * script. The author is the person the LICENSE names, as BadCodes, at the portfolio.
+ * The home page's one JSON-LD graph: the atc.badcodes.dev WebSite (part of badcodes.dev and authored by its Person,
+ * both ids defined on badcodes.dev), the app in it, and the FAQ its Sheet shows. On the page, not the layout, so a
+ * 404 carries no FAQPage.
  */
-export function webApplication({ description }: { description: string }) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
+export const homeJsonLd = graph(
+  siteNode({ url: SITE_URL, name: SITE_NAME, description: SITE_DESCRIPTION }),
+  webApplication({
+    url: SITE_URL,
     name: SITE_NAME,
-    url: new URL("/", SITE_URL).href,
-    description,
-    author: { "@type": "Person", name: AUTHOR_NAME, url: PORTFOLIO_URL },
+    description: SITE_DESCRIPTION,
     applicationCategory: "TravelApplication",
     operatingSystem: "Any (web browser)",
-  };
-}
-
-/** JSON for an inline script element: every `<` escaped, so no value can end the element. */
-export function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data).replace(/</g, "\\u003c");
-}
+    image: `${SITE_URL}/og.jpg`,
+    subjectOf: { "@type": "WebPage", url: "https://badcodes.dev/work/atc" },
+  }),
+  faqPage(FAQ),
+);

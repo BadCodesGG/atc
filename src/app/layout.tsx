@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Albert_Sans, IBM_Plex_Mono, IBM_Plex_Sans_Condensed, Instrument_Sans } from "next/font/google";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
-import { serializeJsonLd, webApplication } from "@/lib/structured-data";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -33,7 +32,7 @@ const albertSans = Albert_Sans({
 });
 
 const TITLE = "ATC: live airport traffic in 3D";
-const DESCRIPTION = "Every aircraft at a busy US airport, live from ADS-B, on a 3D model of the airfield.";
+const DESCRIPTION = SITE_DESCRIPTION;
 
 /**
  * The share card is public/og.jpg, in the same style as the other badcodes.dev apps', so every link
@@ -60,7 +59,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${instrumentSans.variable} ${plexCondensed.variable} ${plexMono.variable} ${albertSans.variable} h-full antialiased`}>
       <body className="h-full overflow-hidden">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(webApplication({ description: DESCRIPTION })) }} />
         {children}
       </body>
     </html>
