@@ -5,8 +5,8 @@
 /** Software WebGL (ANGLE on SwiftShader), as every scripts/smoke*.mjs runs: deterministic, slow, never the globe. */
 export const SWIFTSHADER_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
-/** This PC's own GPU, headed: the globe, real frame rates, the slow-frame fallback as a reader meets it. */
-export const GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu"];
+/** This PC's own GPU, headed: the globe, real frame rates, the slow-frame fallback as a reader meets it. Muted, as headless Chrome is. */
+export const GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu", "--mute-audio"];
 
 export type Lane = "sw" | "gpu" | "live" | "gpu-live";
 

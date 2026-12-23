@@ -9,7 +9,7 @@ Playwright Test (`@playwright/test`) against a local production build. Local onl
 | sw | `sw` | Chrome, headless, SwiftShader | fixtures and stubs | every spec not tagged `@gpu-only` or `@live` |
 | gpu | `gpu` | Chrome, headed (opens windows), this PC's GPU, motion on, no `fps=hold` | fixtures and stubs | specs tagged `@gpu` (also run on sw) or `@gpu-only` |
 | live | `live` | Chrome, headless, SwiftShader | the real feed, no fixture | specs tagged `@live`, invariants only, no test retries |
-| gpu-live | `gpu-live` | Chrome, headed, this PC's GPU, no `fps=hold` | the real feed, no fixture | specs tagged `@gpu-live` (an arrival into ATL followed in every camera) |
+| gpu-live | `gpu-live` | Chrome, headed, this PC's GPU, no `fps=hold` | the real feed, no fixture | specs tagged `@gpu-live` (an arrival into ATL followed in every camera; prints NOT TESTED and skips when none is descending just then) |
 
 The live feed's lanes (live, gpu-live) never retry a test, so a real regression is red at once. What they retry is
 one read: an `/api/*` answer of 502 or 503 (the server's upstream down for a moment) is asked again, up to three

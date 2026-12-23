@@ -10,7 +10,11 @@ import { expect, test } from "../support/test";
  * `fps=hold` on the real feed, so this spec finds a real arrival into ATL, follows it, and presses Chase, Cockpit,
  * Side and Top, proving each really switched the view: the camera on with terrain and the aircraft's layer, the
  * whole share of the view (the bug held it at 0), tilted where the camera tilts, its button pressed, a picture drawn
- * and the map's camera moved off the flat shot. Skipped, saying so, when the sky has no arrival into ATL just then.
+ * and the map's camera moved off the flat shot.
+ *
+ * With no arrival into ATL in the sky just then nothing is judged: the run prints "NOT TESTED" with what it saw, and
+ * the test is skipped, not passed. A map with no aircraft at all, a feed that answers for none of them, or an arrival
+ * the map will not select is a failure, not an empty sky.
  */
 
 const ATL = AIRPORTS.find((a) => a.code === "atl")!;
@@ -28,6 +32,9 @@ const ARRIVAL_MAX_FT = 18_000;
 const TOWARD_DEG = 45;
 /** The share of the map canvas's pixels unlike its commonest colour that a drawn picture has (map-first.spec.ts). */
 const DRAWN = 0.05;
+/** How long the sky is watched for an arrival, and how long before one aircraft is asked about again (it may start down). */
+const WATCH_MS = 120_000;
+const ASK_AGAIN_MS = 30_000;
 /** Kept this far inside the strip of map the Sheet leaves, so the click lands on the map. */
 const MARGIN_PX = 60;
 
@@ -80,23 +87,32 @@ test.describe("an arrival into Atlanta on the live feed, on the real GPU @gpu-li
       const d = metresBetween({ lat: a.at[1], lon: a.at[0] }, field);
       return d > NEAR_M && d < FAR_M && a.altitude < ARRIVAL_MAX_FT && !a.muted && inStrip(a);
     };
-    const arriving = async (a: DrawnAircraft): Promise<HexAircraft | null> => {
+    const read = async (a: DrawnAircraft): Promise<HexAircraft | null> => {
       const res = await page.request.get(`/api/hex/${a.id}`).catch(() => null);
-      if (!res || !res.ok()) return null;
-      const s = ((await res.json()) as { aircraft?: HexAircraft | null }).aircraft;
-      if (!s || s.onGround || s.trackDeg === null || s.verticalRateFpm === null || s.verticalRateFpm > DESCENDING_FPM) return null;
-      const at = { lat: s.latitude, lon: s.longitude };
-      return turned(s.trackDeg, bearingTo(at, field)) <= TOWARD_DEG ? s : null;
+      return res?.ok() ? (((await res.json()) as { aircraft?: HexAircraft | null }).aircraft ?? null) : null;
     };
+    const arriving = (s: HexAircraft) =>
+      !s.onGround &&
+      s.trackDeg !== null &&
+      s.verticalRateFpm !== null &&
+      s.verticalRateFpm <= DESCENDING_FPM &&
+      turned(s.trackDeg, bearingTo({ lat: s.latitude, lon: s.longitude }, field)) <= TOWARD_DEG;
     let picked: { drawn: DrawnAircraft; state: HexAircraft } | null = null;
-    const looked: string[] = [];
-    const until = Date.now() + 120_000;
+    const seen = { drawn: 0, answered: 0, arrivals: 0 };
+    const asked = new Map<string, number>();
+    const until = Date.now() + WATCH_MS;
     while (!picked && Date.now() < until) {
-      for (const a of (await drawnAircraft(page)).filter(nearAtl)) {
-        if (looked.includes(a.id)) continue;
-        looked.push(a.id);
-        const state = await arriving(a);
-        if (state && (await selectOnMap(page, a.id).then(() => true, () => false))) {
+      const sky = await drawnAircraft(page);
+      seen.drawn = Math.max(seen.drawn, sky.length);
+      for (const a of sky.filter(nearAtl)) {
+        if (Date.now() - (asked.get(a.id) ?? -Infinity) < ASK_AGAIN_MS) continue;
+        asked.set(a.id, Date.now());
+        const state = await read(a);
+        if (!state) continue;
+        seen.answered++;
+        if (!arriving(state)) continue;
+        seen.arrivals++;
+        if (await selectOnMap(page, a.id).then(() => true, () => false)) {
           picked = { drawn: a, state };
           break;
         }
@@ -104,7 +120,16 @@ test.describe("an arrival into Atlanta on the live feed, on the real GPU @gpu-li
       // Measures time: the feed's next poll, before the sky is read again for a new arrival.
       if (!picked) await page.waitForTimeout(5_000);
     }
-    test.skip(!picked, `no flight on the live feed was descending into ATL 50 to 150 km out (looked at ${looked.length}); retry later, ATL is busy`);
+    // Only an empty approach is skipped: a map that draws nothing, or a feed that answers for no aircraft, is a fault.
+    expect(seen.drawn, "precondition: the map draws the live feed's aircraft round ATL").toBeGreaterThan(0);
+    if (asked.size) expect(seen.answered, `precondition: /api/hex answers for one of the ${asked.size} aircraft asked about`).toBeGreaterThan(0);
+    if (!picked) {
+      expect(seen.arrivals, "an arrival into ATL was found, but a click on the map selected none of them").toBe(0);
+      const why = `NOT TESTED: no flight on the live feed was descending into ATL 50 to 150 km out in ${WATCH_MS / 1000} s (${seen.drawn} aircraft on the map, ${asked.size} of them near ATL). This is the sky, not the app: run it again later.`;
+      console.log(why);
+      test.skip(true, why);
+      return;
+    }
     test.info().annotations.push({ type: "arrival", description: JSON.stringify(picked) });
     await expect(app.selectedCard, "the map's card shows the picked arrival").toBeVisible({ timeout: 15_000 });
 
