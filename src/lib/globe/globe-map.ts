@@ -393,9 +393,12 @@ export class GlobeMap {
       // A procedure learned before the style had loaded, and owed by a reveal that came before it too.
       this.drawProcedure();
       void this.loadCounts();
-      void this.loadRegion();
       void this.loadRecordedRoutes();
     });
+    // The aircraft are not read with them. The page's first setAnchor shifts the map sideways to where the diorama has
+    // its centre, and its moveend reads them: drawn before it they would jump, and a click on one would miss. "load"
+    // reads them where nothing shifts (a phone).
+    this.map.on("load", () => void this.loadRegion());
     this.timers.push(
       window.setInterval(() => void this.loadRegion(), REGION_MS),
       window.setInterval(() => void this.loadCounts(), COUNTS_MS),
