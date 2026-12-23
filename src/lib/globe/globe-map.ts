@@ -383,7 +383,9 @@ export class GlobeMap {
         this.onUserMove?.();
       }
     });
-    this.map.on("load", () => {
+    // As soon as the style has its sources and layers, once: MapLibre's "load" waits for every tile in view as well,
+    // which a slow tile host or a busy machine puts off for as long as it likes, and the counts and routes with it.
+    this.map.once("style.load", () => {
       this.applyRadar();
       // A 3D camera picked before the style had loaded.
       this.enRoute.apply();
