@@ -10,7 +10,7 @@ import { weatherFor } from "../support/weather";
  * 200 `{ unavailable: true }` (route.ts), so the console stays clean; a 502 from in front of it (a proxy, an older
  * server) still leaves the page without weather, the only console line Chrome's own failed load.
  *
- * With no fixture, the Diorama's traffic and status reads are answered from here by their bare canonical paths (stubs.ts
+ * With no fixture, the page's other reads (traffic, status, the map's) are answered from here by their bare canonical paths (stubs.ts
  * `stubApi`): an empty sky and no delay programs.
  */
 
@@ -21,6 +21,12 @@ async function stubApis(page: Page, weather: (route: Route) => Promise<void> | v
   await stubApi(page, "/api/weather/atl", weather);
   await stubApi(page, "/api/traffic/atl", (route) => route.fulfill({ json: empty() }));
   await stubApi(page, "/api/status", (route) => route.fulfill({ json: { airports: {} } }));
+  // The World map's own reads, should it be on show before the Diorama covers it.
+  await stubApi(page, "/api/counts", (route) => route.fulfill({ json: { counts: {} } }));
+  await stubApi(page, "/api/region", (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { cell: { latitude: Number(q.get("lat")), longitude: Number(q.get("lon")) }, time: Date.now() / 1000, aircraft: [] } });
+  });
 }
 
 /** Opens Atlanta's Diorama on the live path (no fixture) and waits for its weather read and its (empty) lists. */
