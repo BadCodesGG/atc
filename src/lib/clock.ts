@@ -34,14 +34,18 @@ export function clockFormat(timeZone: string): Intl.DateTimeFormat {
 
 const zoneFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** The time zone's short name at a moment, "EDT" or "MST": the airport's own zone in a Diorama, the reader's on the map. */
+/** An offset of nothing, as some browsers name Greenwich time ("GMT+0" for London in winter, Chrome 159). */
+const NO_OFFSET = /^GMT[+-]0+(:00)?$/;
+
+/** The time zone's short name at a moment, "EDT", "MST" or "GMT": the airport's own zone in a Diorama, the reader's on the map. */
 export function zoneAbbreviation(timeMs: number, timeZone: string): string {
   let format = zoneFormats.get(timeZone);
   if (!format) {
     format = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
     zoneFormats.set(timeZone, format);
   }
-  return format.formatToParts(new Date(timeMs)).find((p) => p.type === "timeZoneName")?.value ?? "";
+  const name = format.formatToParts(new Date(timeMs)).find((p) => p.type === "timeZoneName")?.value ?? "";
+  return NO_OFFSET.test(name) ? "GMT" : name;
 }
 
 /** The device's own time zone, "Europe/London": the reader's. */

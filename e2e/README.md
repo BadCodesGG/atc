@@ -9,11 +9,11 @@ Playwright Test (`@playwright/test`) against a local production build. Local onl
 | sw | `sw` | Chrome, headless, SwiftShader | fixtures and stubs | every spec not tagged `@gpu-only` or `@live` |
 | gpu | `gpu` | Chrome, headed (opens windows), this PC's GPU, motion on, no `fps=hold` | fixtures and stubs | specs tagged `@gpu` (also run on sw) or `@gpu-only` |
 | live | `live` | Chrome, headless, SwiftShader | the real feed, no fixture | specs tagged `@live`, invariants only, no test retries |
-| gpu-live | `gpu-live` | Chrome, headed, this PC's GPU, no `fps=hold` | the real feed, no fixture | specs tagged `@gpu-live` (an arrival into ATL followed in every camera) |
+| gpu-live | `gpu-live` | Chrome, headed, this PC's GPU, no `fps=hold` | the real feed, no fixture | specs tagged `@gpu-live` (an arrival into ATL followed in every camera; prints NOT TESTED and skips when none is descending just then) |
 
 The live feed's lanes (live, gpu-live) never retry a test, so a real regression is red at once. What they retry is
 one read: an `/api/*` answer of 502 or 503 (the server's upstream down for a moment) is asked again, up to three
-tries three seconds apart, before the page sees it (`upstreamRetry` in `support/test.ts`); each repeat is noted on the
+tries eight seconds apart (longer than the server remembers a failure), before the page sees it (`upstreamRetry` in `support/test.ts`); each repeat is noted on the
 test as an "upstream retry" annotation. A feed that stays down past that reaches the page and fails the test.
 
 The gpu and gpu-live lanes fail a test before it starts when the page's WebGL renderer is SwiftShader or another software one.
@@ -55,7 +55,7 @@ load-check.mjs -- npm run test:e2e:all      # the four, one after another
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
 - `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`).
 - `regressions/`: the gate, one spec per bug the owner met.
-- `live/`: the live feed's invariants (live and gpu-live).
+- `live/`: the live feed's invariants (live and gpu-live); `live/cameras.ts` rides every En-route camera and judges each.
 - `support/base-map.ts`: what the World map's base map has drawn (features counted against `MIN_FEATURES`).
 
 ## Adding a journey spec

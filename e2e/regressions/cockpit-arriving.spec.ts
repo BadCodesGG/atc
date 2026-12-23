@@ -68,7 +68,7 @@ test.describe("a 3D camera on a flight arriving into a built airport @gpu", () =
   });
 
   test("an address with ?flight= and follow=cockpit lands in Cockpit", async ({ app, page }) => {
-    // The journey fixture answers no lookup a Resume could make, so the smokes' en-route flight (JBU1897) is stubbed.
+    // The journey fixture answers no lookup a Resume could make, so the suite's en-route flight (JBU1897) is stubbed.
     await stubEnRouteFlight(page);
     await app.open(`fixture=1&flight=${STUB_CALLSIGN}&follow=cockpit`, { hash: "#map=9/33.7/-85.4" });
     await app.waitForMap();

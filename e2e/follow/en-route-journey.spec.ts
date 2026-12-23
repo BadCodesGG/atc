@@ -442,9 +442,9 @@ test.describe("the En-route view joining the Journey @gpu", () => {
     const fellAt = roseAt < 0 ? -1 : frames.findIndex((f, k) => k > roseAt && f.share < frames[k - 1].share);
     const chaseMs = roseAt >= 0 && fellAt > 0 ? frames[fellAt - 1].at - frames[roseAt].at : null;
     expect.soft(
-      { on: !!on, back: !!back, flat, afterLongEnough: chaseMs !== null && chaseMs >= 2_500, secondsInChase: chaseMs === null ? null : chaseMs / 1000, framesRecorded: frames.length, fpsOnMap: fps },
+      { on: !!on, back: !!back, flat, afterLongEnough: chaseMs !== null && chaseMs >= 2_500, secondsInChase: chaseMs === null ? null : chaseMs / 1000, framesRecorded: frames.length, throttled: fps < 20, fpsOnMap: fps },
       "en-route fallback: a frame rate that stays under 20 fps returns the view to Map after a few seconds, with the card's notice",
-    ).toMatchObject({ on: true, back: true, flat: true, afterLongEnough: true });
+    ).toMatchObject({ on: true, back: true, flat: true, afterLongEnough: true, throttled: true });
     // The notice goes after a while: the strip under the top bar takes it away (or shows the next notice in its place).
     const gone = await poll(
       async () => !((await textNow(page.locator("[data-en-route-notice]"))) ?? "").trim(),
