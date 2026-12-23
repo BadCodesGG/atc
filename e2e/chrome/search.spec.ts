@@ -16,8 +16,15 @@ const NO_SWITCH_MS = 1_500;
 const status = (page: Page) => page.locator("section[aria-label='Search'] [role='status']");
 const options = (page: Page) => page.locator("#atc-search-list [role='option']");
 
+/**
+ * The reader's own Graphics choice of Low, for the specs of search alone: on High, software GL holds the page some two
+ * seconds a frame while the machine is busy, and an answer that takes two frames misses its five seconds.
+ */
+const onLowGraphics = (page: Page) => page.addInitScript(() => localStorage.setItem("atc-graphics", "low"));
+
 test.describe("search at the airport", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(({ page }) => onLowGraphics(page));
 
   test("an airline finds its flights, counted, and the arrows and Enter select one", async ({ app, page }) => {
     await app.open("fixture=1", { hold: false });
@@ -67,6 +74,7 @@ test.describe("search at the airport", () => {
 
 test.describe("search for a flight elsewhere", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(({ page }) => onLowGraphics(page));
   /** A callsign that is not in the fixture's sky, so search asks the feed. */
   const FAR = "UAL9999";
 
