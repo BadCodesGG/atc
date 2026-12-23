@@ -10,7 +10,7 @@ import { weatherFor } from "../support/weather";
  * 200 `{ unavailable: true }` (route.ts), so the console stays clean; a 502 from in front of it (a proxy, an older
  * server) still leaves the page without weather, the only console line Chrome's own failed load.
  *
- * With no fixture, the Diorama's other reads are answered from here by their bare canonical paths (stubs.ts
+ * With no fixture, the Diorama's traffic and status reads are answered from here by their bare canonical paths (stubs.ts
  * `stubApi`): an empty sky and no delay programs.
  */
 
@@ -44,7 +44,7 @@ test.describe("the airport's weather", () => {
   });
 
   test("with no route of its own, a spec reads the suite's default weather (test.ts offlineWeather)", async ({ app, page }) => {
-    // The page's catch-all passes the weather on to the context's routes, where offlineWeather answers it.
+    // The page's own weather route passes the read on to the context's routes, where offlineWeather answers it.
     await stubApis(page, (route) => route.fallback());
     await openAtlanta(page, () => app.open("airport=atl"));
     await expect(weatherLine(page).first(), "the default stub's wind shows").toHaveText(/Wind 270° 8 kt/, { timeout: 15_000 });

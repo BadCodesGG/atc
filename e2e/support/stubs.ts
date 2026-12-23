@@ -5,7 +5,7 @@ import { CALLSIGN, flatTerrain, HEX } from "../../scripts/lib/en-route.mjs";
  * Stub builders for the page's own API and its tiles. Each matches the bare canonical path (`/api/hex/a37fb0`,
  * never a pattern with a query: the app's routes redirect a query string away), so a stub answers exactly the
  * request the page makes. The en-route flight is scripts/lib/en-route.mjs's (JBU1897, a37fb0: in the
- * fixture's sky 51 NM west of Atlanta), so the specs and the smokes follow the same aircraft.
+ * fixture's sky 51 NM west of Atlanta), so every spec follows the same aircraft.
  */
 
 export { CALLSIGN, HEX };
@@ -63,7 +63,7 @@ export async function stubFlightLookup(page: Page, callsign: string, body: Recor
 }
 
 /**
- * The en-route flight of the smokes (JBU1897) cruising west at 11,000 ft from 51 NM west of Atlanta, with no
+ * The en-route flight (JBU1897) cruising west at 11,000 ft from 51 NM west of Atlanta, with no
  * route (the journey stays on the map), and the terrain answered flat. Returns where it is now.
  */
 export async function stubEnRouteFlight(page: Page, { altitudeFt = 11_000, trackDeg = 270 }: { altitudeFt?: number; trackDeg?: number } = {}): Promise<() => StubAircraft> {

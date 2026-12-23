@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { isConsoleProblem } from "../../scripts/lib/console.mjs";
 
 /**
- * The clean-console rule, with the smokes' own allow-list (scripts/lib/console.mjs): only two messages from
+ * The clean-console rule, with one allow-list (scripts/lib/console.mjs): only two messages from
  * Chrome's own GL driver are let through; any other error or warning, and any uncaught page error, counts.
  */
 

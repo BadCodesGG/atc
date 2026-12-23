@@ -10,7 +10,7 @@ import { expect, test } from "../support/test";
  * fails or the frame rate stays under about 20 a second, the view falls back to Map with a short notice"), and its
  * inverse on a real GPU. Chase's slow-frame and module fallbacks are in en-route-journey.spec.ts and
  * regressions/en-route-fallback.spec.ts, so here they run for Cockpit, Side and Top; nothing covered a lost WebGL
- * context, so that runs for all four. Each test follows the smokes' en-route flight (JBU1897, westbound at 11,000 ft,
+ * context, so that runs for all four. Each test follows the suite's en-route flight (JBU1897, westbound at 11,000 ft,
  * no route) on the World map, on a fresh page: the layer's module loads once a page, on the first 3D pick.
  *
  * - The slow-frame fallback (FrameWatch: under 20 frames a second for 3 s), driven by throttleFrames(page, 8) in any

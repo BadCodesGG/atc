@@ -4,11 +4,12 @@ import { metresBetween } from "../support/app";
 import { cameraState, type DrawnAircraft, drawnAircraft, type MapState, selectOnMap } from "../support/fiber";
 import { flatTerrainTiles } from "../support/stubs";
 import { expect, test } from "../support/test";
+import { DRAWN, errorsOf, rideEveryCamera, watchMissing } from "./cameras";
 
 /**
  * Following a real flight on the live feed (no fixture), invariants only: whatever is in the sky, a cruising aircraft
  * picked on the World map and followed shows its Journey card; each En-route camera draws a picture (not a flat fill)
- * and moves the map's camera off the flat shot, its button pressed; back on Map the map is flat again; the World
+ * in its own framing, its button pressed (cameras.ts `rideEveryCamera`); back on Map the map is flat again; the World
  * map's clock is the reader's own time and zone; and the console has no error.
  *
  * The map opens over eastern Kentucky, under the jet routes between the Southeast and the Midwest and Northeast, and
@@ -18,8 +19,6 @@ import { expect, test } from "../support/test";
  */
 
 const VIEW = "#map=7.5/37.3/-83.6";
-/** The share of the map canvas's pixels unlike its commonest colour that a drawn picture has (map-first.spec.ts). */
-const DRAWN = 0.05;
 /** A cruising aircraft: the map's own kind, this high. */
 const CRUISE_FT = 20_000;
 /** Farther than this from every built airport, Follow stays on the map (src/lib/route-fit.ts LAND_NEAR_M). */
@@ -27,18 +26,8 @@ const CLEAR_OF_AIRPORTS_M = 160_000;
 /** Kept this far inside the strip of map the Sheet leaves, so the click lands on the map. */
 const MARGIN_PX = 60;
 
-const CAMERAS = [
-  { id: "chase", label: "Chase", tilted: true },
-  { id: "cockpit", label: "Cockpit", tilted: true },
-  { id: "side", label: "Side", tilted: true },
-  { id: "top", label: "Top", tilted: false },
-] as const;
-
 /** The flat map's tilt limit (camera.ts MAX_PITCH). */
 const FLAT_MAX_PITCH = 78;
-
-/** How far apart two bearings are, degrees (0 to 180). */
-const turned = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 
 test.describe("following a real flight on the live feed @live", () => {
   // Errors only: a warning on the live feed (a slow tile, a stale answer) is not this spec's to judge.
@@ -46,6 +35,7 @@ test.describe("following a real flight on the live feed @live", () => {
 
   test("a cruising flight followed: the Journey card, every En-route camera drawn and moving the map, back to a flat Map, the reader's clock", async ({ app, page, consoleProblems }) => {
     test.setTimeout(12 * 60_000);
+    const missing = watchMissing(page);
     await flatTerrainTiles(page);
     await app.open("", { hash: VIEW });
     await app.waitForMap();
@@ -86,20 +76,7 @@ test.describe("following a real flight on the live feed @live", () => {
     const flat: MapState = await app.waitForMapState((s) => s.stage === "map" && s.camera === "map" && !s.terrain, { timeout: 60_000, what: "precondition: the journey on the map, on Map" });
     await expect(app.enRouteCameras.getByRole("button", { name: "Map", exact: true })).toHaveAttribute("aria-pressed", "true");
 
-    for (const camera of CAMERAS) {
-      const button = app.enRouteCameras.getByRole("button", { name: camera.label, exact: true });
-      await button.click();
-      const on = await app.waitForMapState((s) => s.camera === camera.id && s.terrain && s.layer === "custom" && s.share > 0.99 && (!camera.tilted || s.pitch > 60), {
-        timeout: 120_000,
-        what: `${camera.label} on: terrain, the aircraft's layer, the whole share${camera.tilted ? ", tilted past 60 degrees" : ""}`,
-      });
-      await expect.soft(button, `${camera.label} is pressed on the Journey card`).toHaveAttribute("aria-pressed", "true");
-      await expect.poll(() => app.detail(canvas), { timeout: 60_000, intervals: [2_000], message: `${camera.label} draws a picture, not a flat fill` }).toBeGreaterThan(DRAWN);
-      // Moved off the flat shot: tilted, turned or closer in (Top looks straight down, track up).
-      const moved = { pitch: Math.round(Math.abs(on.pitch - flat.pitch)), bearing: Math.round(turned(on.bearing, flat.bearing)), zoom: Number(Math.abs(on.zoom - flat.zoom).toFixed(2)) };
-      expect.soft({ moved: moved.pitch > 5 || moved.bearing > 5 || moved.zoom > 0.5, ...moved }, `${camera.label} moves the map's camera off the flat Map shot`).toMatchObject({ moved: true });
-      expect.soft(on.stage, `${camera.label}: the journey stays on the map`).toBe("map");
-    }
+    for (const on of await rideEveryCamera(app, canvas, flat, 120_000)) expect.soft(on.stage, `${on.camera}: the journey stays on the map`).toBe("map");
 
     // Back to Map: flat again, the flat map's tilt limit back.
     await app.enRouteCameras.getByRole("button", { name: "Map", exact: true }).click();
@@ -109,9 +86,9 @@ test.describe("following a real flight on the live feed @live", () => {
     expect.soft(cam && { maxPitch: cam.maxPitch, flat: cam.pitch <= FLAT_MAX_PITCH }, "back on Map the map is flat: the flat map's tilt limit, the camera within it").toEqual({ maxPitch: FLAT_MAX_PITCH, flat: true });
     await expect.poll(() => app.detail(canvas), { timeout: 60_000, intervals: [2_000], message: "back on Map the map draws" }).toBeGreaterThan(DRAWN);
 
-    // A 404 is one of our routes' normal answers (a flight lookup that finds nothing airborne), which Chrome logs as a
-    // failed load: let through; any other error, and any uncaught one, fails.
-    const errors = consoleProblems.filter((p) => (p.startsWith("error:") && !/Failed to load resource: the server responded with a status of 404/.test(p)) || p.startsWith("pageerror:"));
-    expect(errors, "no console error and no uncaught error").toEqual([]);
+    // A 404 of a flight lookup that finds nothing airborne is a normal answer; any other 404, any other error, and any
+    // uncaught one, fails.
+    expect(errorsOf(consoleProblems), "no console error and no uncaught error").toEqual([]);
+    expect(missing, "nothing the page asked for is missing").toEqual([]);
   });
 });

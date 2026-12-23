@@ -9,7 +9,7 @@
  * software GL draws the same scene, but its numbers are its own). Against a server already running:
  *
  *   SMOKE_URL=http://localhost:3146 node scripts/measure-relief.mjs            hardware GL, headless
- *   SOFTWARE_GL=1 SMOKE_URL=http://localhost:3146 node scripts/measure-relief.mjs   SwiftShader, as the smokes draw
+ *   SOFTWARE_GL=1 SMOKE_URL=http://localhost:3146 node scripts/measure-relief.mjs   SwiftShader, as the sw lane draws
  *   THEME=light ALT_FT=11000 ... (the theme and the flight's height; Dark at FL400 by default)
  */
 

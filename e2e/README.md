@@ -55,7 +55,7 @@ load-check.mjs -- npm run test:e2e:all      # the four, one after another
 - `support/frames.ts`: `throttleFrames`, to drive the slow-frame fallback in any lane.
 - `support/console.ts`: the clean-console rule and its allow-list (`scripts/lib/console.mjs`).
 - `regressions/`: the gate, one spec per bug the owner met.
-- `live/`: the live feed's invariants (live and gpu-live).
+- `live/`: the live feed's invariants (live and gpu-live); `live/cameras.ts` rides every En-route camera and judges each.
 - `support/base-map.ts`: what the World map's base map has drawn (features counted against `MIN_FEATURES`).
 
 ## Adding a journey spec
