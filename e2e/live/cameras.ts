@@ -41,9 +41,15 @@ export async function rideEveryCamera(app: AppPage, canvas: Locator, flat: MapSt
     states.push(on);
     await expect(button, `${camera.label} is pressed on the Journey card`).toHaveAttribute("aria-pressed", "true");
     const last = before as CameraState | null;
-    const shot: CameraState | null = await poll(
-      () => cameraState(app.page),
-      (s) => !!s && s.camera === camera.id && camera.framed(s, last),
+    // Settled: in the framing on two reads running, the view turning under a degree between them (the ease is over).
+    let read: CameraState | null = null;
+    const { now: shot } = await poll(
+      async () => {
+        const earlier = read;
+        read = await cameraState(app.page);
+        return { earlier, now: read };
+      },
+      ({ earlier, now }) => !!earlier && !!now && now.camera === camera.id && camera.framed(earlier, last) && camera.framed(now, last) && Math.abs(now.pitch - earlier.pitch) < 1 && turned(now.bearing, earlier.bearing) < 1,
       { timeout: 30_000, what: `${camera.label}'s own framing (the camera before it: ${JSON.stringify(last && { bearing: last.bearing, pitch: last.pitch })})` },
     );
     test.info().annotations.push({ type: camera.label, description: JSON.stringify({ airport: on.airport, stage: on.stage, shotDistance: on.shotDistance, share: on.share, pitch: shot?.pitch, bearing: shot?.bearing, modelPosed: shot?.modelPosed }) });

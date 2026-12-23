@@ -13,7 +13,7 @@ Playwright Test (`@playwright/test`) against a local production build. Local onl
 
 The live feed's lanes (live, gpu-live) never retry a test, so a real regression is red at once. What they retry is
 one read: an `/api/*` answer of 502 or 503 (the server's upstream down for a moment) is asked again, up to three
-tries three seconds apart, before the page sees it (`upstreamRetry` in `support/test.ts`); each repeat is noted on the
+tries eight seconds apart (longer than the server remembers a failure), before the page sees it (`upstreamRetry` in `support/test.ts`); each repeat is noted on the
 test as an "upstream retry" annotation. A feed that stays down past that reaches the page and fails the test.
 
 The gpu and gpu-live lanes fail a test before it starts when the page's WebGL renderer is SwiftShader or another software one.

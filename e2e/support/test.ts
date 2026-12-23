@@ -24,8 +24,12 @@ import { type Lane, laneOf, onGpu, onLiveFeed, SOFTWARE_RENDERER } from "./lanes
  */
 /** How many times an `/api/*` read is asked on the live feed while the server answers 502 or 503 (upstreamRetry). */
 export const UPSTREAM_TRIES = 3;
-/** The pause before each repeat, ms. */
-const UPSTREAM_PAUSE_MS = 3_000;
+/**
+ * The pause before each repeat, ms: the server backs off a rate-limited upstream for 10 s or more (upstream.ts
+ * BACKOFF_MIN_MS) and holds a failed flight lookup for 15 s (/api/flight), so the last try comes 16 s after the first,
+ * when the server really asks again. Sooner, every try is given the same remembered failure.
+ */
+const UPSTREAM_PAUSE_MS = 8_000;
 
 export const test = base.extend<{ lane: Lane; app: AppPage; consoleProblems: string[]; cleanConsole: boolean; offlineMap: void; offlineWeather: void; upstreamRetry: void; gpuRenderer: void }>({
   cleanConsole: [true, { option: true }],
