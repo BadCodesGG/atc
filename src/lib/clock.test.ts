@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { airportByCode } from "./airports";
 import { clockFace, clockFormat, shownClock, zoneAbbreviation } from "./clock";
@@ -14,6 +14,24 @@ describe("zoneAbbreviation", () => {
     // Arizona keeps standard time all year.
     expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "America/Phoenix")).toBe("MST");
     expect(zoneAbbreviation(Date.UTC(2026, 6, 1, 12), "Pacific/Honolulu")).toBe("HST");
+  });
+
+  describe("where the browser names a zone by its offset", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const named = (value: string) => {
+      vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockReturnValue([{ type: "timeZoneName", value }]);
+      return zoneAbbreviation(JAN, "Europe/London");
+    };
+
+    it("reads GMT for an offset of nothing (Chrome 159 says GMT+0 for London in winter)", () => {
+      expect(named("GMT+0")).toBe("GMT");
+      expect(named("GMT-0")).toBe("GMT");
+      expect(named("GMT+00:00")).toBe("GMT");
+    });
+
+    it("keeps any other offset, and a name", () => {
+      for (const zone of ["GMT+1", "GMT-3", "GMT+5:30", "GMT+10", "GMT", "BST", "UTC"]) expect(named(zone)).toBe(zone);
+    });
   });
 });
 
