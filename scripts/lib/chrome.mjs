@@ -43,3 +43,18 @@ export async function launchChrome(options = {}) {
     throw err;
   }
 }
+
+/** How long a browser gets to close, ms: it takes well under a second. */
+const CLOSE_MS = 30_000;
+
+/**
+ * Closes a browser that is no longer needed, and stops waiting after CLOSE_MS. Chrome has been seen to quit and leave
+ * helper processes behind that hold its output open: Playwright's close() then never ends, and before the first test
+ * (e2e/support/global-setup.ts) no test timeout is there to end it.
+ */
+export async function closeChrome(browser) {
+  let timer;
+  const late = new Promise((done) => (timer = setTimeout(done, CLOSE_MS, "late")));
+  const ended = await Promise.race([browser.close(), late]).finally(() => clearTimeout(timer));
+  if (ended === "late") console.warn(`Chrome had not closed after ${CLOSE_MS / 1000} s (a helper process left behind?): no longer waiting for it.`);
+}
