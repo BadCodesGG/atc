@@ -1,4 +1,4 @@
-import { launchChrome } from "../../scripts/lib/chrome.mjs";
+import { closeChrome, launchChrome } from "../../scripts/lib/chrome.mjs";
 
 /**
  * Before any lane runs: the installed Google Chrome is there and no older than the first build patched for
@@ -6,6 +6,5 @@ import { launchChrome } from "../../scripts/lib/chrome.mjs";
  * Chrome's own channel, never Playwright's bundled Chromium.
  */
 export default async function globalSetup(): Promise<void> {
-  const browser = await launchChrome({ headless: true });
-  await browser.close();
+  await closeChrome(await launchChrome({ headless: true }));
 }

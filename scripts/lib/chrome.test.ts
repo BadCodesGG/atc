@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { launch } = vi.hoisted(() => ({ launch: vi.fn() }));
 vi.mock("playwright", () => ({ chromium: { launch } }));
 
-import { chromeUnusable, launchChrome } from "./chrome.mjs";
+import { chromeUnusable, closeChrome, launchChrome } from "./chrome.mjs";
 
 function fakeBrowser(version: () => string) {
   const browser = { version, close: vi.fn(async () => {}) };
@@ -46,5 +46,33 @@ describe("launchChrome", () => {
     fakeBrowser(() => "156.0.8078.80");
     await launchChrome({ headless: true, channel: "chromium" });
     expect(launch).toHaveBeenCalledWith({ headless: true, channel: "chrome" });
+  });
+});
+
+describe("closeChrome", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("closes the browser and says nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const close = vi.fn(async () => {});
+    await closeChrome({ close });
+    expect(close).toHaveBeenCalledOnce();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for a close that never ends, and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let done = false;
+    void closeChrome({ close: () => new Promise(() => {}) }).then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toBe(true);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("passes on a close that fails", async () => {
+    await expect(closeChrome({ close: () => Promise.reject(new Error("gone")) })).rejects.toThrow("gone");
   });
 });

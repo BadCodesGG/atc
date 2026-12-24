@@ -383,7 +383,9 @@ export class GlobeMap {
         this.onUserMove?.();
       }
     });
-    this.map.on("load", () => {
+    // As soon as the style has its sources and layers, once: MapLibre's "load" waits for every tile in view as well,
+    // which a slow tile host or a busy machine puts off for as long as it likes, and the counts and routes with it.
+    this.map.once("style.load", () => {
       this.applyRadar();
       // A 3D camera picked before the style had loaded.
       this.enRoute.apply();
@@ -391,9 +393,12 @@ export class GlobeMap {
       // A procedure learned before the style had loaded, and owed by a reveal that came before it too.
       this.drawProcedure();
       void this.loadCounts();
-      void this.loadRegion();
       void this.loadRecordedRoutes();
     });
+    // The aircraft are not read with them. The page's first setAnchor shifts the map sideways to where the diorama has
+    // its centre, and its moveend reads them: drawn before it they would jump, and a click on one would miss. "load"
+    // reads them where nothing shifts (a phone).
+    this.map.on("load", () => void this.loadRegion());
     this.timers.push(
       window.setInterval(() => void this.loadRegion(), REGION_MS),
       window.setInterval(() => void this.loadCounts(), COUNTS_MS),
